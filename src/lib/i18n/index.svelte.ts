@@ -42,7 +42,9 @@ function lookup(dict: object, key: string): string | undefined {
 export function t(key: string, params?: Record<string, string | number>): string {
 	const raw = lookup(dictionaries[i18n.locale], key) ?? lookup(en, key) ?? key;
 	if (!params) return raw;
-	return raw.replace(/\{(\w+)\}/g, (m, name: string) => (name in params ? String(params[name]) : m));
+	return raw.replace(/\{(\w+)\}/g, (m, name: string) =>
+		name in params ? String(params[name]) : m
+	);
 }
 
 export function formatPrice(amount: number, currency: string): string {
@@ -59,5 +61,7 @@ export function formatPrice(amount: number, currency: string): string {
 }
 
 export function formatDate(ms: number): string {
-	return new Intl.DateTimeFormat(intlTag[i18n.locale], { dateStyle: 'medium' }).format(new Date(ms));
+	return new Intl.DateTimeFormat(intlTag[i18n.locale], { dateStyle: 'medium' }).format(
+		new Date(ms)
+	);
 }

@@ -14,7 +14,9 @@ describe('zip-reader', () => {
 		expect(m.get('b.txt')!.method).toBe(8);
 		expect(await entryBytes(m.get('a.bin')!)).toEqual(stored);
 		expect(Array.from(await entryBytes(m.get('b.txt')!))).toEqual(Array.from(text));
-		expect(new Uint8Array(await (await entryBlob(m.get('a.bin')!, 'x/y')).arrayBuffer())).toEqual(stored);
+		expect(new Uint8Array(await (await entryBlob(m.get('a.bin')!, 'x/y')).arrayBuffer())).toEqual(
+			stored
+		);
 	});
 
 	it('reads streaming-zip (data descriptor) entries holding signature bytes', async () => {
@@ -25,13 +27,17 @@ describe('zip-reader', () => {
 		z.add(f);
 		f.push(data, true);
 		z.end();
-		const m = await readZipEntries(blobOf(new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer())));
+		const m = await readZipEntries(
+			blobOf(new Uint8Array(await new Blob(chunks as BlobPart[]).arrayBuffer()))
+		);
 		expect(await entryBytes(m.get('s.bin')!)).toEqual(data);
 	});
 
 	it('rejects a truncated file', async () => {
 		const zip = zipSync({ 'a.bin': new Uint8Array(500) });
-		await expect(readZipEntries(blobOf(zip.slice(0, zip.length - 30)))).rejects.toBeInstanceOf(ZipFormatError);
+		await expect(readZipEntries(blobOf(zip.slice(0, zip.length - 30)))).rejects.toBeInstanceOf(
+			ZipFormatError
+		);
 		await expect(readZipEntries(blobOf(zip.slice(0, 10)))).rejects.toBeInstanceOf(ZipFormatError);
 	});
 

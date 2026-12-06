@@ -263,30 +263,37 @@
 									size="icon-sm"
 									disabled={i === 0}
 									aria-label={t('labels.moveUp', { name: label.name })}
-									onclick={() => move(i, -1)}><ArrowUp class="size-4" /></Button
+									onclick={() => move(i, -1)}
 								>
+									<ArrowUp class="size-4" />
+								</Button>
 								<Button
 									variant="ghost"
 									size="icon-sm"
 									disabled={i === labelList.length - 1}
 									aria-label={t('labels.moveDown', { name: label.name })}
-									onclick={() => move(i, 1)}><ArrowDown class="size-4" /></Button
+									onclick={() => move(i, 1)}
 								>
+									<ArrowDown class="size-4" />
+								</Button>
 								<Button
 									variant="ghost"
 									size="icon-sm"
 									aria-label={t('labels.rename')}
 									title={t('labels.rename')}
 									onclick={() => openRename({ kind: 'label', id: label.id, current: label.name })}
-									><Pencil class="size-4" /></Button
 								>
+									<Pencil class="size-4" />
+								</Button>
 								<Button
 									variant="ghost"
 									size="icon-sm"
 									aria-label={t('labels.delete')}
 									title={t('labels.delete')}
-									onclick={() => askLabel(label)}><Trash2 class="size-4" /></Button
+									onclick={() => askLabel(label)}
 								>
+									<Trash2 class="size-4" />
+								</Button>
 							</div>
 						</div>
 
@@ -305,15 +312,18 @@
 													aria-label={t('labels.rename')}
 													title={t('labels.rename')}
 													onclick={() => openRename({ kind: 'value', id: v.id, current: v.name })}
-													><Pencil class="size-4" /></Button
 												>
+													<Pencil class="size-4" />
+												</Button>
 												<Button
 													variant="ghost"
 													size="icon-sm"
 													aria-label={t('labels.delete')}
 													title={t('labels.delete')}
-													onclick={() => askValue(v)}><Trash2 class="size-4" /></Button
+													onclick={() => askValue(v)}
 												>
+													<Trash2 class="size-4" />
+												</Button>
 											</li>
 										{/each}
 									</ul>
@@ -324,7 +334,11 @@
 										placeholder={t('labels.valuePlaceholder')}
 										aria-label={t('labels.addValue')}
 									/>
-									<Button type="submit" variant="outline" disabled={!(newValues[label.id] ?? '').trim()}>
+									<Button
+										type="submit"
+										variant="outline"
+										disabled={!(newValues[label.id] ?? '').trim()}
+									>
 										{t('labels.addValue')}
 									</Button>
 								</form>
@@ -359,15 +373,18 @@
 							aria-label={t('labels.rename')}
 							title={t('labels.rename')}
 							onclick={() => openRename({ kind: 'tag', id: x.tag, current: x.tag })}
-							><Pencil class="size-4" /></Button
 						>
+							<Pencil class="size-4" />
+						</Button>
 						<Button
 							variant="ghost"
 							size="icon-sm"
 							aria-label={t('labels.delete')}
 							title={t('labels.delete')}
-							onclick={() => askTag(x)}><Trash2 class="size-4" /></Button
+							onclick={() => askTag(x)}
 						>
+							<Trash2 class="size-4" />
+						</Button>
 					</li>
 				{/each}
 			</ul>

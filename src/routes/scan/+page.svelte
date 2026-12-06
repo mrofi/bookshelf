@@ -55,7 +55,11 @@
 
 	// ---- scan handling (shared by camera and manual input) ----
 
-	async function process(raw: string, source: 'camera' | 'manual' | 'overlay', allowDuplicate = false) {
+	async function process(
+		raw: string,
+		source: 'camera' | 'manual' | 'overlay',
+		allowDuplicate = false
+	) {
 		let result: ScanResult;
 		try {
 			result = await flow.handle(raw, { allowDuplicate });
@@ -247,7 +251,9 @@
 
 		<!-- Viewfinder frame -->
 		<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
-			<div class="h-1/3 w-5/6 rounded-lg border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+			<div
+				class="h-1/3 w-5/6 rounded-lg border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"
+			></div>
 		</div>
 
 		{#if torchAvailable}
@@ -274,12 +280,16 @@
 	</div>
 
 	{#if camera === 'unavailable'}
-		<div class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-5 text-center">
+		<div
+			class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-5 text-center"
+		>
 			<CameraOffIcon class="size-8 text-muted-foreground" />
 			<p class="font-semibold">{t('scan.cameraUnavailable.title')}</p>
 			<p class="text-sm text-muted-foreground">{t(`scan.cameraUnavailable.${unavailable}`)}</p>
 			{#if unavailable !== 'insecure'}
-				<Button variant="outline" size="sm" onclick={start}>{t('scan.cameraUnavailable.retry')}</Button>
+				<Button variant="outline" size="sm" onclick={start}>
+					{t('scan.cameraUnavailable.retry')}
+				</Button>
 			{/if}
 		</div>
 	{:else}

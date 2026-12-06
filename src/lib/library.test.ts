@@ -1,12 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newBook } from '#lib/db/books.js';
 import type { Book } from '#lib/db/schema.js';
-import {
-	filterBooks,
-	sortBooks,
-	totalsByCurrency,
-	type LibraryQuery
-} from '#lib/library.js';
+import { filterBooks, sortBooks, totalsByCurrency, type LibraryQuery } from '#lib/library.js';
 
 const base: LibraryQuery = {
 	text: '',

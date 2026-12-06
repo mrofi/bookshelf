@@ -27,7 +27,10 @@ describe('isbn', () => {
 		expect(isbn13to10('9791034304547')).toBeNull();
 	});
 	it('parseIsbn', () => {
-		expect(parseIsbn('978-0-306-40615-7')).toEqual({ isbn13: '9780306406157', isbn10: '0306406152' });
+		expect(parseIsbn('978-0-306-40615-7')).toEqual({
+			isbn13: '9780306406157',
+			isbn10: '0306406152'
+		});
 		expect(parseIsbn('0-8044-2957-X')).toEqual({ isbn13: '9780804429573', isbn10: '080442957X' });
 		expect(parseIsbn('9791034304547')?.isbn10).toBeNull();
 		expect(parseIsbn('9780306406158')).toBeNull();

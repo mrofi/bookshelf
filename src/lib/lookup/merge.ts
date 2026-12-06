@@ -2,9 +2,7 @@ import type { Book } from '#lib/db/schema.js';
 import { fetchGoogleBooks, fetchOpenLibrary, type FetchFn, type Meta } from './providers.js';
 
 export type LookupResult =
-	| { status: 'found'; meta: Meta }
-	| { status: 'not_found' }
-	| { status: 'network_error' };
+	{ status: 'found'; meta: Meta } | { status: 'not_found' } | { status: 'network_error' };
 
 function isEmpty(v: unknown): boolean {
 	return v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
@@ -32,10 +30,7 @@ export function mergeMeta(a: Meta | null, b: Meta | null): Meta {
 	return out as Meta;
 }
 
-export async function lookupIsbn(
-	isbn13: string,
-	fetchFn: FetchFn = fetch
-): Promise<LookupResult> {
+export async function lookupIsbn(isbn13: string, fetchFn: FetchFn = fetch): Promise<LookupResult> {
 	const [ol, gb] = await Promise.allSettled([
 		fetchOpenLibrary(isbn13, fetchFn),
 		fetchGoogleBooks(isbn13, fetchFn)

@@ -73,8 +73,10 @@ export const en = {
 		},
 		cameraUnavailable: {
 			title: 'Camera not available',
-			denied: 'Camera access was blocked or no camera was found. Allow camera access in your browser settings, or type the ISBN below.',
-			insecure: 'The camera only works on a secure (HTTPS) connection. You can still type the ISBN below.',
+			denied:
+				'Camera access was blocked or no camera was found. Allow camera access in your browser settings, or type the ISBN below.',
+			insecure:
+				'The camera only works on a secure (HTTPS) connection. You can still type the ISBN below.',
 			failed: 'The scanner could not start. You can still type the ISBN below.',
 			retry: 'Try the camera again'
 		},
@@ -271,7 +273,8 @@ export const en = {
 		notPersisted: 'The browser may clear this data when space runs low. Back up regularly.',
 		requestPersist: 'Request persistent storage',
 		persistGranted: 'Storage is now persistent.',
-		persistDenied: 'The browser declined for now. It usually allows it once you use or install the app more.',
+		persistDenied:
+			'The browser declined for now. It usually allows it once you use or install the app more.',
 		persistUnsupported: 'This browser does not support persistent storage.',
 		backup: 'Backup',
 		lastBackup: 'Last backup: {date}',

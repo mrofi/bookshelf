@@ -55,7 +55,9 @@
 		aria-label={t('scan.duplicate.title')}
 		class="absolute inset-0 z-20 flex items-end justify-center bg-black/60 p-3 backdrop-blur-[2px]"
 	>
-		<div class="flex w-full max-w-md flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground shadow-lg">
+		<div
+			class="flex w-full max-w-md flex-col gap-3 rounded-xl bg-card p-4 text-card-foreground shadow-lg"
+		>
 			<div class="flex items-center gap-3">
 				{#if first}
 					<BookCover book={first} size="thumb" class="w-12 shrink-0" />
@@ -66,7 +68,9 @@
 				</div>
 			</div>
 			<div class="flex gap-2">
-				<Button variant="outline" class="flex-1" onclick={onskip}>{t('scan.duplicate.skip')}</Button>
+				<Button variant="outline" class="flex-1" onclick={onskip}>
+					{t('scan.duplicate.skip')}
+				</Button>
 				<Button class="flex-1" onclick={onadd}>{t('scan.duplicate.addCopy')}</Button>
 			</div>
 		</div>

@@ -42,9 +42,9 @@ describe('providers', () => {
 	});
 
 	it('throws NetworkError on fetch failure and non-OK', async () => {
-		await expect(fetchGoogleBooks(ISBN, fakeFetch(olHit, new TypeError('offline')))).rejects.toBeInstanceOf(
-			NetworkError
-		);
+		await expect(
+			fetchGoogleBooks(ISBN, fakeFetch(olHit, new TypeError('offline')))
+		).rejects.toBeInstanceOf(NetworkError);
 		const f = (async () => respond({}, 503)) as typeof fetch;
 		await expect(fetchOpenLibrary(ISBN, f)).rejects.toBeInstanceOf(NetworkError);
 	});
@@ -111,7 +111,8 @@ describe('lookupIsbn', () => {
 		};
 		const r = await lookupIsbn(ISBN, fakeFetch(olNoCover, gbHit));
 		expect(r.status).toBe('found');
-		if (r.status === 'found') expect(r.meta.coverUrl).toBe('https://books.google.com/content?id=x&zoom=1');
+		if (r.status === 'found')
+			expect(r.meta.coverUrl).toBe('https://books.google.com/content?id=x&zoom=1');
 	});
 	it('merges both sources', async () => {
 		const r = await lookupIsbn(ISBN, fakeFetch(olHit, gbHit));

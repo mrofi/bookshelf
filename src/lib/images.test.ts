@@ -4,7 +4,9 @@ vi.mock('#lib/images.js', async (orig) => {
 	const actual = await orig<typeof import('#lib/images.js')>();
 	return {
 		...actual,
-		resizeImage: vi.fn(async (_f: Blob, max: number) => new Blob([`r${max}`], { type: 'image/jpeg' }))
+		resizeImage: vi.fn(
+			async (_f: Blob, max: number) => new Blob([`r${max}`], { type: 'image/jpeg' })
+		)
 	};
 });
 

@@ -75,8 +75,10 @@ export const id: Dictionary = {
 		},
 		cameraUnavailable: {
 			title: 'Kamera tidak tersedia',
-			denied: 'Akses kamera diblokir atau kamera tidak ditemukan. Izinkan akses kamera di pengaturan browser, atau ketik ISBN di bawah.',
-			insecure: 'Kamera hanya berfungsi lewat koneksi aman (HTTPS). Kamu tetap bisa mengetik ISBN di bawah.',
+			denied:
+				'Akses kamera diblokir atau kamera tidak ditemukan. Izinkan akses kamera di pengaturan browser, atau ketik ISBN di bawah.',
+			insecure:
+				'Kamera hanya berfungsi lewat koneksi aman (HTTPS). Kamu tetap bisa mengetik ISBN di bawah.',
 			failed: 'Pemindai tidak bisa dijalankan. Kamu tetap bisa mengetik ISBN di bawah.',
 			retry: 'Coba kamera lagi'
 		},
@@ -273,7 +275,8 @@ export const id: Dictionary = {
 		notPersisted: 'Peramban dapat menghapus data ini saat ruang menipis. Cadangkan secara berkala.',
 		requestPersist: 'Minta penyimpanan permanen',
 		persistGranted: 'Penyimpanan sekarang permanen.',
-		persistDenied: 'Peramban belum mengizinkan. Biasanya diizinkan setelah aplikasi lebih sering dipakai atau dipasang.',
+		persistDenied:
+			'Peramban belum mengizinkan. Biasanya diizinkan setelah aplikasi lebih sering dipakai atau dipasang.',
 		persistUnsupported: 'Peramban ini tidak mendukung penyimpanan permanen.',
 		backup: 'Cadangan',
 		lastBackup: 'Cadangan terakhir: {date}',

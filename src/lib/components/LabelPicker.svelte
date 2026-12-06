@@ -26,7 +26,9 @@
 		selected.map((id) => values.find((v) => v.id === id)?.name).filter((n): n is string => !!n)
 	);
 	const q = $derived(query.trim());
-	const canCreate = $derived(q !== '' && !values.some((v) => v.name.toLowerCase() === q.toLowerCase()));
+	const canCreate = $derived(
+		q !== '' && !values.some((v) => v.name.toLowerCase() === q.toLowerCase())
+	);
 
 	function toggle(id: string) {
 		if (label.multiple) {

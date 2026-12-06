@@ -1,11 +1,30 @@
 import { Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8 } from 'fflate';
-import { ZipFormatError, entryBlob, entryBytes, readZipEntries, type ZipEntry } from '#lib/zip-reader.js';
-import { db, type Book, type Label, type LabelValue, type Photo, type Setting } from '#lib/db/schema.js';
+import {
+	ZipFormatError,
+	entryBlob,
+	entryBytes,
+	readZipEntries,
+	type ZipEntry
+} from '#lib/zip-reader.js';
+import {
+	db,
+	type Book,
+	type Label,
+	type LabelValue,
+	type Photo,
+	type Setting
+} from '#lib/db/schema.js';
 import { DEVICE_LOCAL_SETTINGS, setSetting } from '#lib/db/settings.js';
 
 export const BACKUP_VERSION = 1;
 
-export type BackupErrorCode = 'invalid_zip' | 'wrong_app' | 'unsupported_version' | 'missing_files' | 'corrupt' | 'invalid_data';
+export type BackupErrorCode =
+	| 'invalid_zip'
+	| 'wrong_app'
+	| 'unsupported_version'
+	| 'missing_files'
+	| 'corrupt'
+	| 'invalid_data';
 
 export class BackupError extends Error {
 	code: BackupErrorCode;
@@ -40,7 +59,14 @@ export async function exportBackup(write: BackupWriter): Promise<void> {
 	const [books, labels, labelValues, settings, photos] = await db.transaction(
 		'r',
 		[db.books, db.labels, db.labelValues, db.settings, db.photos],
-		() => Promise.all([db.books.toArray(), db.labels.toArray(), db.labelValues.toArray(), db.settings.toArray(), db.photos.toArray()])
+		() =>
+			Promise.all([
+				db.books.toArray(),
+				db.labels.toArray(),
+				db.labelValues.toArray(),
+				db.settings.toArray(),
+				db.photos.toArray()
+			])
 	);
 
 	const data: BackupData = {
@@ -51,7 +77,11 @@ export async function exportBackup(write: BackupWriter): Promise<void> {
 		labels,
 		labelValues,
 		settings: settings.filter((s) => !DEVICE_LOCAL_SETTINGS.has(s.key)),
-		photos: photos.map(({ blob, thumbBlob, ...rest }) => ({ ...rest, size: blob.size, thumbSize: thumbBlob.size }))
+		photos: photos.map(({ blob, thumbBlob, ...rest }) => ({
+			...rest,
+			size: blob.size,
+			thumbSize: thumbBlob.size
+		}))
 	};
 
 	let chain: Promise<void> = Promise.resolve();
@@ -165,7 +195,8 @@ async function readZip(file: Blob): Promise<{ json: Uint8Array; blobs: Map<strin
 	return { json, blobs };
 }
 
-const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> =>
+	typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const isStr = (v: unknown) => typeof v === 'string';
 const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
@@ -174,7 +205,8 @@ const isArr = Array.isArray;
 function validate(raw: unknown, blobs: Map<string, Blob>): BackupData {
 	if (!isObj(raw)) throw new BackupError('invalid_zip', 'data.json is not an object');
 	if (raw.app !== 'bookshelf') throw new BackupError('wrong_app');
-	if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION) throw new BackupError('unsupported_version');
+	if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION)
+		throw new BackupError('unsupported_version');
 	for (const k of ['books', 'labels', 'labelValues', 'settings', 'photos'] as const) {
 		if (!isArr(raw[k])) throw new BackupError('invalid_data', `${k} is not an array`);
 	}
@@ -188,23 +220,40 @@ function validate(raw: unknown, blobs: Map<string, Blob>): BackupData {
 			seen.add(r[key]);
 		}
 	};
-	const stamps = (r: Record<string, unknown>) => isNum(r.createdAt) && isNum(r.updatedAt) && (r.deletedAt === null || isNum(r.deletedAt));
-	const rows = (k: string, what: string, ok: (r: Record<string, unknown>) => boolean, key = 'id') => {
+	const stamps = (r: Record<string, unknown>) =>
+		isNum(r.createdAt) && isNum(r.updatedAt) && (r.deletedAt === null || isNum(r.deletedAt));
+	const rows = (
+		k: string,
+		what: string,
+		ok: (r: Record<string, unknown>) => boolean,
+		key = 'id'
+	) => {
 		const list = raw[k] as unknown[];
 		for (const r of list) if (!isObj(r) || !isStr(r[key]) || !ok(r)) bad(`bad ${what}`);
 		unique(list as Record<string, unknown>[], key, what);
 	};
-	rows('books', 'book', (r) => stamps(r) && isArr(r.photoIds) && isArr(r.tags) && isArr(r.authors) && isObj(r.labels));
+	rows(
+		'books',
+		'book',
+		(r) => stamps(r) && isArr(r.photoIds) && isArr(r.tags) && isArr(r.authors) && isObj(r.labels)
+	);
 	rows('labels', 'label', (r) => isStr(r.name) && stamps(r));
 	rows('labelValues', 'label value', (r) => isStr(r.name) && isStr(r.labelId) && stamps(r));
 	rows('settings', 'setting', () => true, 'key');
-	rows('photos', 'photo', (r) => isStr(r.bookId) && (r.kind === 'photo' || r.kind === 'cover') && stamps(r));
+	rows(
+		'photos',
+		'photo',
+		(r) => isStr(r.bookId) && (r.kind === 'photo' || r.kind === 'cover') && stamps(r)
+	);
 
 	for (const p of raw.photos as PhotoMeta[]) {
 		const blob = blobs.get(photoPath(p.id));
 		const thumb = blobs.get(thumbPath(p.id));
 		if (!blob || !thumb) throw new BackupError('missing_files', p.id);
-		if ((p.size !== undefined && blob.size !== p.size) || (p.thumbSize !== undefined && thumb.size !== p.thumbSize)) {
+		if (
+			(p.size !== undefined && blob.size !== p.size) ||
+			(p.thumbSize !== undefined && thumb.size !== p.thumbSize)
+		) {
 			throw new BackupError('corrupt', p.id);
 		}
 	}
@@ -243,7 +292,10 @@ async function dropShadowedLabels(incoming: Label[]): Promise<void> {
 	await db.labelValues.where('labelId').anyOf(drop).delete();
 }
 
-export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promise<{ books: number; photos: number }> {
+export async function importBackup(
+	file: Blob,
+	mode: 'replace' | 'merge'
+): Promise<{ books: number; photos: number }> {
 	const { json, blobs } = await readZip(file);
 	let parsed: unknown;
 	try {
@@ -279,7 +331,10 @@ export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promi
 			return;
 		}
 		const newer = async <T extends { id: string; updatedAt: number }>(
-			table: { bulkGet(ids: string[]): Promise<(T | undefined)[]>; bulkPut(r: T[]): Promise<unknown> },
+			table: {
+				bulkGet(ids: string[]): Promise<(T | undefined)[]>;
+				bulkPut(r: T[]): Promise<unknown>;
+			},
 			incoming: T[]
 		): Promise<T[]> => {
 			const existing = await table.bulkGet(incoming.map((r) => r.id));

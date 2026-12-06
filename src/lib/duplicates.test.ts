@@ -53,7 +53,9 @@ describe('findExactDuplicates', () => {
 describe('isPossibleDuplicate', () => {
 	const hirata = ['Andrea Hirata'];
 	it('fuzzy same author', () => {
-		expect(isPossibleDuplicate(mk('1', 'Laskar Pelangi', hirata), mk('2', 'Laskar pelangi.', hirata))).toBe(true);
+		expect(
+			isPossibleDuplicate(mk('1', 'Laskar Pelangi', hirata), mk('2', 'Laskar pelangi.', hirata))
+		).toBe(true);
 	});
 	it('different titles', () => {
 		expect(isPossibleDuplicate(mk('1', 'Bumi', hirata), mk('2', 'Bulan', hirata))).toBe(false);
@@ -70,11 +72,23 @@ describe('isPossibleDuplicate', () => {
 		expect(isPossibleDuplicate(mk('1', '!!', []), mk('2', '!!', []))).toBe(false);
 	});
 	it('no authors requires identical keys', () => {
-		expect(isPossibleDuplicate(mk('1', 'Laskar Pelangi', []), mk('2', 'Laskar pelangi', hirata))).toBe(true);
-		expect(isPossibleDuplicate(mk('1', 'Laskar Pelangi Edisi', []), mk('2', 'Laskar Pelangi Edisj', hirata))).toBe(false);
+		expect(
+			isPossibleDuplicate(mk('1', 'Laskar Pelangi', []), mk('2', 'Laskar pelangi', hirata))
+		).toBe(true);
+		expect(
+			isPossibleDuplicate(
+				mk('1', 'Laskar Pelangi Edisi', []),
+				mk('2', 'Laskar Pelangi Edisj', hirata)
+			)
+		).toBe(false);
 	});
 	it('different authors', () => {
-		expect(isPossibleDuplicate(mk('1', 'Laskar Pelangi', hirata), mk('2', 'Laskar Pelangi', ['Other Person']))).toBe(false);
+		expect(
+			isPossibleDuplicate(
+				mk('1', 'Laskar Pelangi', hirata),
+				mk('2', 'Laskar Pelangi', ['Other Person'])
+			)
+		).toBe(false);
 	});
 });
 

@@ -26,7 +26,10 @@ describe('static t() keys', () => {
 	});
 	it('all resolve in en and id', () => {
 		const missing = [...used].flatMap(([k, f]) =>
-			[['en', en], ['id', id]].flatMap(([n, d]) => (resolves(d as object, k) ? [] : [`${n}: ${k} (${f})`]))
+			[
+				['en', en],
+				['id', id]
+			].flatMap(([n, d]) => (resolves(d as object, k) ? [] : [`${n}: ${k} (${f})`]))
 		);
 		expect(missing).toEqual([]);
 	});

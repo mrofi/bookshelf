@@ -105,7 +105,7 @@
 		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
 			{t('library.title')}
 		</h1>
-		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ""}</p>
+		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ''}</p>
 	</header>
 
 	{#if !loaded}
@@ -164,8 +164,9 @@
 					{#if filterCount > 0}
 						<span
 							class="flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground"
-							>{filterCount}</span
 						>
+							{filterCount}
+						</span>
 					{/if}
 				</Button>
 

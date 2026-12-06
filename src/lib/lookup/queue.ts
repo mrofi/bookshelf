@@ -132,7 +132,11 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
 		coverless
 			// A book whose lookup is still in flight may be caching its cover right now.
-			.filter((b) => !known.has(jobKey({ kind: 'cover', id: b.id })) && !known.has(jobKey({ kind: 'lookup', id: b.id })))
+			.filter(
+				(b) =>
+					!known.has(jobKey({ kind: 'cover', id: b.id })) &&
+					!known.has(jobKey({ kind: 'lookup', id: b.id }))
+			)
 			.sort((a, b) => (coverAttempts.get(a.id) ?? 0) - (coverAttempts.get(b.id) ?? 0))
 			.slice(0, deps.coverRetryLimit)
 			.forEach((b) => enqueue({ kind: 'cover', id: b.id }));

@@ -174,8 +174,10 @@
 					<Button
 						variant={userPrefersMode.current === value ? 'secondary' : 'outline'}
 						aria-pressed={userPrefersMode.current === value}
-						onclick={() => setMode(value)}>{t(key)}</Button
+						onclick={() => setMode(value)}
 					>
+						{t(key)}
+					</Button>
 				{/each}
 			</div>
 		</div>
@@ -276,7 +278,12 @@
 					</label>
 				</fieldset>
 				<div>
-					<Button variant="outline" onclick={startImport} disabled={importing} aria-busy={importing}>
+					<Button
+						variant="outline"
+						onclick={startImport}
+						disabled={importing}
+						aria-busy={importing}
+					>
 						<Upload class="size-4" />{importing ? t('settings.importing') : t('settings.import')}
 					</Button>
 				</div>
@@ -304,7 +311,9 @@
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{t('settings.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action onclick={runImport}>{t('settings.importReplaceConfirm')}</AlertDialog.Action>
+			<AlertDialog.Action onclick={runImport}>
+				{t('settings.importReplaceConfirm')}
+			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>

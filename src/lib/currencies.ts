@@ -3,7 +3,8 @@ const HEAD = ['IDR', 'USD', 'EUR', 'GBP', 'SGD', 'MYR', 'JPY', 'AUD', 'CNY'];
 function build(): string[] {
 	let rest: string[] = [];
 	try {
-		const f = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf;
+		const f = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] })
+			.supportedValuesOf;
 		if (f) rest = f.call(Intl, 'currency');
 	} catch {
 		// fall back to the head list only

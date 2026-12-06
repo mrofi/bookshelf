@@ -20,7 +20,10 @@ export async function createLabel(name: string, multiple = false): Promise<Label
 	return label;
 }
 
-export async function seedLabelsIfEmpty(names: { seller: string; category: string }): Promise<void> {
+export async function seedLabelsIfEmpty(names: {
+	seller: string;
+	category: string;
+}): Promise<void> {
 	await db.transaction('rw', db.labels, async () => {
 		if ((await db.labels.count()) > 0) return;
 		const now = Date.now();
@@ -103,7 +106,9 @@ export async function listLabelValues(labelId?: string): Promise<LabelValue[]> {
 
 export async function countBooksWithValue(valueId: string): Promise<number> {
 	return db.books
-		.filter((b) => b.deletedAt === null && Object.values(b.labels).some((ids) => ids.includes(valueId)))
+		.filter(
+			(b) => b.deletedAt === null && Object.values(b.labels).some((ids) => ids.includes(valueId))
+		)
 		.count();
 }
 

@@ -45,14 +45,16 @@ export async function readZipEntries(file: Blob): Promise<Map<string, ZipEntry>>
 	const count = tail.getUint16(eocd + 10, true);
 	const cenSize = tail.getUint32(eocd + 12, true);
 	const cenOffset = tail.getUint32(eocd + 16, true);
-	if (count === 0xffff || cenSize === 0xffffffff || cenOffset === 0xffffffff) throw new ZipFormatError('zip64 not supported');
+	if (count === 0xffff || cenSize === 0xffffffff || cenOffset === 0xffffffff)
+		throw new ZipFormatError('zip64 not supported');
 
 	const cen = await read(file, cenOffset, cenOffset + cenSize);
 	const bytes = new Uint8Array(cen.buffer);
 	const entries = new Map<string, ZipEntry>();
 	let p = 0;
 	for (let i = 0; i < count; i++) {
-		if (p + 46 > cen.byteLength || cen.getUint32(p, true) !== CEN_SIG) throw new ZipFormatError('bad central directory entry');
+		if (p + 46 > cen.byteLength || cen.getUint32(p, true) !== CEN_SIG)
+			throw new ZipFormatError('bad central directory entry');
 		const method = cen.getUint16(p + 10, true);
 		const csize = cen.getUint32(p + 20, true);
 		const size = cen.getUint32(p + 24, true);
@@ -60,11 +62,13 @@ export async function readZipEntries(file: Blob): Promise<Map<string, ZipEntry>>
 		const extraLen = cen.getUint16(p + 30, true);
 		const commentLen = cen.getUint16(p + 32, true);
 		const localOffset = cen.getUint32(p + 42, true);
-		if (csize === 0xffffffff || size === 0xffffffff || localOffset === 0xffffffff) throw new ZipFormatError('zip64 not supported');
+		if (csize === 0xffffffff || size === 0xffffffff || localOffset === 0xffffffff)
+			throw new ZipFormatError('zip64 not supported');
 		if (p + 46 + nameLen > cen.byteLength) throw new ZipFormatError('bad entry name');
 		const name = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + nameLen));
 		p += 46 + nameLen + extraLen + commentLen;
-		if (method !== 0 && method !== 8) throw new ZipFormatError(`unsupported compression method ${method}`);
+		if (method !== 0 && method !== 8)
+			throw new ZipFormatError(`unsupported compression method ${method}`);
 
 		const loc = await read(file, localOffset, localOffset + 30);
 		if (loc.getUint32(0, true) !== LOC_SIG) throw new ZipFormatError('bad local header');

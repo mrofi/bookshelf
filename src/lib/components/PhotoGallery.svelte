@@ -9,10 +9,7 @@
 	import { useObjectUrl } from '#lib/images.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
-	let {
-		photoIds,
-		onremove
-	}: { photoIds: string[]; onremove?: (id: string) => void } = $props();
+	let { photoIds, onremove }: { photoIds: string[]; onremove?: (id: string) => void } = $props();
 
 	const key = $derived(photoIds.join(','));
 	const photos = live<Photo[]>(
@@ -84,11 +81,17 @@
 	<Dialog.Content class="max-w-[95vw] gap-2 p-2 sm:max-w-3xl">
 		<Dialog.Header class="sr-only">
 			<Dialog.Title>{t('book.photos')}</Dialog.Title>
-			<Dialog.Description>{index === null ? '' : `${index + 1} / ${list.length}`}</Dialog.Description>
+			<Dialog.Description>
+				{index === null ? '' : `${index + 1} / ${list.length}`}
+			</Dialog.Description>
 		</Dialog.Header>
 		{#if current}
 			<div class="relative flex items-center justify-center">
-				<img src={urls[current.id].full} alt="" class="max-h-[80vh] w-full rounded-md object-contain" />
+				<img
+					src={urls[current.id].full}
+					alt=""
+					class="max-h-[80vh] w-full rounded-md object-contain"
+				/>
 				{#if list.length > 1}
 					<Button
 						type="button"

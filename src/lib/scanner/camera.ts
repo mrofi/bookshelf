@@ -53,10 +53,12 @@ async function createDetector(): Promise<Detector> {
 			// Broken native implementation: fall through to the ponyfill.
 		}
 	}
-	const { BarcodeDetector: Ponyfill, prepareZXingModule } = await import('barcode-detector/ponyfill');
+	const { BarcodeDetector: Ponyfill, prepareZXingModule } =
+		await import('barcode-detector/ponyfill');
 	prepareZXingModule({
 		overrides: {
-			locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path)
+			locateFile: (path: string, prefix: string) =>
+				path.endsWith('.wasm') ? wasmUrl : prefix + path
 		},
 		// Start fetching/compiling the WASM now rather than on the first frame.
 		fireImmediately: true

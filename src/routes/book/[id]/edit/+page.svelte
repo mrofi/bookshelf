@@ -262,7 +262,9 @@
 					{#if isbnDupes.length}
 						<p class="text-sm text-amber-600 dark:text-amber-400">
 							{t('book.form.isbnDuplicate')}
-							<a class="underline" href={`/book/${isbnDupes[0].id}`}>{t('book.form.isbnDuplicateLink')}</a>
+							<a class="underline" href={`/book/${isbnDupes[0].id}`}>
+								{t('book.form.isbnDuplicateLink')}
+							</a>
 						</p>
 					{/if}
 				</div>

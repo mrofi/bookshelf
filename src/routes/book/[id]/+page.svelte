@@ -61,7 +61,8 @@
 	const fromScan = $derived(page.url.searchParams.has('fromScan'));
 	let redirectedFor: string | null = null;
 	$effect(() => {
-		if (!fromScan || !book || book.lookupStatus !== 'not_found' || redirectedFor === book.id) return;
+		if (!fromScan || !book || book.lookupStatus !== 'not_found' || redirectedFor === book.id)
+			return;
 		redirectedFor = book.id;
 		void goto(`/book/${book.id}/edit`, { replaceState: true });
 	});
@@ -174,7 +175,10 @@
 					<p class="text-sm">{t('book.by', { authors: book.authors.join(', ') })}</p>
 				{/if}
 				{#if meta.length}<p class="text-sm text-muted-foreground">{meta.join(' · ')}</p>{/if}
-				{#if book.isbn13}<p class="text-xs text-muted-foreground">{t('book.isbn')} {book.isbn13}</p>{/if}
+				{#if book.isbn13}<p class="text-xs text-muted-foreground">
+						{t('book.isbn')}
+						{book.isbn13}
+					</p>{/if}
 
 				{#if book.lookupStatus === 'pending' || book.lookupStatus === 'not_found' || book.lookupStatus === 'manual'}
 					<div class="mt-1 flex flex-wrap items-center gap-2">
@@ -191,7 +195,9 @@
 
 		{#if book.description}
 			<section class="flex flex-col gap-1">
-				<p class="text-sm whitespace-pre-line {descOpen ? '' : 'line-clamp-4'}">{book.description}</p>
+				<p class="text-sm whitespace-pre-line {descOpen ? '' : 'line-clamp-4'}">
+					{book.description}
+				</p>
 				<button
 					type="button"
 					class="self-start text-sm text-primary underline-offset-4 hover:underline"

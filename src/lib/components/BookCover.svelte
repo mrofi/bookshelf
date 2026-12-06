@@ -3,8 +3,11 @@
 	import { useObjectUrl } from '#lib/images.js';
 	import { cn } from '#lib/utils.js';
 
-	let { book, size = 'thumb', class: className }: { book: Book; size?: 'thumb' | 'full'; class?: string } =
-		$props();
+	let {
+		book,
+		size = 'thumb',
+		class: className
+	}: { book: Book; size?: 'thumb' | 'full'; class?: string } = $props();
 
 	let blob = $state.raw<Blob | null>(null);
 	let blobUrl = $state<string | null>(null);
@@ -122,7 +125,8 @@
 	{:else}
 		<div
 			class="flex size-full items-center justify-center font-display text-3xl font-semibold text-white/90"
-			style="background: linear-gradient(160deg, hsl({hue} 45% 38%), hsl({(hue + 40) % 360} 50% 26%))"
+			style="background: linear-gradient(160deg, hsl({hue} 45% 38%), hsl({(hue + 40) %
+				360} 50% 26%))"
 			aria-hidden="true"
 		>
 			{initials}

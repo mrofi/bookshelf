@@ -12,8 +12,11 @@
 		price,
 		currency,
 		onchange
-	}: { price: number | null; currency: string; onchange: (price: number | null, currency: string, valid: boolean) => void } =
-		$props();
+	}: {
+		price: number | null;
+		currency: string;
+		onchange: (price: number | null, currency: string, valid: boolean) => void;
+	} = $props();
 
 	function show(p: number | null): string {
 		if (p === null) return '';

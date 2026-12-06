@@ -174,7 +174,12 @@ describe('startLookupQueue', () => {
 
 	it('retries pending books when the page becomes visible again', async () => {
 		const lookup = vi.fn(async (): Promise<LookupResult> => ({ status: 'network_error' }));
-		const q = createLookupQueue({ lookup, sleep: async () => {}, backoffMs: [], cacheCover: async () => null });
+		const q = createLookupQueue({
+			lookup,
+			sleep: async () => {},
+			backoffMs: [],
+			cacheCover: async () => null
+		});
 		const b = await mk();
 		const stop = q.startLookupQueue();
 		await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
@@ -198,7 +203,12 @@ describe('startLookupQueue', () => {
 	it('retries pending books on an interval and stops when asked', async () => {
 		vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
 		const lookup = vi.fn(async (): Promise<LookupResult> => ({ status: 'network_error' }));
-		const q = createLookupQueue({ lookup, sleep: async () => {}, backoffMs: [], cacheCover: async () => null });
+		const q = createLookupQueue({
+			lookup,
+			sleep: async () => {},
+			backoffMs: [],
+			cacheCover: async () => null
+		});
 		await mk();
 		const stop = q.startLookupQueue();
 		await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(1));
@@ -228,9 +238,7 @@ describe('retryPending', () => {
 	it('does not start a second lookup for a book still in flight', async () => {
 		const b = await mk();
 		let release!: () => void;
-		const lookup = vi.fn(
-			() => new Promise<LookupResult>((r) => (release = () => r(found())))
-		);
+		const lookup = vi.fn(() => new Promise<LookupResult>((r) => (release = () => r(found()))));
 		const q = createLookupQueue({ lookup, cacheCover: async () => null });
 		await q.retryPending();
 		await q.retryPending();
@@ -242,10 +250,27 @@ describe('retryPending', () => {
 	});
 
 	it('retries cover caching for found books with a coverUrl but no cached cover', async () => {
-		const need = await createBook({ isbn13: '9781111111111', lookupStatus: 'found', coverUrl: 'https://x/a.jpg' });
-		await createBook({ isbn13: '9782222222222', lookupStatus: 'found', coverUrl: 'https://x/b.jpg', coverBlobId: 'p' });
-		await createBook({ isbn13: '9783333333333', lookupStatus: 'manual', coverUrl: 'https://x/c.jpg' });
-		const gone = await createBook({ isbn13: '9784444444444', lookupStatus: 'found', coverUrl: 'https://x/d.jpg' });
+		const need = await createBook({
+			isbn13: '9781111111111',
+			lookupStatus: 'found',
+			coverUrl: 'https://x/a.jpg'
+		});
+		await createBook({
+			isbn13: '9782222222222',
+			lookupStatus: 'found',
+			coverUrl: 'https://x/b.jpg',
+			coverBlobId: 'p'
+		});
+		await createBook({
+			isbn13: '9783333333333',
+			lookupStatus: 'manual',
+			coverUrl: 'https://x/c.jpg'
+		});
+		const gone = await createBook({
+			isbn13: '9784444444444',
+			lookupStatus: 'found',
+			coverUrl: 'https://x/d.jpg'
+		});
 		await softDeleteBook(gone.id);
 		await createBook({ isbn13: '9785555555555', lookupStatus: 'found' });
 		const cc = vi.fn(async () => null);
@@ -303,7 +328,11 @@ describe('retryPending', () => {
 	});
 
 	it('skips cover retries while offline', async () => {
-		await createBook({ isbn13: '9781111111111', lookupStatus: 'found', coverUrl: 'https://x/a.jpg' });
+		await createBook({
+			isbn13: '9781111111111',
+			lookupStatus: 'found',
+			coverUrl: 'https://x/a.jpg'
+		});
 		vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
 		const cc = vi.fn(async () => null);
 		const q = createLookupQueue({ lookup: async () => found(), cacheCover: cc });
@@ -345,13 +374,17 @@ describe('cacheCover', () => {
 
 	it('passes a timeout signal to fetch', async () => {
 		const b = await mk();
-		const f = vi.fn(async (_u: RequestInfo | URL, _init?: RequestInit) => new Response('', { status: 404 }));
+		const f = vi.fn(
+			async (_u: RequestInfo | URL, _init?: RequestInit) => new Response('', { status: 404 })
+		);
 		await cacheCover(b.id, 'https://x/c.jpg', f as unknown as typeof fetch);
 		expect(f.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
 	});
 	it('returns null on 404 and on throw without side effects', async () => {
 		const b = await mk();
-		expect(await cacheCover(b.id, 'u', (async () => new Response('', { status: 404 })) as typeof fetch)).toBeNull();
+		expect(
+			await cacheCover(b.id, 'u', (async () => new Response('', { status: 404 })) as typeof fetch)
+		).toBeNull();
 		expect(
 			await cacheCover(b.id, 'u', (async () => {
 				throw new TypeError('x');

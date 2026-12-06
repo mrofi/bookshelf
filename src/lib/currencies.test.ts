@@ -28,7 +28,17 @@ describe('parsePrice', () => {
 
 describe('CURRENCIES', () => {
 	it('starts with IDR then the head list', () => {
-		expect(CURRENCIES.slice(0, 9)).toEqual(['IDR', 'USD', 'EUR', 'GBP', 'SGD', 'MYR', 'JPY', 'AUD', 'CNY']);
+		expect(CURRENCIES.slice(0, 9)).toEqual([
+			'IDR',
+			'USD',
+			'EUR',
+			'GBP',
+			'SGD',
+			'MYR',
+			'JPY',
+			'AUD',
+			'CNY'
+		]);
 	});
 	it('has no duplicates', () => {
 		expect(new Set(CURRENCIES).size).toBe(CURRENCIES.length);
