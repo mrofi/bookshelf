@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { zipSync, strToU8 } from 'fflate';
-import { db, type Book, type Photo } from '#lib/db/schema.js';
+import { db, type Book, type Label, type LabelValue, type Photo } from '#lib/db/schema.js';
 import { BackupError, exportBackup, importBackup, saveBackupToDevice } from '#lib/backup.js';
 import { newBook } from '#lib/db/books.js';
 import { getSetting } from '#lib/db/settings.js';
@@ -163,6 +163,113 @@ describe('backup', () => {
 		await importBackup(file, 'merge');
 		expect(await bytes((await db.photos.get('old'))!.blob)).toEqual(new Uint8Array([1]));
 		expect(await bytes((await db.photos.get('new'))!.blob)).toEqual(new Uint8Array([8]));
+	});
+});
+
+describe('device-local settings', () => {
+	const zipOf = (m: object) => new Blob([zipSync({ 'data.json': strToU8(JSON.stringify({ ...meta, ...m })) }) as BlobPart]);
+	const incoming = [
+		{ key: 'defaultCurrency', value: 'EUR' },
+		{ key: 'persistRequested', value: true },
+		{ key: 'lastBackupAt', value: 123 },
+		{ key: 'scanMode', value: 'rapid' }
+	];
+
+	it('are not exported', async () => {
+		await db.settings.bulkPut([
+			{ key: 'defaultCurrency', value: 'USD' },
+			{ key: 'persistRequested', value: true },
+			{ key: 'lastBackupAt', value: 5 },
+			{ key: 'scanMode', value: 'rapid' }
+		]);
+		const file = await exportToBlob();
+		await clearAll();
+		await importBackup(file, 'replace');
+		expect(await db.settings.toArray()).toEqual([{ key: 'defaultCurrency', value: 'USD' }]);
+	});
+
+	it('are ignored by a replace import, keeping this device’s values', async () => {
+		await db.settings.bulkPut([
+			{ key: 'defaultCurrency', value: 'USD' },
+			{ key: 'lastBackupAt', value: 5 },
+			{ key: 'scanMode', value: 'single' }
+		]);
+		await importBackup(zipOf({ settings: incoming }), 'replace');
+		const rows = Object.fromEntries((await db.settings.toArray()).map((r) => [r.key, r.value]));
+		expect(rows).toEqual({ defaultCurrency: 'EUR', lastBackupAt: 5, scanMode: 'single' });
+	});
+
+	it('are ignored by a merge import', async () => {
+		await importBackup(zipOf({ settings: incoming }), 'merge');
+		const rows = Object.fromEntries((await db.settings.toArray()).map((r) => [r.key, r.value]));
+		expect(rows).toEqual({ defaultCurrency: 'EUR' });
+	});
+});
+
+describe('merge onto seeded labels', () => {
+	const zipOf = (m: object) => new Blob([zipSync({ 'data.json': strToU8(JSON.stringify({ ...meta, ...m })) }) as BlobPart]);
+	const label = (id: string, name: string, over: Partial<Label> = {}): Label => ({
+		id,
+		name,
+		multiple: false,
+		order: 0,
+		createdAt: 1,
+		updatedAt: 1,
+		deletedAt: null,
+		...over
+	});
+	const value = (id: string, labelId: string, over: Partial<LabelValue> = {}): LabelValue => ({
+		id,
+		labelId,
+		name: id,
+		order: 0,
+		createdAt: 1,
+		updatedAt: 1,
+		deletedAt: null,
+		...over
+	});
+
+	it('drops an unused, empty local label that an incoming label replaces (case-insensitive)', async () => {
+		await db.labels.bulkAdd([label('seed-seller', 'Seller'), label('seed-cat', 'Category', { order: 1 })]);
+		await importBackup(zipOf({ labels: [label('in-seller', 'seller'), label('in-cat', 'CATEGORY', { order: 1 })] }), 'merge');
+		expect((await db.labels.toArray()).map((l) => l.id).sort()).toEqual(['in-cat', 'in-seller']);
+	});
+
+	it('keeps local labels that have live values, are used by a book, or have no incoming twin', async () => {
+		await db.labels.bulkAdd([
+			label('has-value', 'Seller'),
+			label('used', 'Category'),
+			label('unique', 'Shelf'),
+			label('dead-value', 'Format')
+		]);
+		await db.labelValues.bulkAdd([value('v1', 'has-value'), value('v2', 'dead-value', { deletedAt: 3 })]);
+		await db.books.add(book('b', { labels: { used: ['orphan'], unique: [] } }));
+		await importBackup(
+			zipOf({ labels: [label('i1', 'seller'), label('i2', 'category'), label('i3', 'Other'), label('i4', 'format')] }),
+			'merge'
+		);
+		const ids = (await db.labels.toArray()).map((l) => l.id).sort();
+		expect(ids).toEqual(['has-value', 'i1', 'i2', 'i3', 'i4', 'used', 'unique'].sort());
+		expect(await db.labelValues.get('v2')).toBeUndefined();
+	});
+
+	it('ignores deleted books and empty label entries when judging use', async () => {
+		await db.labels.add(label('seed', 'Seller'));
+		await db.books.bulkAdd([book('gone', { labels: { seed: ['x'] }, deletedAt: 9 }), book('empty', { labels: { seed: [] } })]);
+		await importBackup(zipOf({ labels: [label('in', 'Seller')] }), 'merge');
+		expect(await db.labels.get('seed')).toBeUndefined();
+	});
+
+	it('never drops a label whose id the backup also carries', async () => {
+		await db.labels.add(label('same', 'Seller', { updatedAt: 50 }));
+		await importBackup(zipOf({ labels: [label('same', 'seller', { updatedAt: 10 })] }), 'merge');
+		expect((await db.labels.get('same'))?.name).toBe('Seller');
+	});
+
+	it('ignores incoming labels that are deleted', async () => {
+		await db.labels.add(label('seed', 'Seller'));
+		await importBackup(zipOf({ labels: [label('in', 'Seller', { deletedAt: 4 })] }), 'merge');
+		expect(await db.labels.get('seed')).toBeTruthy();
 	});
 });
 

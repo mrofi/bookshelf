@@ -8,6 +8,7 @@
 	import { initLocale, t } from '#lib/i18n/index.svelte.js';
 	import { seedLabelsIfEmpty } from '#lib/db/labels.js';
 	import { startLookupQueue } from '#lib/lookup/queue.js';
+	import { requestPersist } from '#lib/storage.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -15,6 +16,8 @@
 	initLocale();
 
 	onMount(() => {
+		// Re-asked on every start until granted (no-op once persisted; silent on Chromium).
+		requestPersist().catch(() => {});
 		// Seed names use the locale active at first run.
 		seedLabelsIfEmpty({ seller: t('labels.seedSeller'), category: t('labels.seedCategory') })
 			.catch(() => {})

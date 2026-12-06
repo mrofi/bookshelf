@@ -6,6 +6,7 @@
 	import Download from '@lucide/svelte/icons/download';
 	import Upload from '@lucide/svelte/icons/upload';
 	import Tags from '@lucide/svelte/icons/tags';
+	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { version } from '../../../package.json';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
@@ -16,7 +17,8 @@
 	import { live } from '#lib/db/live.svelte.js';
 	import { getSetting, setSetting } from '#lib/db/settings.js';
 	import { formatDate, i18n, setLocale, t, type Locale } from '#lib/i18n/index.svelte.js';
-	import { storageInfo } from '#lib/storage.js';
+	import { requestPersist, storageInfo } from '#lib/storage.js';
+	import { retryPending } from '#lib/lookup/queue.js';
 
 	const DAY = 24 * 60 * 60 * 1000;
 	const STALE_AFTER = 30 * DAY;
@@ -39,6 +41,21 @@
 		info = await storageInfo();
 	}
 	onMount(() => void refreshInfo());
+
+	let persisting = $state(false);
+	async function askPersist() {
+		if (persisting) return;
+		persisting = true;
+		try {
+			const r = await requestPersist();
+			if (r === 'granted') toast.success(t('settings.persistGranted'));
+			else if (r === 'denied') toast.info(t('settings.persistDenied'));
+			else toast.error(t('settings.persistUnsupported'));
+		} finally {
+			persisting = false;
+			void refreshInfo();
+		}
+	}
 
 	function formatBytes(n: number): string {
 		if (n < 1024) return `${n} B`;
@@ -92,6 +109,9 @@
 
 	function onFile(e: Event) {
 		file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+		// An empty library (e.g. a new device) has nothing to merge with: default to Replace
+		// so its freshly seeded labels don't end up next to the backup's.
+		if (file) mode = bookCount.value === 0 ? 'replace' : 'merge';
 	}
 
 	function startImport() {
@@ -110,6 +130,8 @@
 			file = null;
 			if (fileInput) fileInput.value = '';
 			void refreshInfo();
+			// Restored books may still be waiting for a metadata lookup or a cover.
+			retryPending().catch(() => {});
 		} catch (e) {
 			console.error(e);
 			toast.error(
@@ -189,6 +211,13 @@
 			<p class="text-sm text-muted-foreground">
 				{info.persisted ? t('settings.persisted') : t('settings.notPersisted')}
 			</p>
+			{#if !info.persisted}
+				<div>
+					<Button variant="outline" size="sm" onclick={askPersist} disabled={persisting}>
+						<ShieldCheck class="size-4" />{t('settings.requestPersist')}
+					</Button>
+				</div>
+			{/if}
 		{/if}
 	</section>
 

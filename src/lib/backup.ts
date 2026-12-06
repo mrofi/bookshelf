@@ -1,7 +1,7 @@
 import { Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8 } from 'fflate';
 import { ZipFormatError, entryBlob, entryBytes, readZipEntries, type ZipEntry } from '#lib/zip-reader.js';
 import { db, type Book, type Label, type LabelValue, type Photo, type Setting } from '#lib/db/schema.js';
-import { setSetting } from '#lib/db/settings.js';
+import { DEVICE_LOCAL_SETTINGS, setSetting } from '#lib/db/settings.js';
 
 export const BACKUP_VERSION = 1;
 
@@ -50,7 +50,7 @@ export async function exportBackup(write: BackupWriter): Promise<void> {
 		books,
 		labels,
 		labelValues,
-		settings,
+		settings: settings.filter((s) => !DEVICE_LOCAL_SETTINGS.has(s.key)),
 		photos: photos.map(({ blob, thumbBlob, ...rest }) => ({ ...rest, size: blob.size, thumbSize: thumbBlob.size }))
 	};
 
@@ -211,6 +211,38 @@ function validate(raw: unknown, blobs: Map<string, Blob>): BackupData {
 	return raw as unknown as BackupData;
 }
 
+const labelKey = (name: string) => name.trim().toLowerCase();
+
+/**
+ * Merge helper (call inside the import transaction): removes local labels that would
+ * duplicate an incoming one, typically the "Seller"/"Category" labels seeded on a fresh
+ * device. A local label is dropped only if it is live, has no live values, is used by no
+ * live book, and an incoming live label has the same name (case-insensitive) but a
+ * different id.
+ */
+async function dropShadowedLabels(incoming: Label[]): Promise<void> {
+	const names = new Set(incoming.filter((l) => l.deletedAt === null).map((l) => labelKey(l.name)));
+	const ids = new Set(incoming.map((l) => l.id));
+	const candidates = (await db.labels.toArray()).filter(
+		(l) => l.deletedAt === null && !ids.has(l.id) && names.has(labelKey(l.name))
+	);
+	if (candidates.length === 0) return;
+	const [values, liveBooks] = await Promise.all([
+		db.labelValues.toArray(),
+		db.books.filter((b) => b.deletedAt === null).toArray()
+	]);
+	const drop = candidates
+		.filter(
+			(l) =>
+				!values.some((v) => v.labelId === l.id && v.deletedAt === null) &&
+				!liveBooks.some((b) => (b.labels[l.id]?.length ?? 0) > 0)
+		)
+		.map((l) => l.id);
+	if (drop.length === 0) return;
+	await db.labels.bulkDelete(drop);
+	await db.labelValues.where('labelId').anyOf(drop).delete();
+}
+
 export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promise<{ books: number; photos: number }> {
 	const { json, blobs } = await readZip(file);
 	let parsed: unknown;
@@ -227,18 +259,21 @@ export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promi
 		thumbBlob: blobs.get(thumbPath(p.id))!
 	}));
 
+	// Device-local settings (e.g. lastBackupAt) describe the source device, not the library.
+	const settings = data.settings.filter((s) => !DEVICE_LOCAL_SETTINGS.has(s.key));
 	const tables = [db.books, db.photos, db.labels, db.labelValues, db.settings];
 	let books = 0;
 	let photoCount = 0;
 
 	await db.transaction('rw', tables, async () => {
 		if (mode === 'replace') {
-			await Promise.all(tables.map((t) => t.clear()));
+			await Promise.all([db.books, db.photos, db.labels, db.labelValues].map((t) => t.clear()));
+			await db.settings.filter((s) => !DEVICE_LOCAL_SETTINGS.has(s.key)).delete();
 			await db.books.bulkAdd(data.books);
 			await db.photos.bulkAdd(photos);
 			await db.labels.bulkAdd(data.labels);
 			await db.labelValues.bulkAdd(data.labelValues);
-			await db.settings.bulkAdd(data.settings);
+			await db.settings.bulkAdd(settings);
 			books = data.books.filter((b) => b.deletedAt === null).length;
 			photoCount = photos.filter((p) => p.deletedAt === null).length;
 			return;
@@ -252,12 +287,13 @@ export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promi
 			await table.bulkPut(keep);
 			return keep;
 		};
+		await dropShadowedLabels(data.labels);
 		const b = await newer<Book>(db.books, data.books);
 		const p = await newer<Photo>(db.photos, photos);
 		await newer<Label>(db.labels, data.labels);
 		await newer<LabelValue>(db.labelValues, data.labelValues);
 		const have = new Set(await db.settings.toCollection().primaryKeys());
-		await db.settings.bulkAdd(data.settings.filter((s) => !have.has(s.key)));
+		await db.settings.bulkAdd(settings.filter((s) => !have.has(s.key)));
 		books = b.filter((r) => r.deletedAt === null).length;
 		photoCount = p.filter((r) => r.deletedAt === null).length;
 	});

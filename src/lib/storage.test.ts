@@ -15,36 +15,51 @@ afterEach(() => {
 });
 
 describe('requestPersist', () => {
-	it('calls persist once and records it', async () => {
+	it('asks the browser when storage is not yet persisted', async () => {
 		const persist = vi.fn(async () => true);
-		mockStorage({ persist });
-		expect(await requestPersist()).toBe(true);
-		expect(await getSetting('persistRequested', false)).toBe(true);
-		expect(await requestPersist()).toBe(false);
+		mockStorage({ persisted: async () => false, persist });
+		expect(await requestPersist()).toBe('granted');
 		expect(persist).toHaveBeenCalledTimes(1);
 	});
 
-	it('does not record a request when persist() is unavailable', async () => {
+	it('does not ask again once persisted', async () => {
+		const persist = vi.fn(async () => true);
+		mockStorage({ persisted: async () => true, persist });
+		expect(await requestPersist()).toBe('granted');
+		expect(persist).not.toHaveBeenCalled();
+	});
+
+	it('asks again on every call while the browser keeps declining', async () => {
+		const persist = vi.fn(async () => false);
+		mockStorage({ persisted: async () => false, persist });
+		expect(await requestPersist()).toBe('denied');
+		expect(await requestPersist()).toBe('denied');
+		expect(persist).toHaveBeenCalledTimes(2);
+	});
+
+	it('records nothing in settings (device-local state lives in the browser)', async () => {
+		mockStorage({ persisted: async () => false, persist: vi.fn(async () => false) });
+		await requestPersist();
+		expect(await db.settings.count()).toBe(0);
+		expect(await getSetting('persistRequested', null)).toBeNull();
+	});
+
+	it('reports unsupported when persist() is unavailable', async () => {
 		mockStorage({});
-		expect(await requestPersist()).toBe(false);
-		expect(await getSetting('persistRequested', false)).toBe(false);
-	});
-
-	it('survives a missing navigator.storage', async () => {
+		expect(await requestPersist()).toBe('unsupported');
 		mockStorage(undefined);
-		expect(await requestPersist()).toBe(false);
+		expect(await requestPersist()).toBe('unsupported');
 	});
 
-	it('returns false when persist rejects, and may retry later', async () => {
+	it('treats a rejecting persist() as denied', async () => {
 		mockStorage({ persist: vi.fn(async () => Promise.reject(new Error('no'))) });
-		expect(await requestPersist().catch(() => 'threw')).toBe(false);
-		expect(await getSetting('persistRequested', false)).toBe(false);
+		expect(await requestPersist()).toBe('denied');
 	});
 
-	it('records the request even when the browser declines', async () => {
-		mockStorage({ persist: vi.fn(async () => false) });
-		expect(await requestPersist()).toBe(false);
-		expect(await getSetting('persistRequested', false)).toBe(true);
+	it('still asks when persisted() throws', async () => {
+		const persist = vi.fn(async () => true);
+		mockStorage({ persisted: async () => Promise.reject(new Error('x')), persist });
+		expect(await requestPersist()).toBe('granted');
 	});
 });
 

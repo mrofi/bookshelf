@@ -96,7 +96,8 @@ export const id: Dictionary = {
 			title: 'Ditambahkan di sesi ini',
 			description: 'Buku yang kamu tambahkan sejak membuka pemindai.',
 			empty: 'Belum ada yang ditambahkan.',
-			count: '{count} ditambahkan'
+			count: '{count} ditambahkan',
+			clear: 'Hapus daftar sesi'
 		}
 	},
 	book: {
@@ -270,6 +271,10 @@ export const id: Dictionary = {
 		storageUnknown: 'Penggunaan penyimpanan tidak tersedia di peramban ini.',
 		persisted: 'Penyimpanan dilindungi dari pembersihan otomatis.',
 		notPersisted: 'Peramban dapat menghapus data ini saat ruang menipis. Cadangkan secara berkala.',
+		requestPersist: 'Minta penyimpanan permanen',
+		persistGranted: 'Penyimpanan sekarang permanen.',
+		persistDenied: 'Peramban belum mengizinkan. Biasanya diizinkan setelah aplikasi lebih sering dipakai atau dipasang.',
+		persistUnsupported: 'Peramban ini tidak mendukung penyimpanan permanen.',
 		backup: 'Cadangan',
 		lastBackup: 'Cadangan terakhir: {date}',
 		neverBackedUp: 'Kamu belum pernah membuat cadangan.',

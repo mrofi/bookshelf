@@ -94,7 +94,8 @@ export const en = {
 			title: 'Added this session',
 			description: 'Books you added since opening the scanner.',
 			empty: 'Nothing added yet.',
-			count: '{count} added'
+			count: '{count} added',
+			clear: 'Clear session'
 		}
 	},
 	book: {
@@ -268,6 +269,10 @@ export const en = {
 		storageUnknown: 'Usage is not available in this browser.',
 		persisted: 'Storage is protected from automatic cleanup.',
 		notPersisted: 'The browser may clear this data when space runs low. Back up regularly.',
+		requestPersist: 'Request persistent storage',
+		persistGranted: 'Storage is now persistent.',
+		persistDenied: 'The browser declined for now. It usually allows it once you use or install the app more.',
+		persistUnsupported: 'This browser does not support persistent storage.',
 		backup: 'Backup',
 		lastBackup: 'Last backup: {date}',
 		neverBackedUp: 'You have never made a backup.',

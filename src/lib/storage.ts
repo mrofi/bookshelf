@@ -1,25 +1,32 @@
-import { getSetting, setSetting } from '#lib/db/settings.js';
-
 function manager(): Partial<StorageManager> | undefined {
 	return typeof navigator === 'undefined' ? undefined : navigator.storage;
 }
 
-/**
- * Asks the browser to keep storage persistent, once per install.
- * Resolves true only if the browser granted it just now.
- */
-export async function requestPersist(): Promise<boolean> {
-	if (await getSetting('persistRequested', false)) return false;
-	const persist = manager()?.persist;
-	if (!persist) return false;
-	let granted: boolean;
+export type PersistResult = 'granted' | 'denied' | 'unsupported';
+
+async function isPersisted(s: Partial<StorageManager> | undefined): Promise<boolean> {
 	try {
-		granted = await persist.call(manager());
+		return (await s?.persisted?.call(s)) ?? false;
 	} catch {
-		return false; // not recorded, so a later call may retry
+		return false;
 	}
-	await setSetting('persistRequested', true);
-	return granted;
+}
+
+/**
+ * Asks the browser to keep this origin's storage persistent, unless it already is.
+ * Nothing is recorded: the browser's own `persisted()` is the source of truth, so a
+ * declined request is simply asked again next time (silent on Chromium, where the
+ * answer depends on engagement; Firefox remembers the user's choice).
+ */
+export async function requestPersist(): Promise<PersistResult> {
+	const s = manager();
+	if (await isPersisted(s)) return 'granted';
+	if (!s?.persist) return 'unsupported';
+	try {
+		return (await s.persist.call(s)) ? 'granted' : 'denied';
+	} catch {
+		return 'denied';
+	}
 }
 
 export async function storageInfo(): Promise<{ usage: number; quota: number; persisted: boolean }> {
