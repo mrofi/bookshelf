@@ -4,9 +4,12 @@
 	import { ModeWatcher } from 'mode-watcher';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import AppNav from '#lib/components/AppNav.svelte';
+	import { initLocale } from '#lib/i18n/index.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	initLocale();
 </script>
 
 <svelte:head>

@@ -6,13 +6,14 @@
 	import CopyCheck from '@lucide/svelte/icons/copy-check';
 	import Settings from '@lucide/svelte/icons/settings';
 	import { cn } from '#lib/utils.js';
+	import { t } from '#lib/i18n/index.svelte.js';
 
 	const items = [
-		{ href: '/', label: 'Library', icon: BookOpen },
-		{ href: '/scan', label: 'Scan', icon: ScanLine },
-		{ href: '/labels', label: 'Labels', icon: Tags },
-		{ href: '/duplicates', label: 'Duplicates', icon: CopyCheck },
-		{ href: '/settings', label: 'Settings', icon: Settings }
+		{ href: '/', labelKey: 'nav.library', icon: BookOpen },
+		{ href: '/scan', labelKey: 'nav.scan', icon: ScanLine },
+		{ href: '/labels', labelKey: 'nav.labels', icon: Tags },
+		{ href: '/duplicates', labelKey: 'nav.duplicates', icon: CopyCheck },
+		{ href: '/settings', labelKey: 'nav.settings', icon: Settings }
 	] as const;
 
 	function isActive(href: string) {
@@ -33,7 +34,7 @@
 		</span>
 		<span class="font-display text-xl font-semibold tracking-tight">Bookshelf</span>
 	</div>
-	<nav aria-label="Main" class="flex flex-col gap-1 px-3">
+	<nav aria-label={t('nav.main')} class="flex flex-col gap-1 px-3">
 		{#each items as item (item.href)}
 			{@const active = isActive(item.href)}
 			<a
@@ -47,7 +48,7 @@
 				)}
 			>
 				<item.icon class="size-5" />
-				{item.label}
+				{t(item.labelKey)}
 			</a>
 		{/each}
 	</nav>
@@ -55,7 +56,7 @@
 
 <!-- Bottom tab bar (below md) -->
 <nav
-	aria-label="Main"
+	aria-label={t('nav.main')}
 	class="fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
 >
 	<ul class="grid grid-cols-5">
@@ -71,7 +72,7 @@
 					)}
 				>
 					<item.icon class="size-5" />
-					{item.label}
+					{t(item.labelKey)}
 				</a>
 			</li>
 		{/each}

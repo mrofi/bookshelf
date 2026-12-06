@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Component } from 'svelte';
+	import { t } from '#lib/i18n/index.svelte.js';
 
 	let { title, blurb, icon: Icon }: { title: string; blurb: string; icon: Component<{ class?: string }> } =
 		$props();
@@ -16,6 +17,6 @@
 	<span class="flex size-14 items-center justify-center rounded-full bg-accent text-accent-foreground">
 		<Icon class="size-7" />
 	</span>
-	<p class="font-display text-xl">Coming soon</p>
-	<p class="max-w-xs text-sm text-muted-foreground">This shelf is still empty.</p>
+	<p class="font-display text-xl">{t('common.comingSoon')}</p>
+	<p class="max-w-xs text-sm text-muted-foreground">{t('common.emptyShelf')}</p>
 </div>
