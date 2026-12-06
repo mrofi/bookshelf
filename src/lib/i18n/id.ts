@@ -56,7 +56,44 @@ export const id: Dictionary = {
 	scan: {
 		title: 'Pindai',
 		blurb: 'Tambah buku dengan memindai barcode.',
-		duplicateFound: 'Kamu sudah punya "{title}".'
+		duplicateFound: 'Kamu sudah punya "{title}".',
+		mode: { label: 'Mode pindai', single: 'Satuan', rapid: 'Cepat' },
+		hint: 'Arahkan kamera ke barcode di sampul belakang buku.',
+		hintRapid: 'Mode cepat: buku langsung ditambahkan saat dipindai. Lanjutkan saja.',
+		startingCamera: 'Menyalakan kamera...',
+		torchOn: 'Nyalakan senter',
+		torchOff: 'Matikan senter',
+		manual: {
+			label: 'Ketik ISBN',
+			placeholder: 'ISBN-10 atau ISBN-13',
+			add: 'Tambah',
+			invalid: 'ISBN tidak valid. Periksa angkanya lalu coba lagi.'
+		},
+		cameraUnavailable: {
+			title: 'Kamera tidak tersedia',
+			denied: 'Akses kamera diblokir atau kamera tidak ditemukan. Izinkan akses kamera di pengaturan browser, atau ketik ISBN di bawah.',
+			insecure: 'Kamera hanya berfungsi lewat koneksi aman (HTTPS). Kamu tetap bisa mengetik ISBN di bawah.',
+			failed: 'Pemindai tidak bisa dijalankan. Kamu tetap bisa mengetik ISBN di bawah.',
+			retry: 'Coba kamera lagi'
+		},
+		duplicate: {
+			title: 'Sudah ada di perpustakaanmu',
+			one: 'Kamu sudah punya "{title}". Tambah salinan lagi?',
+			many: 'Kamu sudah punya {count} salinan "{title}". Tambah salinan lagi?',
+			view: 'Lihat yang ada',
+			addCopy: 'Tambah salinan',
+			skip: 'Lewati'
+		},
+		added: '{isbn} ditambahkan',
+		addedTitle: '{title} ditambahkan',
+		addFailed: 'Gagal menambahkan buku.',
+		session: {
+			button: 'Sesi ini',
+			title: 'Ditambahkan di sesi ini',
+			description: 'Buku yang kamu tambahkan sejak membuka pemindai.',
+			empty: 'Belum ada yang ditambahkan.',
+			count: '{count} ditambahkan'
+		}
 	},
 	book: {},
 	labels: {

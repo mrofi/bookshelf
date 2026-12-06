@@ -54,7 +54,44 @@ export const en = {
 	scan: {
 		title: 'Scan',
 		blurb: 'Add books by scanning a barcode.',
-		duplicateFound: 'You already own "{title}".'
+		duplicateFound: 'You already own "{title}".',
+		mode: { label: 'Scan mode', single: 'Single', rapid: 'Rapid' },
+		hint: 'Point the camera at the barcode on the back of the book.',
+		hintRapid: 'Rapid mode: books are added as you scan. Keep going.',
+		startingCamera: 'Starting camera...',
+		torchOn: 'Turn the torch on',
+		torchOff: 'Turn the torch off',
+		manual: {
+			label: 'Type an ISBN',
+			placeholder: 'ISBN-10 or ISBN-13',
+			add: 'Add',
+			invalid: 'That is not a valid ISBN. Check the digits and try again.'
+		},
+		cameraUnavailable: {
+			title: 'Camera not available',
+			denied: 'Camera access was blocked or no camera was found. Allow camera access in your browser settings, or type the ISBN below.',
+			insecure: 'The camera only works on a secure (HTTPS) connection. You can still type the ISBN below.',
+			failed: 'The scanner could not start. You can still type the ISBN below.',
+			retry: 'Try the camera again'
+		},
+		duplicate: {
+			title: 'Already in your library',
+			one: 'You already own "{title}". Add another copy?',
+			many: 'You already own {count} copies of "{title}". Add another copy?',
+			view: 'View existing',
+			addCopy: 'Add another copy',
+			skip: 'Skip'
+		},
+		added: 'Added {isbn}',
+		addedTitle: 'Added {title}',
+		addFailed: 'Could not add the book.',
+		session: {
+			button: 'This session',
+			title: 'Added this session',
+			description: 'Books you added since opening the scanner.',
+			empty: 'Nothing added yet.',
+			count: '{count} added'
+		}
 	},
 	book: {},
 	labels: {

@@ -1,7 +1,303 @@
 <script lang="ts">
-	import PagePlaceholder from '#lib/components/PagePlaceholder.svelte';
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import ZapIcon from '@lucide/svelte/icons/zap';
+	import ZapOffIcon from '@lucide/svelte/icons/zap-off';
+	import CameraOffIcon from '@lucide/svelte/icons/camera-off';
+	import type { Book } from '#lib/db/schema.js';
+	import { createBook, findByIsbn13 } from '#lib/db/books.js';
+	import { getSetting, setSetting } from '#lib/db/settings.js';
+	import { enqueueLookup } from '#lib/lookup/queue.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Icon from '@lucide/svelte/icons/scan-line';
+	import { createScanFlow, type ScanResult } from '#lib/scanner/flow.js';
+	import { CameraUnavailableError, startScanner, type ScannerHandle } from '#lib/scanner/camera.js';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import DuplicatePrompt from '#lib/components/DuplicatePrompt.svelte';
+	import ScanSessionSheet from '#lib/components/ScanSessionSheet.svelte';
+
+	type Mode = 'single' | 'rapid';
+	type CameraState = 'starting' | 'active' | 'unavailable';
+	type Unavailable = 'denied' | 'insecure' | 'failed';
+
+	const flow = createScanFlow({ now: () => Date.now(), findByIsbn13, createBook, enqueueLookup });
+
+	let video = $state<HTMLVideoElement>();
+	let mode = $state<Mode>('single');
+	let camera = $state<CameraState>('starting');
+	let unavailable = $state<Unavailable>('denied');
+	let torchAvailable = $state(false);
+	let torchOn = $state(false);
+	let prompt = $state.raw<{ isbn13: string; existing: Book[] } | null>(null);
+	let createdIds = $state<string[]>([]);
+	let manual = $state('');
+	let manualError = $state(false);
+
+	let handle: ScannerHandle | null = null;
+	let alive = true; // false after destroy
+	let startToken = 0; // invalidates a start() that is still awaiting the camera
+	let processing = false; // one camera detection at a time
+	let skipped: { raw: string; until: number } | null = null;
+	const announcedTitles = new Set<string>();
+
+	// ---- scan handling (shared by camera and manual input) ----
+
+	async function process(raw: string, source: 'camera' | 'manual', allowDuplicate = false) {
+		let result: ScanResult;
+		try {
+			result = await flow.handle(raw, { allowDuplicate });
+		} catch (e) {
+			console.error('scan failed', e);
+			toast.error(t('scan.addFailed'));
+			return;
+		}
+		switch (result.kind) {
+			case 'invalid':
+				// Cameras misread constantly, so only typed input gets an error.
+				if (source === 'manual') manualError = true;
+				return;
+			case 'ignored':
+				return;
+			case 'duplicate':
+				prompt = { isbn13: result.isbn13, existing: result.existing };
+				return;
+			case 'created':
+				onCreated(result.book, source);
+		}
+	}
+
+	function onCreated(book: Book, source: 'camera' | 'manual') {
+		if (mode === 'single') {
+			void goto(`/book/${book.id}`);
+			return;
+		}
+		createdIds = [...createdIds, book.id];
+		navigator.vibrate?.(60);
+		toast.success(t('scan.added', { isbn: book.isbn13 ?? '' }), { id: book.id });
+		if (source === 'manual') manual = '';
+	}
+
+	function onCode(raw: string) {
+		// While a duplicate prompt is open (or a previous detection is still
+		// being handled) further detections are dropped.
+		if (prompt || processing) return;
+		if (skipped && skipped.raw === raw && Date.now() < skipped.until) return;
+		processing = true;
+		process(raw, 'camera').finally(() => (processing = false));
+	}
+
+	function submitManual(e: SubmitEvent) {
+		e.preventDefault();
+		manualError = false;
+		if (!manual.trim()) return;
+		void process(manual, 'manual');
+	}
+
+	function choose(action: 'view' | 'add' | 'skip') {
+		const p = prompt;
+		if (!p) return;
+		prompt = null;
+		if (action === 'view') {
+			void goto(`/book/${p.existing[0]!.id}`);
+		} else if (action === 'add') {
+			void process(p.isbn13, 'manual', true);
+		} else {
+			// The code is probably still in frame; don't re-prompt for it right away.
+			skipped = { raw: p.isbn13, until: Date.now() + 3000 };
+			manual = '';
+		}
+	}
+
+	// Announce the title (replacing the ISBN toast) once the lookup has filled it in.
+	function announceTitles(books: Book[]) {
+		if (mode !== 'rapid') return;
+		for (const b of books) {
+			if (b.title && !announcedTitles.has(b.id)) {
+				announcedTitles.add(b.id);
+				toast.success(t('scan.addedTitle', { title: b.title }), { id: b.id });
+			}
+		}
+	}
+
+	// ---- camera lifecycle ----
+
+	async function start() {
+		if (!video || !alive || handle) return;
+		const token = ++startToken;
+		camera = 'starting';
+		try {
+			const h = await startScanner(video, onCode);
+			if (token !== startToken || !alive) {
+				h.stop(); // destroyed or hidden while the camera was opening
+				return;
+			}
+			handle = h;
+			torchAvailable = !!h.torch;
+			torchOn = false;
+			camera = 'active';
+		} catch (e) {
+			if (token !== startToken) return;
+			if (e instanceof CameraUnavailableError) {
+				unavailable = e.reason;
+			} else {
+				console.error('scanner failed to start', e);
+				unavailable = 'failed';
+			}
+			camera = 'unavailable';
+		}
+	}
+
+	function stop() {
+		startToken++; // cancels a start() in flight
+		handle?.stop();
+		handle = null;
+		torchAvailable = false;
+		torchOn = false;
+	}
+
+	async function toggleTorch() {
+		const next = !torchOn;
+		try {
+			await handle?.torch?.(next);
+			torchOn = next;
+		} catch {
+			torchAvailable = false; // the track refused; hide the button
+		}
+	}
+
+	async function setMode(m: Mode) {
+		mode = m;
+		await setSetting('scanMode', m);
+	}
+
+	function onVisibility() {
+		if (document.visibilityState === 'hidden') stop();
+		else if (camera !== 'unavailable') void start();
+	}
+
+	onMount(() => {
+		void getSetting<Mode>('scanMode', 'single').then((m) => (mode = m));
+		void start();
+		document.addEventListener('visibilitychange', onVisibility);
+		return () => {
+			alive = false;
+			document.removeEventListener('visibilitychange', onVisibility);
+			stop();
+		};
+	});
 </script>
 
-<PagePlaceholder title={t('scan.title')} blurb={t('scan.blurb')} icon={Icon} />
+<svelte:head><title>{t('scan.title')} | Bookshelf</title></svelte:head>
+
+<div class="mx-auto flex max-w-md flex-col gap-4">
+	<div class="flex items-center justify-between gap-2">
+		<h1 class="font-display text-2xl font-semibold">{t('scan.title')}</h1>
+		<div class="flex gap-1" role="group" aria-label={t('scan.mode.label')}>
+			{#each ['single', 'rapid'] as const as m (m)}
+				<Button
+					size="sm"
+					variant={mode === m ? 'default' : 'outline'}
+					aria-pressed={mode === m}
+					onclick={() => setMode(m)}
+				>
+					{t(`scan.mode.${m}`)}
+				</Button>
+			{/each}
+		</div>
+	</div>
+
+	<!-- The video element always exists so a retry can reuse it. -->
+	<div
+		class="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-black"
+		class:hidden={camera === 'unavailable'}
+	>
+		<video bind:this={video} class="size-full object-cover" playsinline muted></video>
+
+		{#if camera === 'starting'}
+			<p class="absolute inset-0 flex items-center justify-center text-sm text-white/80">
+				{t('scan.startingCamera')}
+			</p>
+		{/if}
+
+		<!-- Viewfinder frame -->
+		<div class="pointer-events-none absolute inset-0 flex items-center justify-center">
+			<div class="h-1/3 w-5/6 rounded-lg border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"></div>
+		</div>
+
+		{#if torchAvailable}
+			<Button
+				size="icon"
+				variant="secondary"
+				class="absolute top-3 right-3 z-10"
+				aria-pressed={torchOn}
+				aria-label={torchOn ? t('scan.torchOff') : t('scan.torchOn')}
+				onclick={toggleTorch}
+			>
+				{#if torchOn}<ZapOffIcon />{:else}<ZapIcon />{/if}
+			</Button>
+		{/if}
+
+		{#if prompt && mode === 'rapid'}
+			<DuplicatePrompt
+				variant="inline"
+				existing={prompt.existing}
+				onadd={() => choose('add')}
+				onskip={() => choose('skip')}
+			/>
+		{/if}
+	</div>
+
+	{#if camera === 'unavailable'}
+		<div class="flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-5 text-center">
+			<CameraOffIcon class="size-8 text-muted-foreground" />
+			<p class="font-semibold">{t('scan.cameraUnavailable.title')}</p>
+			<p class="text-sm text-muted-foreground">{t(`scan.cameraUnavailable.${unavailable}`)}</p>
+			{#if unavailable !== 'insecure'}
+				<Button variant="outline" size="sm" onclick={start}>{t('scan.cameraUnavailable.retry')}</Button>
+			{/if}
+		</div>
+	{:else}
+		<p class="text-center text-sm text-muted-foreground">
+			{mode === 'rapid' ? t('scan.hintRapid') : t('scan.hint')}
+		</p>
+	{/if}
+
+	<form class="flex flex-col gap-2" onsubmit={submitManual}>
+		<label for="manual-isbn" class="text-sm font-medium">{t('scan.manual.label')}</label>
+		<div class="flex gap-2">
+			<Input
+				id="manual-isbn"
+				inputmode="numeric"
+				autocomplete="off"
+				placeholder={t('scan.manual.placeholder')}
+				bind:value={manual}
+				aria-invalid={manualError}
+				aria-describedby={manualError ? 'manual-isbn-error' : undefined}
+				oninput={() => (manualError = false)}
+			/>
+			<Button type="submit">{t('scan.manual.add')}</Button>
+		</div>
+		{#if manualError}
+			<p id="manual-isbn-error" class="text-sm text-destructive" role="alert">
+				{t('scan.manual.invalid')}
+			</p>
+		{/if}
+	</form>
+
+	{#if mode === 'rapid'}
+		<div class="flex justify-end">
+			<ScanSessionSheet ids={createdIds} onbooks={announceTitles} />
+		</div>
+	{/if}
+</div>
+
+{#if prompt && mode === 'single'}
+	<DuplicatePrompt
+		variant="dialog"
+		existing={prompt.existing}
+		onadd={() => choose('add')}
+		onview={() => choose('view')}
+		onskip={() => choose('skip')}
+	/>
+{/if}
