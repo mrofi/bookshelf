@@ -1,7 +1,12 @@
 import type { Book } from '#lib/db/schema.js';
 import { parseIsbn } from '#lib/isbn.js';
 
-/** The same code seen again within this window is a camera re-read, not a new scan. */
+/**
+ * Sliding window: the same code seen again within this long of its previous
+ * read (handled or ignored) is a camera re-read, not a new scan. A code held in
+ * frame keeps refreshing the window, so it is only handled again after it has
+ * been out of view for this long.
+ */
 export const DEBOUNCE_MS = 3000;
 
 export type ScanResult =
@@ -31,11 +36,11 @@ export function createScanFlow(deps: ScanFlowDeps) {
 
 		const now = deps.now();
 		// An explicit "add another copy" is a deliberate choice and skips the debounce.
-		if (!opts.allowDuplicate && parsed.isbn13 === lastIsbn && now - lastAt < DEBOUNCE_MS) {
-			return { kind: 'ignored' };
-		}
+		const sameAsLast = parsed.isbn13 === lastIsbn && now - lastAt < DEBOUNCE_MS;
+		// Set synchronously, before any await, so concurrent calls for one code collapse to one record.
 		lastIsbn = parsed.isbn13;
 		lastAt = now;
+		if (!opts.allowDuplicate && sameAsLast) return { kind: 'ignored' };
 
 		if (!opts.allowDuplicate) {
 			const existing = await deps.findByIsbn13(parsed.isbn13);
@@ -47,7 +52,11 @@ export function createScanFlow(deps: ScanFlowDeps) {
 			isbn10: parsed.isbn10,
 			lookupStatus: 'pending'
 		});
-		await deps.enqueueLookup(book.id);
+		try {
+			await deps.enqueueLookup(book.id);
+		} catch {
+			// The book exists; the retry-on-online path picks up pending lookups.
+		}
 		return { kind: 'created', book };
 	}
 

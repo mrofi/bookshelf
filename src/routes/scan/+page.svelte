@@ -43,7 +43,7 @@
 
 	// ---- scan handling (shared by camera and manual input) ----
 
-	async function process(raw: string, source: 'camera' | 'manual', allowDuplicate = false) {
+	async function process(raw: string, source: 'camera' | 'manual' | 'overlay', allowDuplicate = false) {
 		let result: ScanResult;
 		try {
 			result = await flow.handle(raw, { allowDuplicate });
@@ -67,7 +67,7 @@
 		}
 	}
 
-	function onCreated(book: Book, source: 'camera' | 'manual') {
+	function onCreated(book: Book, source: 'camera' | 'manual' | 'overlay') {
 		if (mode === 'single') {
 			void goto(`/book/${book.id}`);
 			return;
@@ -82,7 +82,10 @@
 		// While a duplicate prompt is open (or a previous detection is still
 		// being handled) further detections are dropped.
 		if (prompt || processing) return;
-		if (skipped && skipped.raw === raw && Date.now() < skipped.until) return;
+		if (skipped && skipped.raw === raw && Date.now() < skipped.until) {
+			skipped.until = Date.now() + 3000; // sliding: still in frame, keep suppressing
+			return;
+		}
 		processing = true;
 		process(raw, 'camera').finally(() => (processing = false));
 	}
@@ -101,11 +104,10 @@
 		if (action === 'view') {
 			void goto(`/book/${p.existing[0]!.id}`);
 		} else if (action === 'add') {
-			void process(p.isbn13, 'manual', true);
+			void process(p.isbn13, 'overlay', true);
 		} else {
 			// The code is probably still in frame; don't re-prompt for it right away.
 			skipped = { raw: p.isbn13, until: Date.now() + 3000 };
-			manual = '';
 		}
 	}
 

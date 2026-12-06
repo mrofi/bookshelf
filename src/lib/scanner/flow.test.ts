@@ -89,4 +89,47 @@ describe('scan flow', () => {
 		expect(r.kind).toBe('created');
 		if (r.kind === 'created') expect(r.book.isbn13).toBe(ISBN);
 	});
+
+	it('sliding window: a code held in frame is created once and never re-handled', async () => {
+		const s = setup();
+		const kinds: string[] = [];
+		for (const t of [0, 2000, 4000, 6000]) {
+			s.at(t);
+			kinds.push((await s.flow.handle(ISBN)).kind);
+		}
+		expect(kinds).toEqual(['created', 'ignored', 'ignored', 'ignored']);
+		expect(s.createBook).toHaveBeenCalledTimes(1);
+	});
+
+	it('is handled again after a gap longer than the window', async () => {
+		const s = setup();
+		s.at(0);
+		await s.flow.handle(ISBN);
+		s.at(3500);
+		expect((await s.flow.handle(ISBN)).kind).toBe('created');
+	});
+
+	it('still returns created when enqueueLookup throws', async () => {
+		const s = setup();
+		s.enqueueLookup.mockImplementation(() => {
+			throw new Error('boom');
+		});
+		expect((await s.flow.handle(ISBN)).kind).toBe('created');
+	});
+
+	it('concurrent handles of one code create one record', async () => {
+		const s = setup();
+		const [a, b] = await Promise.all([s.flow.handle(ISBN), s.flow.handle(ISBN)]);
+		expect([a.kind, b.kind].sort()).toEqual(['created', 'ignored']);
+		expect(s.createBook).toHaveBeenCalledTimes(1);
+	});
+
+	it('hyphenated ISBN-13, plain ISBN-13 and ISBN-10 share one debounce key', async () => {
+		const s = setup();
+		const kinds: string[] = [];
+		for (const raw of ['978-0-306-40615-7', '9780306406157', '0306406152']) {
+			kinds.push((await s.flow.handle(raw)).kind);
+		}
+		expect(kinds).toEqual(['created', 'ignored', 'ignored']);
+	});
 });
