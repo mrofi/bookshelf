@@ -1,7 +1,281 @@
 <script lang="ts">
-	import PagePlaceholder from '#lib/components/PagePlaceholder.svelte';
-	import { t } from '#lib/i18n/index.svelte.js';
-	import Icon from '@lucide/svelte/icons/settings';
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import { setMode, userPrefersMode } from 'mode-watcher';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Download from '@lucide/svelte/icons/download';
+	import Upload from '@lucide/svelte/icons/upload';
+	import Tags from '@lucide/svelte/icons/tags';
+	import { version } from '../../../package.json';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { BackupError, importBackup, saveBackupToDevice } from '#lib/backup.js';
+	import { CURRENCIES } from '#lib/currencies.js';
+	import { listBooks } from '#lib/db/books.js';
+	import { live } from '#lib/db/live.svelte.js';
+	import { getSetting, setSetting } from '#lib/db/settings.js';
+	import { formatDate, i18n, setLocale, t, type Locale } from '#lib/i18n/index.svelte.js';
+	import { storageInfo } from '#lib/storage.js';
+
+	const DAY = 24 * 60 * 60 * 1000;
+	const STALE_AFTER = 30 * DAY;
+
+	const lastBackup = live<{ at: number | null } | null>(
+		async () => ({ at: await getSetting<number | null>('lastBackupAt', null) }),
+		null
+	);
+	const bookCount = live<number | null>(async () => (await listBooks()).length, null);
+	const currency = live<string | null>(() => getSetting('defaultCurrency', 'IDR'), null);
+
+	const backupDue = $derived.by(() => {
+		if (lastBackup.value === null || bookCount.value === null || bookCount.value < 1) return false;
+		const at = lastBackup.value.at;
+		return at === null || Date.now() - at > STALE_AFTER;
+	});
+
+	let info = $state<{ usage: number; quota: number; persisted: boolean } | null>(null);
+	async function refreshInfo() {
+		info = await storageInfo();
+	}
+	onMount(() => void refreshInfo());
+
+	function formatBytes(n: number): string {
+		if (n < 1024) return `${n} B`;
+		const units = ['KB', 'MB', 'GB', 'TB'];
+		let v = n;
+		let i = -1;
+		do {
+			v /= 1024;
+			i++;
+		} while (v >= 1024 && i < units.length - 1);
+		return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`;
+	}
+
+	const themeChoices = [
+		['light', 'settings.themeLight'],
+		['dark', 'settings.themeDark'],
+		['system', 'settings.themeSystem']
+	] as const;
+
+	async function changeCurrency(code: string) {
+		try {
+			await setSetting('defaultCurrency', code);
+		} catch (e) {
+			console.error(e);
+			toast.error(t('labels.saveFailed'));
+		}
+	}
+
+	// ---- export ----
+	let exporting = $state(false);
+	async function exportBackup() {
+		if (exporting) return;
+		exporting = true;
+		try {
+			await saveBackupToDevice();
+			toast.success(t('settings.exported'));
+		} catch (e) {
+			console.error(e);
+			toast.error(t('settings.exportFailed'));
+		} finally {
+			exporting = false;
+		}
+	}
+
+	// ---- import ----
+	let file = $state<File | null>(null);
+	let mode = $state<'merge' | 'replace'>('merge');
+	let importing = $state(false);
+	let confirmOpen = $state(false);
+	let fileInput = $state<HTMLInputElement>();
+
+	function onFile(e: Event) {
+		file = (e.currentTarget as HTMLInputElement).files?.[0] ?? null;
+	}
+
+	function startImport() {
+		if (!file || importing) return;
+		if (mode === 'replace') confirmOpen = true;
+		else void runImport();
+	}
+
+	async function runImport() {
+		const f = file;
+		if (!f || importing) return;
+		importing = true;
+		try {
+			const r = await importBackup(f, mode);
+			toast.success(t('settings.importDone', { books: r.books, photos: r.photos }));
+			file = null;
+			if (fileInput) fileInput.value = '';
+			void refreshInfo();
+		} catch (e) {
+			console.error(e);
+			toast.error(
+				e instanceof BackupError ? t(`settings.backupError.${e.code}`) : t('settings.importFailed')
+			);
+		} finally {
+			importing = false;
+		}
+	}
 </script>
 
-<PagePlaceholder title={t('settings.title')} blurb={t('settings.blurb')} icon={Icon} />
+<div class="flex max-w-2xl flex-col gap-10">
+	<header class="flex flex-col gap-1">
+		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
+			{t('settings.title')}
+		</h1>
+		<p class="text-sm text-muted-foreground">{t('settings.blurb')}</p>
+	</header>
+
+	<section class="flex flex-col gap-4">
+		<h2 class="font-display text-xl font-semibold">{t('settings.appearance')}</h2>
+
+		<div class="flex flex-col gap-1.5">
+			<label for="locale" class="text-sm font-medium">{t('settings.language')}</label>
+			<select
+				id="locale"
+				value={i18n.locale}
+				onchange={(e) => setLocale(e.currentTarget.value as Locale)}
+				class="h-10 max-w-xs rounded-md border border-input bg-background px-2 text-sm"
+			>
+				<option value="en">English</option>
+				<option value="id">Bahasa Indonesia</option>
+			</select>
+		</div>
+
+		<div class="flex flex-col gap-1.5">
+			<span id="theme-label" class="text-sm font-medium">{t('settings.theme')}</span>
+			<div role="group" aria-labelledby="theme-label" class="flex gap-2">
+				{#each themeChoices as [value, key] (value)}
+					<Button
+						variant={userPrefersMode.current === value ? 'secondary' : 'outline'}
+						aria-pressed={userPrefersMode.current === value}
+						onclick={() => setMode(value)}>{t(key)}</Button
+					>
+				{/each}
+			</div>
+		</div>
+
+		<div class="flex flex-col gap-1.5">
+			<label for="currency" class="text-sm font-medium">{t('settings.defaultCurrency')}</label>
+			<select
+				id="currency"
+				value={currency.value ?? 'IDR'}
+				disabled={currency.value === null}
+				onchange={(e) => changeCurrency(e.currentTarget.value)}
+				class="h-10 max-w-xs rounded-md border border-input bg-background px-2 text-sm"
+			>
+				{#each CURRENCIES as c (c)}
+					<option value={c}>{c}</option>
+				{/each}
+			</select>
+			<p class="text-xs text-muted-foreground">{t('settings.defaultCurrencyHint')}</p>
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-3">
+		<h2 class="font-display text-xl font-semibold">{t('settings.storage')}</h2>
+		{#if info}
+			<p class="text-sm">
+				{info.quota > 0
+					? t('settings.storageUsage', {
+							used: formatBytes(info.usage),
+							quota: formatBytes(info.quota)
+						})
+					: t('settings.storageUnknown')}
+			</p>
+			<p class="text-sm text-muted-foreground">
+				{info.persisted ? t('settings.persisted') : t('settings.notPersisted')}
+			</p>
+		{/if}
+	</section>
+
+	<section class="flex flex-col gap-4">
+		<div class="flex flex-wrap items-center gap-3">
+			<h2 class="font-display text-xl font-semibold">{t('settings.backup')}</h2>
+			{#if backupDue}
+				<Badge variant="destructive" class="gap-1">
+					<TriangleAlert class="size-3" />{t('settings.backupDue')}
+				</Badge>
+			{/if}
+		</div>
+		{#if lastBackup.value !== null}
+			<p class="text-sm text-muted-foreground">
+				{lastBackup.value.at === null
+					? t('settings.neverBackedUp')
+					: t('settings.lastBackup', { date: formatDate(lastBackup.value.at) })}
+			</p>
+		{/if}
+
+		<div>
+			<Button onclick={exportBackup} disabled={exporting}>
+				<Download class="size-4" />{exporting ? t('settings.exporting') : t('settings.export')}
+			</Button>
+		</div>
+
+		<div class="flex flex-col gap-3 rounded-lg border border-border bg-card p-4">
+			<h3 class="font-medium">{t('settings.import')}</h3>
+			<div class="flex flex-wrap items-center gap-3">
+				<input
+					bind:this={fileInput}
+					type="file"
+					accept=".zip,application/zip"
+					aria-label={t('settings.importChoose')}
+					disabled={importing}
+					onchange={onFile}
+					class="text-sm file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm"
+				/>
+			</div>
+			{#if file}
+				<fieldset class="flex flex-col gap-2" disabled={importing}>
+					<legend class="sr-only">{t('settings.import')}</legend>
+					<label class="flex items-start gap-2 text-sm">
+						<input type="radio" name="import-mode" value="merge" bind:group={mode} class="mt-1" />
+						<span>
+							<span class="font-medium">{t('settings.importMerge')}</span><br />
+							<span class="text-muted-foreground">{t('settings.importMergeHint')}</span>
+						</span>
+					</label>
+					<label class="flex items-start gap-2 text-sm">
+						<input type="radio" name="import-mode" value="replace" bind:group={mode} class="mt-1" />
+						<span>
+							<span class="font-medium">{t('settings.importReplace')}</span><br />
+							<span class="text-muted-foreground">{t('settings.importReplaceHint')}</span>
+						</span>
+					</label>
+				</fieldset>
+				<div>
+					<Button variant="outline" onclick={startImport} disabled={importing} aria-busy={importing}>
+						<Upload class="size-4" />{importing ? t('settings.importing') : t('settings.import')}
+					</Button>
+				</div>
+			{/if}
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-3">
+		<Button variant="outline" href="/labels" class="self-start">
+			<Tags class="size-4" />{t('settings.manageLabels')}
+		</Button>
+	</section>
+
+	<section class="flex flex-col gap-1">
+		<h2 class="font-display text-xl font-semibold">{t('settings.about')}</h2>
+		<p class="text-sm text-muted-foreground">{t('settings.version', { version })}</p>
+	</section>
+</div>
+
+<AlertDialog.Root bind:open={confirmOpen}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{t('settings.importReplaceTitle')}</AlertDialog.Title>
+			<AlertDialog.Description>{t('settings.importReplaceBody')}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{t('settings.cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={runImport}>{t('settings.importReplaceConfirm')}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

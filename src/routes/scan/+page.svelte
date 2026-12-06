@@ -6,7 +6,8 @@
 	import ZapOffIcon from '@lucide/svelte/icons/zap-off';
 	import CameraOffIcon from '@lucide/svelte/icons/camera-off';
 	import type { Book } from '#lib/db/schema.js';
-	import { createBook, findByIsbn13 } from '#lib/db/books.js';
+	import { createBook as createBookRaw, findByIsbn13 } from '#lib/db/books.js';
+	import { requestPersist } from '#lib/storage.js';
 	import { getSetting, setSetting } from '#lib/db/settings.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
 	import { t } from '#lib/i18n/index.svelte.js';
@@ -20,6 +21,12 @@
 	type Mode = 'single' | 'rapid';
 	type CameraState = 'starting' | 'active' | 'unavailable';
 	type Unavailable = 'denied' | 'insecure' | 'failed';
+
+	async function createBook(partial?: Partial<Book>): Promise<Book> {
+		const book = await createBookRaw(partial);
+		requestPersist().catch(() => {});
+		return book;
+	}
 
 	const flow = createScanFlow({ now: () => Date.now(), findByIsbn13, createBook, enqueueLookup });
 

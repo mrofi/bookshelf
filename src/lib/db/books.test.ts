@@ -12,6 +12,7 @@ import {
 	normalizeTags,
 	renameTag,
 	softDeleteBook,
+	tagCounts,
 	updateBook
 } from '#lib/db/books.js';
 
@@ -102,6 +103,18 @@ describe('books', () => {
 		await deleteTag('x');
 		expect((await db.books.get(a.id))?.tags).toEqual(['y']);
 		expect(await allTags()).toEqual(['y']);
+	});
+
+	it('tagCounts counts live books per tag, merging case, sorted', async () => {
+		await createBook({ tags: ['Signed', 'b'] });
+		await createBook({ tags: ['signed'] });
+		const gone = await createBook({ tags: ['b', 'z'] });
+		await softDeleteBook(gone.id);
+		// casing of a merged tag depends on which book is read first
+		expect((await tagCounts()).map((x) => ({ ...x, tag: x.tag.toLowerCase() }))).toEqual([
+			{ tag: 'b', count: 1 },
+			{ tag: 'signed', count: 2 }
+		]);
 	});
 
 	it('createBook uses defaultCurrency setting unless currency given', async () => {

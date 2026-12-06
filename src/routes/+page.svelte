@@ -21,6 +21,7 @@
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
 	import { filterBooks, sortBooks, totalsByCurrency, type SortKey } from '#lib/library.js';
+	import { requestPersist } from '#lib/storage.js';
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
 
 	const VIEW_KEY = 'library.view';
@@ -89,6 +90,7 @@
 		adding = true;
 		try {
 			const b = await createBook({ lookupStatus: 'manual' });
+			requestPersist().catch(() => {});
 			await goto(`/book/${b.id}/edit`);
 		} catch {
 			toast.error(t('library.addFailed'));

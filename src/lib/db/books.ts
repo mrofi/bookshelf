@@ -152,3 +152,16 @@ export async function allTags(): Promise<string[]> {
 	}
 	return [...byKey.values()].sort((a, b) => a.localeCompare(b));
 }
+
+/** Live books per tag (case-insensitive; first-seen casing), sorted by tag. */
+export async function tagCounts(): Promise<{ tag: string; count: number }[]> {
+	const byKey = new Map<string, { tag: string; count: number }>();
+	for (const b of await listBooks()) {
+		for (const t of new Set(b.tags.map((x) => x.toLowerCase()))) {
+			const hit = byKey.get(t);
+			if (hit) hit.count++;
+			else byKey.set(t, { tag: b.tags.find((x) => x.toLowerCase() === t)!, count: 1 });
+		}
+	}
+	return [...byKey.values()].sort((a, b) => a.tag.localeCompare(b.tag));
+}

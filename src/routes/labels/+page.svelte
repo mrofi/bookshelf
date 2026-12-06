@@ -1,7 +1,406 @@
 <script lang="ts">
-	import PagePlaceholder from '#lib/components/PagePlaceholder.svelte';
+	import { toast } from 'svelte-sonner';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import ChevronRight from '@lucide/svelte/icons/chevron-right';
+	import ArrowUp from '@lucide/svelte/icons/arrow-up';
+	import ArrowDown from '@lucide/svelte/icons/arrow-down';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import Plus from '@lucide/svelte/icons/plus';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { Switch } from '#lib/components/ui/switch/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import type { Label, LabelValue } from '#lib/db/schema.js';
+	import {
+		countBooksWithValue,
+		createLabel,
+		createLabelValue,
+		deleteLabel,
+		deleteLabelValue,
+		listLabels,
+		listLabelValues,
+		renameLabelValue,
+		updateLabel
+	} from '#lib/db/labels.js';
+	import { deleteTag, renameTag, tagCounts } from '#lib/db/books.js';
+	import { live } from '#lib/db/live.svelte.js';
 	import { t } from '#lib/i18n/index.svelte.js';
-	import Icon from '@lucide/svelte/icons/tags';
+
+	const labels = live<Label[] | null>(listLabels, null);
+	const values = live<LabelValue[]>(() => listLabelValues(), []);
+	const tags = live<{ tag: string; count: number }[] | null>(tagCounts, null);
+
+	const labelList = $derived(labels.value ?? []);
+	const tagList = $derived(tags.value ?? []);
+
+	let expanded = $state<string[]>([]);
+	let newLabel = $state('');
+	let newValues = $state<Record<string, string>>({});
+
+	const valuesOf = (labelId: string) => values.value.filter((v) => v.labelId === labelId);
+
+	function toggle(id: string) {
+		expanded = expanded.includes(id) ? expanded.filter((x) => x !== id) : [...expanded, id];
+	}
+
+	async function run(fn: () => Promise<unknown>, failKey: string) {
+		try {
+			await fn();
+			return true;
+		} catch (e) {
+			console.error(e);
+			toast.error(t(failKey));
+			return false;
+		}
+	}
+
+	async function addLabel(e: SubmitEvent) {
+		e.preventDefault();
+		const name = newLabel.trim();
+		if (!name) return;
+		if (await run(() => createLabel(name), 'labels.saveFailed')) newLabel = '';
+	}
+
+	async function addValue(e: SubmitEvent, labelId: string) {
+		e.preventDefault();
+		const name = (newValues[labelId] ?? '').trim();
+		if (!name) return;
+		if (await run(() => createLabelValue(labelId, name), 'labels.saveFailed'))
+			newValues[labelId] = '';
+	}
+
+	async function move(index: number, delta: -1 | 1) {
+		const a = labelList[index];
+		const b = labelList[index + delta];
+		if (!a || !b) return;
+		// Orders can tie (e.g. after merges); fall back to positions so the swap always moves.
+		let oa = a.order;
+		let ob = b.order;
+		if (oa === ob) {
+			oa = index;
+			ob = index + delta;
+		}
+		await run(async () => {
+			await updateLabel(a.id, { order: ob });
+			await updateLabel(b.id, { order: oa });
+		}, 'labels.moveFailed');
+	}
+
+	// ---- rename dialog (label / value / tag) ----
+	type RenameTarget =
+		| { kind: 'label'; id: string; current: string }
+		| { kind: 'value'; id: string; current: string }
+		| { kind: 'tag'; id: string; current: string };
+	let renaming = $state<RenameTarget | null>(null);
+	let renameText = $state('');
+	let renameOpen = $state(false);
+
+	function openRename(target: RenameTarget) {
+		renaming = target;
+		renameText = target.current;
+		renameOpen = true;
+	}
+
+	const renameTitle = $derived(
+		renaming?.kind === 'label'
+			? t('labels.renameLabelTitle')
+			: renaming?.kind === 'value'
+				? t('labels.renameValueTitle')
+				: t('labels.renameTagTitle')
+	);
+	const mergeTarget = $derived.by(() => {
+		if (renaming?.kind !== 'tag') return null;
+		const to = renameText.trim().toLowerCase();
+		if (!to || to === renaming.current.toLowerCase()) return null;
+		return tagList.find((x) => x.tag.toLowerCase() === to) ?? null;
+	});
+
+	async function submitRename(e: SubmitEvent) {
+		e.preventDefault();
+		const target = renaming;
+		const name = renameText.trim();
+		if (!target || !name) return;
+		const ok = await run(async () => {
+			if (target.kind === 'label') await updateLabel(target.id, { name });
+			else if (target.kind === 'value') await renameLabelValue(target.id, name);
+			else {
+				const n = await renameTag(target.current, name);
+				toast.success(t('labels.tagRenamed', { count: n }));
+			}
+		}, 'labels.saveFailed');
+		if (ok) renameOpen = false;
+	}
+
+	// ---- delete confirm (label / value / tag) ----
+	type DeleteTarget = { kind: 'label' | 'value' | 'tag'; id: string; name: string; body: string };
+	let deleting = $state<DeleteTarget | null>(null);
+	let deleteOpen = $state(false);
+
+	function ask(target: DeleteTarget) {
+		deleting = target;
+		deleteOpen = true;
+	}
+
+	async function askLabel(l: Label) {
+		const n = valuesOf(l.id).length;
+		ask({ kind: 'label', id: l.id, name: l.name, body: t('labels.deleteLabelBody', { count: n }) });
+	}
+
+	async function askValue(v: LabelValue) {
+		let n = 0;
+		try {
+			n = await countBooksWithValue(v.id);
+		} catch (e) {
+			console.error(e);
+		}
+		ask({ kind: 'value', id: v.id, name: v.name, body: t('labels.deleteValueBody', { count: n }) });
+	}
+
+	function askTag(x: { tag: string; count: number }) {
+		ask({
+			kind: 'tag',
+			id: x.tag,
+			name: x.tag,
+			body: t('labels.deleteTagBody', { count: x.count })
+		});
+	}
+
+	const deleteTitle = $derived(
+		deleting
+			? t(
+					deleting.kind === 'label'
+						? 'labels.deleteLabelTitle'
+						: deleting.kind === 'value'
+							? 'labels.deleteValueTitle'
+							: 'labels.deleteTagTitle',
+					{ name: deleting.name }
+				)
+			: ''
+	);
+
+	async function confirmDelete() {
+		const target = deleting;
+		if (!target) return;
+		await run(async () => {
+			if (target.kind === 'label') await deleteLabel(target.id);
+			else if (target.kind === 'value') await deleteLabelValue(target.id);
+			else toast.success(t('labels.tagDeleted', { count: await deleteTag(target.id) }));
+		}, 'labels.deleteFailed');
+	}
+
+	const countLabel = (n: number, one: string, many: string) =>
+		n === 1 ? t(one) : t(many, { count: n });
 </script>
 
-<PagePlaceholder title={t('labels.title')} blurb={t('labels.blurb')} icon={Icon} />
+<div class="flex flex-col gap-10">
+	<header class="flex flex-col gap-1">
+		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
+			{t('labels.title')}
+		</h1>
+		<p class="text-sm text-muted-foreground">{t('labels.blurb')}</p>
+	</header>
+
+	<section class="flex flex-col gap-4">
+		<form class="flex gap-2" onsubmit={addLabel}>
+			<Input
+				bind:value={newLabel}
+				placeholder={t('labels.newLabelPlaceholder')}
+				aria-label={t('labels.newLabel')}
+				class="h-10"
+			/>
+			<Button type="submit" disabled={!newLabel.trim()}>
+				<Plus class="size-4" />{t('labels.newLabel')}
+			</Button>
+		</form>
+
+		{#if labels.value === null}
+			<!-- loading -->
+		{:else if labelList.length === 0}
+			<p class="py-6 text-sm text-muted-foreground">{t('labels.empty')}</p>
+		{:else}
+			<ul class="flex flex-col gap-3">
+				{#each labelList as label, i (label.id)}
+					{@const open = expanded.includes(label.id)}
+					{@const vals = valuesOf(label.id)}
+					<li class="rounded-lg border border-border bg-card">
+						<div class="flex flex-wrap items-center gap-2 p-3">
+							<Button
+								variant="ghost"
+								size="icon-sm"
+								aria-expanded={open}
+								aria-label={open
+									? t('labels.collapse', { name: label.name })
+									: t('labels.expand', { name: label.name })}
+								onclick={() => toggle(label.id)}
+							>
+								{#if open}<ChevronDown class="size-4" />{:else}<ChevronRight class="size-4" />{/if}
+							</Button>
+							<div class="min-w-0 flex-1">
+								<p class="truncate font-medium">{label.name}</p>
+								<p class="text-xs text-muted-foreground">
+									{countLabel(vals.length, 'labels.valuesCountOne', 'labels.valuesCount')}
+								</p>
+							</div>
+							<label class="flex items-center gap-2 text-sm">
+								<Switch
+									checked={label.multiple}
+									onCheckedChange={(v) =>
+										run(() => updateLabel(label.id, { multiple: v }), 'labels.saveFailed')}
+								/>
+								<span class="hidden sm:inline">{t('labels.multiple')}</span>
+								<span class="sr-only sm:hidden">{t('labels.multiple')}</span>
+							</label>
+							<div class="flex items-center">
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									disabled={i === 0}
+									aria-label={t('labels.moveUp', { name: label.name })}
+									onclick={() => move(i, -1)}><ArrowUp class="size-4" /></Button
+								>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									disabled={i === labelList.length - 1}
+									aria-label={t('labels.moveDown', { name: label.name })}
+									onclick={() => move(i, 1)}><ArrowDown class="size-4" /></Button
+								>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label={t('labels.rename')}
+									title={t('labels.rename')}
+									onclick={() => openRename({ kind: 'label', id: label.id, current: label.name })}
+									><Pencil class="size-4" /></Button
+								>
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-label={t('labels.delete')}
+									title={t('labels.delete')}
+									onclick={() => askLabel(label)}><Trash2 class="size-4" /></Button
+								>
+							</div>
+						</div>
+
+						{#if open}
+							<div class="flex flex-col gap-3 border-t border-border p-3">
+								{#if vals.length === 0}
+									<p class="text-sm text-muted-foreground">{t('labels.noValues')}</p>
+								{:else}
+									<ul class="flex flex-col">
+										{#each vals as v (v.id)}
+											<li class="flex items-center gap-2 py-1">
+												<span class="min-w-0 flex-1 truncate text-sm">{v.name}</span>
+												<Button
+													variant="ghost"
+													size="icon-sm"
+													aria-label={t('labels.rename')}
+													title={t('labels.rename')}
+													onclick={() => openRename({ kind: 'value', id: v.id, current: v.name })}
+													><Pencil class="size-4" /></Button
+												>
+												<Button
+													variant="ghost"
+													size="icon-sm"
+													aria-label={t('labels.delete')}
+													title={t('labels.delete')}
+													onclick={() => askValue(v)}><Trash2 class="size-4" /></Button
+												>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+								<form class="flex gap-2" onsubmit={(e) => addValue(e, label.id)}>
+									<Input
+										bind:value={newValues[label.id]}
+										placeholder={t('labels.valuePlaceholder')}
+										aria-label={t('labels.addValue')}
+									/>
+									<Button type="submit" variant="outline" disabled={!(newValues[label.id] ?? '').trim()}>
+										{t('labels.addValue')}
+									</Button>
+								</form>
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+
+	<section class="flex flex-col gap-4">
+		<div class="flex flex-col gap-1">
+			<h2 class="font-display text-2xl font-semibold tracking-tight">{t('labels.tags.title')}</h2>
+			<p class="text-sm text-muted-foreground">{t('labels.tags.blurb')}</p>
+		</div>
+		{#if tags.value === null}
+			<!-- loading -->
+		{:else if tagList.length === 0}
+			<p class="text-sm text-muted-foreground">{t('labels.tags.empty')}</p>
+		{:else}
+			<ul class="flex flex-col divide-y divide-border rounded-lg border border-border bg-card">
+				{#each tagList as x (x.tag.toLowerCase())}
+					<li class="flex items-center gap-2 px-3 py-2">
+						<span class="min-w-0 flex-1 truncate text-sm font-medium">{x.tag}</span>
+						<span class="text-xs text-muted-foreground tabular-nums">
+							{countLabel(x.count, 'labels.tags.booksOne', 'labels.tags.books')}
+						</span>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={t('labels.rename')}
+							title={t('labels.rename')}
+							onclick={() => openRename({ kind: 'tag', id: x.tag, current: x.tag })}
+							><Pencil class="size-4" /></Button
+						>
+						<Button
+							variant="ghost"
+							size="icon-sm"
+							aria-label={t('labels.delete')}
+							title={t('labels.delete')}
+							onclick={() => askTag(x)}><Trash2 class="size-4" /></Button
+						>
+					</li>
+				{/each}
+			</ul>
+		{/if}
+	</section>
+</div>
+
+<Dialog.Root bind:open={renameOpen}>
+	<Dialog.Content>
+		<form class="flex flex-col gap-4" onsubmit={submitRename}>
+			<Dialog.Header>
+				<Dialog.Title>{renameTitle}</Dialog.Title>
+			</Dialog.Header>
+			<Input bind:value={renameText} aria-label={t('labels.nameField')} />
+			{#if mergeTarget}
+				<p class="text-sm text-muted-foreground">
+					{t('labels.tagMergeNote', { name: mergeTarget.tag })}
+				</p>
+			{/if}
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (renameOpen = false)}>
+					{t('labels.cancel')}
+				</Button>
+				<Button type="submit" disabled={!renameText.trim()}>{t('labels.save')}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
+
+<AlertDialog.Root bind:open={deleteOpen}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{deleteTitle}</AlertDialog.Title>
+			<AlertDialog.Description>{deleting?.body ?? ''}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{t('labels.cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={confirmDelete}>{t('labels.delete')}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
