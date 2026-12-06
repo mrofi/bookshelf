@@ -70,10 +70,25 @@ describe('lookupIsbn', () => {
 		const e = new TypeError('offline');
 		expect(await lookupIsbn(ISBN, fakeFetch(e, e))).toEqual({ status: 'network_error' });
 	});
-	it('one throwing and other empty is not_found', async () => {
+	it('one throwing and other empty is network_error, not a definitive miss', async () => {
 		expect(await lookupIsbn(ISBN, fakeFetch(new TypeError('x'), gbEmpty))).toEqual({
-			status: 'not_found'
+			status: 'network_error'
 		});
+		expect(await lookupIsbn(ISBN, fakeFetch(olEmpty, new TypeError('x')))).toEqual({
+			status: 'network_error'
+		});
+	});
+	it('one throwing and other found is found', async () => {
+		const r = await lookupIsbn(ISBN, fakeFetch(new TypeError('x'), gbHit));
+		expect(r.status).toBe('found');
+	});
+	it('OL hit without cover plus Google thumbnail ends with the Google URL', async () => {
+		const olNoCover = {
+			[`ISBN:${ISBN}`]: { title: 'Fantastic Mr. Fox', authors: [{ name: 'Roald Dahl' }] }
+		};
+		const r = await lookupIsbn(ISBN, fakeFetch(olNoCover, gbHit));
+		expect(r.status).toBe('found');
+		if (r.status === 'found') expect(r.meta.coverUrl).toBe('https://books.google.com/content?id=x&zoom=1');
 	});
 	it('merges both sources', async () => {
 		const r = await lookupIsbn(ISBN, fakeFetch(olHit, gbHit));

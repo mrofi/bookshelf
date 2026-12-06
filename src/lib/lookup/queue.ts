@@ -46,17 +46,20 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 			await deps.sleep(deps.backoffMs[attempt]);
 		}
 		if (result.status === 'network_error') return; // stays pending
-		// Re-read after the fetch so edits made meanwhile win.
-		const fresh = await readPending(id);
-		if (!fresh) return;
-		if (result.status === 'not_found') {
-			await updateBook(id, { lookupStatus: 'not_found' });
-			return;
-		}
-		const patch = applyMeta(fresh, result.meta);
-		await updateBook(id, { ...patch, lookupStatus: 'found' });
-		const coverUrl = patch.coverUrl ?? fresh.coverUrl;
-		if (coverUrl && !fresh.coverBlobId) await deps.cacheCover(id, coverUrl);
+		// Re-read and write atomically after the fetch so edits made meanwhile win.
+		const outcome = await db.transaction('rw', db.books, async () => {
+			const fresh = await readPending(id);
+			if (!fresh) return null;
+			if (result.status !== 'found') {
+				await updateBook(id, { lookupStatus: 'not_found' });
+				return null;
+			}
+			const patch = applyMeta(fresh, result.meta);
+			await updateBook(id, { ...patch, lookupStatus: 'found' });
+			const coverUrl = patch.coverUrl ?? fresh.coverUrl;
+			return coverUrl && !fresh.coverBlobId ? coverUrl : null;
+		});
+		if (outcome) await deps.cacheCover(id, outcome);
 	}
 
 	function pump(): void {
@@ -95,8 +98,11 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 	function startLookupQueue(): void {
 		if (started) return;
 		started = true;
-		void retryPending();
-		window.addEventListener('online', () => void retryPending());
+		const safeRetry = () => {
+			retryPending().catch(() => {});
+		};
+		safeRetry();
+		window.addEventListener('online', safeRetry);
 	}
 
 	function idle(): Promise<void> {

@@ -86,7 +86,7 @@ export async function fetchOpenLibrary(
 		publishedDate: str(d.publish_date),
 		pageCount: typeof pages === 'number' && pages > 0 ? pages : undefined,
 		categories: names(d.subjects),
-		coverUrl: openLibraryCoverUrl(isbn13)
+		coverUrl: d.cover ? openLibraryCoverUrl(isbn13) : undefined
 	});
 }
 

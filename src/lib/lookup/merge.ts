@@ -43,7 +43,12 @@ export async function lookupIsbn(
 	if (ol.status === 'rejected' && gb.status === 'rejected') return { status: 'network_error' };
 	const a = ol.status === 'fulfilled' ? ol.value : null;
 	const b = gb.status === 'fulfilled' ? gb.value : null;
-	if (!a && !b) return { status: 'not_found' };
+	if (!a && !b) {
+		// one source failing means we cannot be sure the book is missing
+		return ol.status === 'rejected' || gb.status === 'rejected'
+			? { status: 'network_error' }
+			: { status: 'not_found' };
+	}
 	return { status: 'found', meta: mergeMeta(a, b) };
 }
 
