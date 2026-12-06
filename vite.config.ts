@@ -12,8 +12,6 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			// shadcn-svelte generates $lib imports; Kit 3 dropped the built-in alias.
-			alias: { $lib: 'src/lib' },
 			// SPA: every route falls back to index.html (no server).
 			adapter: adapter({ fallback: 'index.html' })
 		})

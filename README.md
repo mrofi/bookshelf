@@ -1,56 +1,18 @@
-# sv
+# Bookshelf
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+An offline-first PWA for cataloguing your books: scan barcodes, browse a cover-forward library,
+organise with labels and spot duplicates. Built with SvelteKit (SPA, no server), Svelte 5, Tailwind 4
+and shadcn-svelte. Data stays on your device.
 
-## Creating a project
-
-If you're seeing this, you've probably already done this step. Congrats!
-
-```sh
-# create a new project
-npx sv create my-app
-```
-
-To recreate this project with the same configuration:
+## Commands
 
 ```sh
-# recreate this project
-pnpm dlx sv@1.7.1 create --template minimal --types ts --add tailwindcss="plugins:none" vitest="usages:unit" --install pnpm app
+pnpm install
+pnpm dev          # dev server
+pnpm check        # svelte-check / type check
+pnpm test --run   # unit tests (vitest, jsdom + fake-indexeddb)
+pnpm build        # static SPA output in build/ (fallback index.html)
+pnpm preview      # preview the production build
 ```
 
-## Adding features
-
-Add features to your project with `sv add`:
-
-```sh
-npx sv add
-```
-
-For example, to add Tailwind CSS:
-
-```sh
-npx sv add tailwindcss
-```
-
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
-
-```sh
-npm run build
-```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.
+Add UI components with `pnpm dlx shadcn-svelte@latest add <name>`.

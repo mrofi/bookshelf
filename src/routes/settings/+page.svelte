@@ -1,5 +1,5 @@
 <script lang="ts">
-	import PagePlaceholder from '$lib/components/PagePlaceholder.svelte';
+	import PagePlaceholder from '#lib/components/PagePlaceholder.svelte';
 	import Icon from '@lucide/svelte/icons/settings';
 </script>
 

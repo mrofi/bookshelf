@@ -5,7 +5,7 @@
 	import Tags from '@lucide/svelte/icons/tags';
 	import CopyCheck from '@lucide/svelte/icons/copy-check';
 	import Settings from '@lucide/svelte/icons/settings';
-	import { cn } from '$lib/utils';
+	import { cn } from '#lib/utils.js';
 
 	const items = [
 		{ href: '/', label: 'Library', icon: BookOpen },

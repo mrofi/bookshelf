@@ -8,19 +8,34 @@ importers:
 
   .:
     dependencies:
+      '@lucide/svelte':
+        specifier: ^1.88.0
+        version: 1.88.0(svelte@5.60.2)
+      bits-ui:
+        specifier: ^2.24.0
+        version: 2.24.0(@internationalized/date@3.12.4)(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(jiti@2.7.0)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(jiti@2.7.0)))(svelte@5.60.2)
+      clsx:
+        specifier: ^2.1.1
+        version: 2.1.1
       mode-watcher:
         specifier: ^1.1.0
         version: 1.1.0(svelte@5.60.2)
       svelte-sonner:
         specifier: ^1.2.3
         version: 1.2.3(svelte@5.60.2)
+      tailwind-merge:
+        specifier: ^3.7.3
+        version: 3.7.3
+      tailwind-variants:
+        specifier: ^3.3.1
+        version: 3.3.1(tailwind-merge@3.7.3)(tailwindcss@4.3.5)
+      tw-animate-css:
+        specifier: ^1.4.0
+        version: 1.4.0
     devDependencies:
       '@internationalized/date':
         specifier: ^3.12.4
         version: 3.12.4
-      '@lucide/svelte':
-        specifier: ^1.88.0
-        version: 1.88.0(svelte@5.60.2)
       '@sveltejs/adapter-static':
         specifier: ^4.0.1
         version: 4.0.1(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(jiti@2.7.0)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(jiti@2.7.0)))
@@ -33,12 +48,6 @@ importers:
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.4.1(jiti@2.7.0))
-      bits-ui:
-        specifier: ^2.24.0
-        version: 2.24.0(@internationalized/date@3.12.4)(@sveltejs/kit@3.5.0(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(jiti@2.7.0)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(jiti@2.7.0)))(svelte@5.60.2)
-      clsx:
-        specifier: ^2.1.1
-        version: 2.1.1
       fake-indexeddb:
         specifier: ^6.2.9
         version: 6.2.9
@@ -51,18 +60,9 @@ importers:
       svelte-check:
         specifier: ^4.7.8
         version: 4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3)
-      tailwind-merge:
-        specifier: ^3.7.3
-        version: 3.7.3
-      tailwind-variants:
-        specifier: ^3.3.1
-        version: 3.3.1(tailwind-merge@3.7.3)(tailwindcss@4.3.5)
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
-      tw-animate-css:
-        specifier: ^1.4.0
-        version: 1.4.0
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
