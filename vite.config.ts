@@ -14,7 +14,10 @@ export default defineConfig({
 						filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 				},
 				// SPA: every route falls back to index.html (no server).
-				adapter: adapter({ fallback: 'index.html' })
+				adapter: adapter({ fallback: 'index.html' }),
+				// Root-absolute asset URLs: the same fallback HTML is served for deep links like
+				// /book/<id>, where relative ./_app/... would resolve to /book/_app/... and 404.
+				paths: { relative: false }
 			},
 			{
 				// The user decides when to swap in a new version (see UpdatePrompt).
