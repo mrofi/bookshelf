@@ -6,6 +6,7 @@
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import Search from '@lucide/svelte/icons/search';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -187,6 +188,15 @@
 						</Badge>
 						{#if book.isbn13 && book.lookupStatus !== 'manual'}
 							<Button size="xs" variant="outline" onclick={retry}>{t('book.retryLookup')}</Button>
+							<Button
+								size="xs"
+								variant="ghost"
+								href={`https://www.google.com/search?q=${encodeURIComponent(`ISBN ${book.isbn13}`)}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<Search />{t('book.searchGoogle')}
+							</Button>
 						{/if}
 					</div>
 				{/if}

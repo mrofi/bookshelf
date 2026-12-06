@@ -30,10 +30,14 @@ export function mergeMeta(a: Meta | null, b: Meta | null): Meta {
 	return out as Meta;
 }
 
-export async function lookupIsbn(isbn13: string, fetchFn: FetchFn = fetch): Promise<LookupResult> {
+export async function lookupIsbn(
+	isbn13: string,
+	fetchFn: FetchFn = fetch,
+	googleApiKey?: string
+): Promise<LookupResult> {
 	const [ol, gb] = await Promise.allSettled([
 		fetchOpenLibrary(isbn13, fetchFn),
-		fetchGoogleBooks(isbn13, fetchFn)
+		fetchGoogleBooks(isbn13, fetchFn, googleApiKey)
 	]);
 	if (ol.status === 'rejected' && gb.status === 'rejected') return { status: 'network_error' };
 	const a = ol.status === 'fulfilled' ? ol.value : null;

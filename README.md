@@ -37,7 +37,25 @@ and the cover is saved on the device. Google Books is used without an API key, w
 shared daily quota: on busy days it may answer `429 Too Many Requests`. That is treated like a
 network error. If Open Library found the book, its data is used; otherwise the book stays
 "pending" and is retried later (when you come back online, when you return to the app, and every
-few minutes).
+few minutes). Books that neither source knows (common for local Indonesian titles) get a
+**Search on Google** button on their detail page, so you can find the details and fill them in.
+
+#### Google Books API key
+
+To avoid the shared quota, give the app your own (free) Google Books API key:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project (or pick one).
+2. **APIs & Services → Library**: enable **Books API**.
+3. **APIs & Services → Credentials → Create credentials → API key**.
+4. Restrict the key: under **Application restrictions** choose **Websites** and add the origins you
+   use (e.g. `https://your-domain/*`, `http://localhost:5173/*`); under **API restrictions** allow
+   only **Books API**. A browser key is visible to anyone using the page, so these restrictions are
+   what keep it from being used elsewhere.
+5. Paste it in **Settings → Book lookups**. It is stored on this device only and is never written
+   into backups, so enter it again on each device.
+
+Alternatively, bake in a default at build time with `VITE_GOOGLE_BOOKS_API_KEY=... pnpm build`
+(a key saved in Settings takes precedence). Remember that anything baked into the build is public.
 
 When a new version is deployed, a toast offers a **Reload** action; the update is applied only when
 you choose it, so work in progress is never interrupted.

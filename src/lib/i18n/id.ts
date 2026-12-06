@@ -139,6 +139,7 @@ export const id: Dictionary = {
 		},
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
+		searchGoogle: 'Cari di Google',
 		dup: {
 			title: 'Kemungkinan duplikat',
 			body: 'Buku ini mirip dengan "{title}" yang sudah ada di perpustakaanmu.',
@@ -302,6 +303,14 @@ export const id: Dictionary = {
 		importFailed: 'Berkas tidak dapat diimpor.',
 		cancel: 'Batal',
 		manageLabels: 'Kelola label',
+		lookups: 'Pencarian buku',
+		googleKey: 'API key Google Books (opsional)',
+		googleKeyHint:
+			'Tanpa key, Google Books memakai kuota harian kecil yang dibagi dengan semua orang dan sering menolak pencarian. Key Anda hanya disimpan di perangkat ini dan tidak pernah ikut dicadangkan.',
+		googleKeyHelp: 'Cara mendapatkan key',
+		googleKeySave: 'Simpan key',
+		googleKeySaved: 'API key disimpan. Mencari ulang buku yang tertunda.',
+		googleKeyCleared: 'API key dihapus.',
 		about: 'Tentang',
 		version: 'Versi {version}',
 		backupError: {

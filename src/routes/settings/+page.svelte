@@ -30,6 +30,30 @@
 	const bookCount = live<number | null>(async () => (await listBooks()).length, null);
 	const currency = live<string | null>(() => getSetting('defaultCurrency', 'IDR'), null);
 
+	// ---- Google Books API key (device-local, never exported) ----
+	let apiKey = $state('');
+	let savedApiKey = $state('');
+	let savingKey = $state(false);
+	onMount(async () => {
+		savedApiKey = apiKey = await getSetting<string>('googleBooksApiKey', '');
+	});
+	async function saveApiKey() {
+		if (savingKey) return;
+		savingKey = true;
+		const value = apiKey.trim();
+		try {
+			await setSetting('googleBooksApiKey', value);
+			savedApiKey = apiKey = value;
+			toast.success(value ? t('settings.googleKeySaved') : t('settings.googleKeyCleared'));
+			if (value) retryPending().catch(() => {});
+		} catch (e) {
+			console.error(e);
+			toast.error(t('labels.saveFailed'));
+		} finally {
+			savingKey = false;
+		}
+	}
+
 	const backupDue = $derived.by(() => {
 		if (lastBackup.value === null || bookCount.value === null || bookCount.value < 1) return false;
 		const at = lastBackup.value.at;
@@ -197,6 +221,47 @@
 			</select>
 			<p class="text-xs text-muted-foreground">{t('settings.defaultCurrencyHint')}</p>
 		</div>
+	</section>
+
+	<section class="flex flex-col gap-3">
+		<h2 class="font-display text-xl font-semibold">{t('settings.lookups')}</h2>
+		<form
+			class="flex flex-col gap-1.5"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void saveApiKey();
+			}}
+		>
+			<label for="google-key" class="text-sm font-medium">{t('settings.googleKey')}</label>
+			<div class="flex max-w-md gap-2">
+				<input
+					id="google-key"
+					type="password"
+					autocomplete="off"
+					spellcheck="false"
+					bind:value={apiKey}
+					class="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm"
+				/>
+				<Button
+					type="submit"
+					variant="outline"
+					disabled={savingKey || apiKey.trim() === savedApiKey}
+				>
+					{t('settings.googleKeySave')}
+				</Button>
+			</div>
+			<p class="text-xs text-muted-foreground">
+				{t('settings.googleKeyHint')}
+				<a
+					href="https://github.com/mrofi/bookshelf#google-books-api-key"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="underline underline-offset-2"
+				>
+					{t('settings.googleKeyHelp')}
+				</a>
+			</p>
+		</form>
 	</section>
 
 	<section class="flex flex-col gap-3">

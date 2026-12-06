@@ -1,6 +1,7 @@
 import { db, type Book } from '#lib/db/schema.js';
 import { updateBook } from '#lib/db/books.js';
 import { cacheCover } from './cover.js';
+import { getGoogleBooksApiKey } from '#lib/db/settings.js';
 import { applyMeta, lookupIsbn, type LookupResult } from './merge.js';
 
 export interface QueueDeps {
@@ -19,7 +20,7 @@ type Job = { kind: 'lookup' | 'cover'; id: string };
 const jobKey = (j: Job) => `${j.kind}:${j.id}`;
 
 const defaultDeps: QueueDeps = {
-	lookup: (isbn) => lookupIsbn(isbn),
+	lookup: async (isbn) => lookupIsbn(isbn, fetch, await getGoogleBooksApiKey()),
 	cacheCover: (id, url) => cacheCover(id, url),
 	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 	concurrency: 2,

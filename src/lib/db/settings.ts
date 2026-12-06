@@ -23,5 +23,13 @@ export async function setSetting<T>(key: string, value: T): Promise<void> {
 export const DEVICE_LOCAL_SETTINGS: ReadonlySet<string> = new Set([
 	'persistRequested',
 	'lastBackupAt',
-	'scanMode'
+	'scanMode',
+	// A personal credential: never leaves this device in a backup file.
+	'googleBooksApiKey'
 ]);
+
+/** The user's Google Books API key, else the optional build-time default, else ''. */
+export async function getGoogleBooksApiKey(): Promise<string> {
+	const stored = await getSetting<string>('googleBooksApiKey', '');
+	return stored.trim() || (import.meta.env.VITE_GOOGLE_BOOKS_API_KEY ?? '').trim();
+}

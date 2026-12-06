@@ -99,10 +99,13 @@ export async function fetchOpenLibrary(
 
 export async function fetchGoogleBooks(
 	isbn13: string,
-	fetchFn: FetchFn = fetch
+	fetchFn: FetchFn = fetch,
+	apiKey?: string
 ): Promise<Meta | null> {
+	const key = apiKey?.trim();
+	const keyParam = key ? `&key=${encodeURIComponent(key)}` : '';
 	const json = (await getJson(
-		`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}`,
+		`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}${keyParam}`,
 		fetchFn
 	)) as { items?: { volumeInfo?: Record<string, unknown> }[] } | null;
 	const v = json?.items?.[0]?.volumeInfo;

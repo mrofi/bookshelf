@@ -57,6 +57,39 @@ describe('providers', () => {
 	});
 });
 
+describe('Google Books API key', () => {
+	function capture(): { urls: string[]; f: typeof fetch } {
+		const urls: string[] = [];
+		const f = (async (input: RequestInfo | URL) => {
+			urls.push(String(input));
+			return respond({});
+		}) as typeof fetch;
+		return { urls, f };
+	}
+
+	it('appends the key to the Google request when set', async () => {
+		const { urls, f } = capture();
+		await fetchGoogleBooks(ISBN, f, 'abc 123');
+		expect(urls[0]).toBe(
+			`https://www.googleapis.com/books/v1/volumes?q=isbn:${ISBN}&key=abc%20123`
+		);
+	});
+
+	it('omits the key when empty or blank', async () => {
+		const { urls, f } = capture();
+		await fetchGoogleBooks(ISBN, f);
+		await fetchGoogleBooks(ISBN, f, '   ');
+		expect(urls.every((u) => !u.includes('key='))).toBe(true);
+	});
+
+	it('lookupIsbn forwards the key to Google only', async () => {
+		const { urls, f } = capture();
+		await lookupIsbn(ISBN, f, 'k1');
+		expect(urls.find((u) => u.includes('googleapis'))).toContain('&key=k1');
+		expect(urls.find((u) => u.includes('openlibrary'))).not.toContain('key=');
+	});
+});
+
 describe('fetch timeouts', () => {
 	it('passes an abort signal to every provider request', async () => {
 		const signals: (AbortSignal | null | undefined)[] = [];

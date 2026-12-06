@@ -263,7 +263,8 @@ describe('device-local settings', () => {
 			{ key: 'defaultCurrency', value: 'USD' },
 			{ key: 'persistRequested', value: true },
 			{ key: 'lastBackupAt', value: 5 },
-			{ key: 'scanMode', value: 'rapid' }
+			{ key: 'scanMode', value: 'rapid' },
+			{ key: 'googleBooksApiKey', value: 'secret' }
 		]);
 		const file = await exportToBlob();
 		await clearAll();

@@ -137,6 +137,7 @@ export const en = {
 		},
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
+		searchGoogle: 'Search on Google',
 		dup: {
 			title: 'Possible duplicate',
 			body: 'This looks like "{title}", which is already in your library.',
@@ -300,6 +301,14 @@ export const en = {
 		importFailed: 'Could not import that file.',
 		cancel: 'Cancel',
 		manageLabels: 'Manage labels',
+		lookups: 'Book lookups',
+		googleKey: 'Google Books API key (optional)',
+		googleKeyHint:
+			'Without a key, Google Books shares a small daily quota with everyone and often refuses lookups. Your key is stored only on this device and is never included in backups.',
+		googleKeyHelp: 'How to get a key',
+		googleKeySave: 'Save key',
+		googleKeySaved: 'API key saved. Retrying pending books.',
+		googleKeyCleared: 'API key removed.',
 		about: 'About',
 		version: 'Version {version}',
 		backupError: {

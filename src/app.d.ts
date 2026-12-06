@@ -8,6 +8,11 @@ declare global {
 		// interface PageState {}
 		// interface Platform {}
 	}
+
+	interface ImportMetaEnv {
+		/** Optional default Google Books API key baked in at build time. */
+		readonly VITE_GOOGLE_BOOKS_API_KEY?: string;
+	}
 }
 
 export {};
