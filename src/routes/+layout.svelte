@@ -1,0 +1,26 @@
+<script lang="ts">
+	import './layout.css';
+	import favicon from '#lib/assets/favicon.svg';
+	import { ModeWatcher } from 'mode-watcher';
+	import { Toaster } from '$lib/components/ui/sonner/index.js';
+	import AppNav from '$lib/components/AppNav.svelte';
+	import type { LayoutProps } from './$types';
+
+	let { children }: LayoutProps = $props();
+</script>
+
+<svelte:head>
+	<link rel="icon" href={favicon} />
+	<title>Bookshelf</title>
+</svelte:head>
+
+<ModeWatcher />
+<AppNav />
+
+<div class="min-h-dvh pb-20 md:pb-0 md:pl-56">
+	<main class="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-12">
+		{@render children()}
+	</main>
+</div>
+
+<Toaster />
