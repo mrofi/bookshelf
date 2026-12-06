@@ -193,7 +193,13 @@ export const en = {
 	},
 	settings: {
 		title: 'Settings',
-		blurb: 'Preferences and data.'
+		blurb: 'Preferences and data.',
+		backupError: {
+			invalid_zip: 'This file is not a valid backup zip.',
+			wrong_app: 'This backup belongs to a different app.',
+			unsupported_version: 'This backup was made by a newer version of Bookshelf.',
+			missing_files: 'The backup is incomplete: some files are missing.'
+		}
 	}
 } as const;
 
