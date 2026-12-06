@@ -1,4 +1,8 @@
 export const en = {
+	pwa: {
+		updateAvailable: 'Update available',
+		reload: 'Reload'
+	},
 	common: {
 		comingSoon: 'Coming soon',
 		emptyShelf: 'This shelf is still empty.'

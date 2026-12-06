@@ -1,9 +1,9 @@
 <script lang="ts">
 	import './layout.css';
-	import favicon from '#lib/assets/favicon.svg';
 	import { ModeWatcher } from 'mode-watcher';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import AppNav from '#lib/components/AppNav.svelte';
+	import UpdatePrompt from '#lib/components/UpdatePrompt.svelte';
 	import { onMount } from 'svelte';
 	import { initLocale, t } from '#lib/i18n/index.svelte.js';
 	import { seedLabelsIfEmpty } from '#lib/db/labels.js';
@@ -24,7 +24,7 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 	<title>Bookshelf</title>
 </svelte:head>
 
@@ -38,3 +38,4 @@
 </div>
 
 <Toaster />
+<UpdatePrompt />

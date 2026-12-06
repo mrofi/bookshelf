@@ -1,6 +1,10 @@
 import type { Dictionary } from './en.js';
 
 export const id: Dictionary = {
+	pwa: {
+		updateAvailable: 'Pembaruan tersedia',
+		reload: 'Muat ulang'
+	},
 	common: {
 		comingSoon: 'Segera hadir',
 		emptyShelf: 'Rak ini masih kosong.'
