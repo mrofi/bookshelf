@@ -1,0 +1,17 @@
+# Package managers
+pnpm-lock.yaml
+
+# Build and generated output
+build/
+.svelte-kit/
+node_modules/
+
+# Planning and process docs (not source)
+docs/
+.superpowers/
+
+# Test fixtures (API responses kept verbatim)
+src/lib/lookup/fixtures/
+
+# Vendored shadcn-svelte components: kept as generated so `shadcn-svelte add` stays diffable
+src/lib/components/ui/
