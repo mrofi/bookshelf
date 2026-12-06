@@ -1,0 +1,117 @@
+import type { Book } from '#lib/db/schema.js';
+
+export type Meta = Partial<
+	Pick<
+		Book,
+		| 'title'
+		| 'subtitle'
+		| 'authors'
+		| 'publisher'
+		| 'publishedDate'
+		| 'pageCount'
+		| 'language'
+		| 'description'
+		| 'categories'
+		| 'coverUrl'
+	>
+>;
+
+export type FetchFn = typeof fetch;
+
+export class NetworkError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = 'NetworkError';
+	}
+}
+
+export function openLibraryCoverUrl(isbn13: string): string {
+	return `https://covers.openlibrary.org/b/isbn/${isbn13}-L.jpg?default=false`;
+}
+
+async function getJson(url: string, fetchFn: FetchFn): Promise<unknown> {
+	let res: Response;
+	try {
+		res = await fetchFn(url);
+	} catch (e) {
+		throw new NetworkError(e instanceof Error ? e.message : 'fetch failed');
+	}
+	if (!res.ok) throw new NetworkError(`HTTP ${res.status}`);
+	try {
+		return await res.json();
+	} catch {
+		throw new NetworkError('invalid JSON');
+	}
+}
+
+function str(v: unknown): string {
+	return typeof v === 'string' ? v.trim() : '';
+}
+
+function names(v: unknown): string[] {
+	if (!Array.isArray(v)) return [];
+	return v
+		.map((x) => (typeof x === 'string' ? x : str((x as { name?: unknown } | null)?.name)))
+		.map((s) => s.trim())
+		.filter(Boolean);
+}
+
+function compact(meta: Meta): Meta {
+	const out: Meta = {};
+	for (const [k, v] of Object.entries(meta)) {
+		if (v === undefined || v === null || v === '') continue;
+		if (Array.isArray(v) && v.length === 0) continue;
+		(out as Record<string, unknown>)[k] = v;
+	}
+	return out;
+}
+
+export async function fetchOpenLibrary(
+	isbn13: string,
+	fetchFn: FetchFn = fetch
+): Promise<Meta | null> {
+	const key = `ISBN:${isbn13}`;
+	const json = (await getJson(
+		`https://openlibrary.org/api/books?bibkeys=${key}&jscmd=data&format=json`,
+		fetchFn
+	)) as Record<string, Record<string, unknown> | undefined> | null;
+	const d = json?.[key];
+	if (!d) return null;
+	const pages = d.number_of_pages;
+	return compact({
+		title: str(d.title),
+		subtitle: str(d.subtitle),
+		authors: names(d.authors),
+		publisher: names(d.publishers)[0],
+		publishedDate: str(d.publish_date),
+		pageCount: typeof pages === 'number' && pages > 0 ? pages : undefined,
+		categories: names(d.subjects),
+		coverUrl: openLibraryCoverUrl(isbn13)
+	});
+}
+
+export async function fetchGoogleBooks(
+	isbn13: string,
+	fetchFn: FetchFn = fetch
+): Promise<Meta | null> {
+	const json = (await getJson(
+		`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}`,
+		fetchFn
+	)) as { items?: { volumeInfo?: Record<string, unknown> }[] } | null;
+	const v = json?.items?.[0]?.volumeInfo;
+	if (!v) return null;
+	const pages = v.pageCount;
+	const thumb = str((v.imageLinks as { thumbnail?: unknown } | undefined)?.thumbnail);
+	return compact({
+		title: str(v.title),
+		subtitle: str(v.subtitle),
+		authors: names(v.authors),
+		publisher: str(v.publisher),
+		publishedDate: str(v.publishedDate),
+		pageCount: typeof pages === 'number' && pages > 0 ? pages : undefined,
+		language: str(v.language),
+		description: str(v.description),
+		categories: names(v.categories),
+		coverUrl: thumb ? thumb.replace(/^http:/, 'https:') : undefined
+	});
+}

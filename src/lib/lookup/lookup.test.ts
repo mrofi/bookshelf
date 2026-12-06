@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import type { Book } from '#lib/db/schema.js';
+import { newBook } from '#lib/db/books.js';
+import { fetchGoogleBooks, fetchOpenLibrary, NetworkError } from './providers.js';
+import { applyMeta, lookupIsbn, mergeMeta } from './merge.js';
+import olHit from './fixtures/ol-hit.json';
+import olEmpty from './fixtures/ol-empty.json';
+import gbHit from './fixtures/gb-hit.json';
+import gbEmpty from './fixtures/gb-empty.json';
+
+const ISBN = '9780140328721';
+
+function respond(body: unknown, status = 200): Response {
+	return new Response(JSON.stringify(body), { status });
+}
+
+function fakeFetch(ol: unknown | Error, gb: unknown | Error): typeof fetch {
+	return (async (input: RequestInfo | URL) => {
+		const url = String(input);
+		const v = url.includes('openlibrary.org') ? ol : gb;
+		if (v instanceof Error) throw v;
+		return respond(v);
+	}) as typeof fetch;
+}
+
+describe('providers', () => {
+	it('parses Open Library data with no-default cover URL', async () => {
+		const m = await fetchOpenLibrary(ISBN, fakeFetch(olHit, gbEmpty));
+		expect(m).toMatchObject({
+			title: 'Fantastic Mr. Fox',
+			authors: ['Roald Dahl'],
+			publisher: 'Puffin',
+			pageCount: 96,
+			categories: ['Foxes', 'Fiction'],
+			coverUrl: `https://covers.openlibrary.org/b/isbn/${ISBN}-L.jpg?default=false`
+		});
+	});
+
+	it('returns null for empty responses', async () => {
+		expect(await fetchOpenLibrary(ISBN, fakeFetch(olEmpty, gbEmpty))).toBeNull();
+		expect(await fetchGoogleBooks(ISBN, fakeFetch(olEmpty, gbEmpty))).toBeNull();
+	});
+
+	it('throws NetworkError on fetch failure and non-OK', async () => {
+		await expect(fetchGoogleBooks(ISBN, fakeFetch(olHit, new TypeError('offline')))).rejects.toBeInstanceOf(
+			NetworkError
+		);
+		const f = (async () => respond({}, 503)) as typeof fetch;
+		await expect(fetchOpenLibrary(ISBN, f)).rejects.toBeInstanceOf(NetworkError);
+	});
+
+	it('parses Google Books and upgrades thumbnail to https', async () => {
+		const m = await fetchGoogleBooks(ISBN, fakeFetch(olEmpty, gbHit));
+		expect(m?.title).toBe('Fantastic Mr Fox');
+		expect(m?.coverUrl).toMatch(/^https:/);
+		expect(m?.language).toBe('en');
+	});
+});
+
+describe('lookupIsbn', () => {
+	it('OL-only hit is found with OL title', async () => {
+		const r = await lookupIsbn(ISBN, fakeFetch(olHit, gbEmpty));
+		expect(r.status).toBe('found');
+		if (r.status === 'found') expect(r.meta.title).toBe('Fantastic Mr. Fox');
+	});
+	it('both empty is not_found', async () => {
+		expect(await lookupIsbn(ISBN, fakeFetch(olEmpty, gbEmpty))).toEqual({ status: 'not_found' });
+	});
+	it('both throwing is network_error', async () => {
+		const e = new TypeError('offline');
+		expect(await lookupIsbn(ISBN, fakeFetch(e, e))).toEqual({ status: 'network_error' });
+	});
+	it('one throwing and other empty is not_found', async () => {
+		expect(await lookupIsbn(ISBN, fakeFetch(new TypeError('x'), gbEmpty))).toEqual({
+			status: 'not_found'
+		});
+	});
+	it('merges both sources', async () => {
+		const r = await lookupIsbn(ISBN, fakeFetch(olHit, gbHit));
+		expect(r.status).toBe('found');
+		if (r.status === 'found') {
+			expect(r.meta.description).toContain('Boggis');
+			expect(r.meta.language).toBe('en');
+			expect(r.meta.coverUrl).toContain('covers.openlibrary.org');
+		}
+	});
+});
+
+describe('mergeMeta', () => {
+	it('picks the longer description and non-empty values', () => {
+		const m = mergeMeta(
+			{ description: 'short', title: '', authors: ['A'] },
+			{ description: 'a much longer description', title: 'T', authors: [] }
+		);
+		expect(m).toEqual({ description: 'a much longer description', title: 'T', authors: ['A'] });
+	});
+	it('prefers Open Library cover', () => {
+		expect(mergeMeta({ coverUrl: 'ol' }, { coverUrl: 'gb' }).coverUrl).toBe('ol');
+		expect(mergeMeta({}, { coverUrl: 'gb' }).coverUrl).toBe('gb');
+	});
+	it('handles nulls', () => {
+		expect(mergeMeta(null, null)).toEqual({});
+	});
+});
+
+describe('applyMeta', () => {
+	it('fills only empty fields', () => {
+		const book: Book = newBook({ title: 'My Title' });
+		const patch = applyMeta(book, { title: 'API Title', authors: ['Someone'] });
+		expect(patch.authors).toEqual(['Someone']);
+		expect('title' in patch).toBe(false);
+	});
+});
