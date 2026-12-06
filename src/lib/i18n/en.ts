@@ -198,7 +198,9 @@ export const en = {
 			invalid_zip: 'This file is not a valid backup zip.',
 			wrong_app: 'This backup belongs to a different app.',
 			unsupported_version: 'This backup was made by a newer version of Bookshelf.',
-			missing_files: 'The backup is incomplete: some files are missing.'
+			missing_files: 'The backup is incomplete: some files are missing.',
+			corrupt: 'This backup is damaged: a photo does not match its recorded size.',
+			invalid_data: 'This backup contains invalid data.'
 		}
 	}
 } as const;

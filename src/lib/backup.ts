@@ -1,10 +1,11 @@
-import { Unzip, UnzipInflate, Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8 } from 'fflate';
+import { Zip, ZipDeflate, ZipPassThrough, strFromU8, strToU8 } from 'fflate';
+import { ZipFormatError, entryBlob, entryBytes, readZipEntries, type ZipEntry } from '#lib/zip-reader.js';
 import { db, type Book, type Label, type LabelValue, type Photo, type Setting } from '#lib/db/schema.js';
 import { setSetting } from '#lib/db/settings.js';
 
 export const BACKUP_VERSION = 1;
 
-export type BackupErrorCode = 'invalid_zip' | 'wrong_app' | 'unsupported_version' | 'missing_files';
+export type BackupErrorCode = 'invalid_zip' | 'wrong_app' | 'unsupported_version' | 'missing_files' | 'corrupt' | 'invalid_data';
 
 export class BackupError extends Error {
 	code: BackupErrorCode;
@@ -15,7 +16,7 @@ export class BackupError extends Error {
 	}
 }
 
-type PhotoMeta = Omit<Photo, 'blob' | 'thumbBlob'>;
+type PhotoMeta = Omit<Photo, 'blob' | 'thumbBlob'> & { size?: number; thumbSize?: number };
 
 interface BackupData {
 	app: 'bookshelf';
@@ -50,7 +51,7 @@ export async function exportBackup(write: BackupWriter): Promise<void> {
 		labels,
 		labelValues,
 		settings,
-		photos: photos.map(({ blob: _b, thumbBlob: _t, ...rest }) => rest)
+		photos: photos.map(({ blob, thumbBlob, ...rest }) => ({ ...rest, size: blob.size, thumbSize: thumbBlob.size }))
 	};
 
 	let chain: Promise<void> = Promise.resolve();
@@ -146,71 +147,66 @@ export async function saveBackupToDevice(): Promise<void> {
 // ---------------------------------------------------------------- import
 
 async function readZip(file: Blob): Promise<{ json: Uint8Array; blobs: Map<string, Blob> }> {
+	let entries: Map<string, ZipEntry>;
 	const blobs = new Map<string, Blob>();
-	let jsonChunks: Uint8Array[] | null = null;
-	let failure: BackupError | null = null;
-	const fail = (e: unknown) => {
-		failure ??= new BackupError('invalid_zip', e instanceof Error ? e.message : String(e));
-	};
-
-	const unzip = new Unzip((f) => {
-		const isJson = f.name === 'data.json';
-		if (!isJson && !f.name.startsWith('photos/')) return;
-		const chunks: Uint8Array[] = [];
-		f.ondata = (err, chunk, final) => {
-			if (err) return fail(err);
-			chunks.push(chunk);
-			if (!final) return;
-			if (isJson) jsonChunks = chunks;
-			else blobs.set(f.name, new Blob(chunks as BlobPart[], { type: 'image/jpeg' }));
-		};
-		f.start();
-	});
-	unzip.register(UnzipInflate);
-
+	let json: Uint8Array;
 	try {
-		const reader = file.stream().getReader();
-		for (;;) {
-			const { done, value } = await reader.read();
-			if (done) break;
-			unzip.push(value, false);
-			if (failure) throw failure;
+		entries = await readZipEntries(file);
+		const j = entries.get('data.json');
+		if (!j) throw new ZipFormatError('data.json not found');
+		json = await entryBytes(j);
+		for (const [name, e] of entries) {
+			if (name.startsWith('photos/')) blobs.set(name, await entryBlob(e, 'image/jpeg'));
 		}
-		unzip.push(new Uint8Array(0), true);
 	} catch (e) {
-		if (e instanceof BackupError) throw e;
-		throw new BackupError('invalid_zip', e instanceof Error ? e.message : String(e));
-	}
-	if (failure) throw failure;
-	if (!jsonChunks) throw new BackupError('invalid_zip', 'data.json not found');
-	const parts = jsonChunks as Uint8Array[];
-	const json = new Uint8Array(parts.reduce((n, c) => n + c.length, 0));
-	let o = 0;
-	for (const c of parts) {
-		json.set(c, o);
-		o += c.length;
+		if (e instanceof ZipFormatError) throw new BackupError('invalid_zip', e.message);
+		throw e;
 	}
 	return { json, blobs };
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
+const isStr = (v: unknown) => typeof v === 'string';
+const isNum = (v: unknown) => typeof v === 'number' && Number.isFinite(v);
+const isArr = Array.isArray;
+
 function validate(raw: unknown, blobs: Map<string, Blob>): BackupData {
 	if (!isObj(raw)) throw new BackupError('invalid_zip', 'data.json is not an object');
 	if (raw.app !== 'bookshelf') throw new BackupError('wrong_app');
 	if (typeof raw.version !== 'number' || raw.version > BACKUP_VERSION) throw new BackupError('unsupported_version');
 	for (const k of ['books', 'labels', 'labelValues', 'settings', 'photos'] as const) {
-		if (!Array.isArray(raw[k])) throw new BackupError('invalid_zip', `${k} is not an array`);
+		if (!isArr(raw[k])) throw new BackupError('invalid_data', `${k} is not an array`);
 	}
-	const idOk = (r: unknown, key: string) => isObj(r) && typeof r[key] === 'string';
-	if (!(raw.books as unknown[]).every((r) => idOk(r, 'id') && typeof (r as Book).updatedAt === 'number')) throw new BackupError('invalid_zip', 'bad book');
-	if (!(raw.labels as unknown[]).every((r) => idOk(r, 'id'))) throw new BackupError('invalid_zip', 'bad label');
-	if (!(raw.labelValues as unknown[]).every((r) => idOk(r, 'id'))) throw new BackupError('invalid_zip', 'bad label value');
-	if (!(raw.settings as unknown[]).every((r) => idOk(r, 'key'))) throw new BackupError('invalid_zip', 'bad setting');
-	for (const p of raw.photos as unknown[]) {
-		if (!idOk(p, 'id')) throw new BackupError('invalid_zip', 'bad photo');
-		const id = (p as PhotoMeta).id;
-		if (!blobs.has(photoPath(id)) || !blobs.has(thumbPath(id))) throw new BackupError('missing_files', id);
+	const bad = (what: string): never => {
+		throw new BackupError('invalid_data', what);
+	};
+	const unique = (rows: Record<string, unknown>[], key: string, what: string) => {
+		const seen = new Set<unknown>();
+		for (const r of rows) {
+			if (seen.has(r[key])) bad(`duplicate ${what}`);
+			seen.add(r[key]);
+		}
+	};
+	const stamps = (r: Record<string, unknown>) => isNum(r.createdAt) && isNum(r.updatedAt) && (r.deletedAt === null || isNum(r.deletedAt));
+	const rows = (k: string, what: string, ok: (r: Record<string, unknown>) => boolean, key = 'id') => {
+		const list = raw[k] as unknown[];
+		for (const r of list) if (!isObj(r) || !isStr(r[key]) || !ok(r)) bad(`bad ${what}`);
+		unique(list as Record<string, unknown>[], key, what);
+	};
+	rows('books', 'book', (r) => stamps(r) && isArr(r.photoIds) && isArr(r.tags) && isArr(r.authors) && isObj(r.labels));
+	rows('labels', 'label', (r) => isStr(r.name) && stamps(r));
+	rows('labelValues', 'label value', (r) => isStr(r.name) && isStr(r.labelId) && stamps(r));
+	rows('settings', 'setting', () => true, 'key');
+	rows('photos', 'photo', (r) => isStr(r.bookId) && (r.kind === 'photo' || r.kind === 'cover') && stamps(r));
+
+	for (const p of raw.photos as PhotoMeta[]) {
+		const blob = blobs.get(photoPath(p.id));
+		const thumb = blobs.get(thumbPath(p.id));
+		if (!blob || !thumb) throw new BackupError('missing_files', p.id);
+		if ((p.size !== undefined && blob.size !== p.size) || (p.thumbSize !== undefined && thumb.size !== p.thumbSize)) {
+			throw new BackupError('corrupt', p.id);
+		}
 	}
 	return raw as unknown as BackupData;
 }
@@ -225,7 +221,7 @@ export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promi
 	}
 	const data = validate(parsed, blobs);
 
-	const photos: Photo[] = data.photos.map((p) => ({
+	const photos: Photo[] = data.photos.map(({ size: _s, thumbSize: _t, ...p }) => ({
 		...p,
 		blob: blobs.get(photoPath(p.id))!,
 		thumbBlob: blobs.get(thumbPath(p.id))!

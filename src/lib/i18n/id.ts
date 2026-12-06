@@ -200,7 +200,9 @@ export const id: Dictionary = {
 			invalid_zip: 'Berkas ini bukan zip cadangan yang valid.',
 			wrong_app: 'Cadangan ini berasal dari aplikasi lain.',
 			unsupported_version: 'Cadangan ini dibuat oleh versi Bookshelf yang lebih baru.',
-			missing_files: 'Cadangan tidak lengkap: ada berkas yang hilang.'
+			missing_files: 'Cadangan tidak lengkap: ada berkas yang hilang.',
+			corrupt: 'Cadangan ini rusak: ukuran foto tidak sesuai catatan.',
+			invalid_data: 'Cadangan ini berisi data yang tidak valid.'
 		}
 	}
 };
