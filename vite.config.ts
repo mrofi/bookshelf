@@ -21,8 +21,11 @@ export default defineConfig({
 				registerType: 'prompt',
 				// zxing_reader.*.wasm is ~946 KB; keep headroom above workbox's 2 MiB default.
 				maximumFileSizeToCacheInBytes: 5_000_000,
-				// Precache the SPA fallback shell so every route works offline.
-				kit: { adapterFallback: 'index.html', spa: true },
+				// Precache the SPA shell under `/` (not `index.html`): `vite preview` and several
+				// static hosts don't serve /index.html with a 200, and one failed precache request
+				// aborts the whole service worker install. The plugin adds a `/` manifest entry
+				// whose revision is the hash of _app/version.json (changes on every build).
+				kit: { adapterFallback: 'index.html', spa: { fallbackMapping: '/' } },
 				manifest: {
 					name: 'Bookshelf',
 					short_name: 'Bookshelf',
@@ -47,16 +50,22 @@ export default defineConfig({
 				generateSW: {
 					// Globs are relative to .svelte-kit/output. The plugin also appends a
 					// prerendered/ glob; an SPA has no prerendered pages, so don't fail on it.
-					// The SPA shell (index.html) is added to the manifest via `kit.spa`.
+					// The SPA shell is added to the manifest as `/` via `kit.spa`.
 					globStrict: false,
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff,woff2,wasm}'],
-					navigateFallback: '/index.html',
+					navigateFallback: '/',
+					navigateFallbackDenylist: [/^\/sw\.js$/, /\.webmanifest$/, /^\/_app\//, /^\/workbox-/],
 					runtimeCaching: [
 						{
 							urlPattern:
 								/^https:\/\/(covers\.openlibrary\.org|books\.google\.com|books\.googleusercontent\.com)\//,
 							handler: 'CacheFirst',
-							options: { cacheName: 'covers', expiration: { maxEntries: 1000 } }
+							options: {
+								cacheName: 'covers',
+								// Google Books covers are cross-origin no-cors (opaque, status 0).
+								cacheableResponse: { statuses: [0, 200] },
+								expiration: { maxEntries: 300, purgeOnQuotaError: true }
+							}
 						}
 					]
 				}
