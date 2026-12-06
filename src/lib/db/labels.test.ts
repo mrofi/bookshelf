@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db } from '#lib/db/schema.js';
-import { createBook } from '#lib/db/books.js';
+import { createBook, softDeleteBook } from '#lib/db/books.js';
 import {
 	countBooksWithValue,
 	createLabel,
 	createLabelValue,
 	deleteLabel,
 	deleteLabelValue,
+	listLabels,
+	listLabelValues,
 	renameLabelValue,
 	seedLabelsIfEmpty,
 	updateLabel
@@ -67,5 +69,40 @@ describe('labels', () => {
 		expect((await db.labels.get(l.id))?.deletedAt).not.toBeNull();
 		expect((await db.labelValues.get(v.id))?.deletedAt).not.toBeNull();
 		expect((await db.books.get(b.id))?.labels[l.id]).toBeUndefined();
+	});
+
+	it('listLabels / listLabelValues exclude deleted and sort by order', async () => {
+		const a = await createLabel('A');
+		const b = await createLabel('B');
+		const c = await createLabel('C');
+		await updateLabel(a.id, { order: 10 });
+		await deleteLabel(c.id);
+		expect((await listLabels()).map((l) => l.name)).toEqual(['B', 'A']);
+		const v1 = await createLabelValue(b.id, 'v1');
+		const v2 = await createLabelValue(b.id, 'v2');
+		const v3 = await createLabelValue(a.id, 'v3');
+		await deleteLabelValue(v1.id);
+		expect((await listLabelValues(b.id)).map((v) => v.id)).toEqual([v2.id]);
+		expect((await listLabelValues()).map((v) => v.id).sort()).toEqual([v2.id, v3.id].sort());
+	});
+
+	it('deleteLabelValue strips soft-deleted books but returns live count only', async () => {
+		const l = await createLabel('S', true);
+		const v = await createLabelValue(l.id, 'x');
+		await createBook({ labels: { [l.id]: [v.id] } });
+		const dead = await createBook({ labels: { [l.id]: [v.id] } });
+		await softDeleteBook(dead.id);
+		expect(await countBooksWithValue(v.id)).toBe(1);
+		expect(await deleteLabelValue(v.id)).toBe(1);
+		expect((await db.books.get(dead.id))?.labels[l.id]).toEqual([]);
+	});
+
+	it('deleteLabel strips soft-deleted books too', async () => {
+		const l = await createLabel('S');
+		const v = await createLabelValue(l.id, 'x');
+		const dead = await createBook({ labels: { [l.id]: [v.id] } });
+		await softDeleteBook(dead.id);
+		await deleteLabel(l.id);
+		expect((await db.books.get(dead.id))?.labels[l.id]).toBeUndefined();
 	});
 });

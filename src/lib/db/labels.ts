@@ -89,6 +89,18 @@ export async function renameLabelValue(id: string, name: string): Promise<void> 
 	await db.labelValues.update(id, { name, updatedAt: Date.now() });
 }
 
+export async function listLabels(): Promise<Label[]> {
+	const rows = await db.labels.orderBy('order').toArray();
+	return rows.filter((l) => l.deletedAt === null);
+}
+
+export async function listLabelValues(labelId?: string): Promise<LabelValue[]> {
+	const rows = labelId
+		? await db.labelValues.where('labelId').equals(labelId).toArray()
+		: await db.labelValues.toArray();
+	return rows.filter((v) => v.deletedAt === null).sort((a, b) => a.order - b.order);
+}
+
 export async function countBooksWithValue(valueId: string): Promise<number> {
 	return db.books
 		.filter((b) => b.deletedAt === null && Object.values(b.labels).some((ids) => ids.includes(valueId)))
@@ -99,11 +111,15 @@ export async function deleteLabelValue(id: string): Promise<number> {
 	return db.transaction('rw', [db.labelValues, db.books], async () => {
 		const now = Date.now();
 		await db.labelValues.update(id, { deletedAt: now, updatedAt: now });
-		return db.books
+		let live = 0;
+		// Strips from every book, soft-deleted included; returns only the live count.
+		await db.books
 			.filter((b) => Object.values(b.labels).some((ids) => ids.includes(id)))
 			.modify((b) => {
+				if (b.deletedAt === null) live++;
 				for (const k of Object.keys(b.labels)) b.labels[k] = b.labels[k].filter((x) => x !== id);
 				b.updatedAt = now;
 			});
+		return live;
 	});
 }

@@ -1,5 +1,10 @@
 import { db, type Book } from '#lib/db/schema.js';
 import { authorKey, titleKey } from '#lib/duplicates.js';
+import { getSetting } from '#lib/db/settings.js';
+
+function defined<T extends object>(o: T): Partial<T> {
+	return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+}
 
 export function normalizeTags(tags: string[]): string[] {
 	const seen = new Set<string>();
@@ -24,6 +29,7 @@ function withDerived(b: Book): Book {
 		...b,
 		isbn13: emptyToNull(b.isbn13),
 		isbn10: emptyToNull(b.isbn10),
+		tags: normalizeTags(b.tags),
 		titleKey: titleKey(b.title),
 		authorKeys: b.authors.map(authorKey).filter((k) => k !== '')
 	};
@@ -60,12 +66,15 @@ export function newBook(partial: Partial<Book> = {}): Book {
 		duplicateDismissedWith: [],
 		titleKey: '',
 		authorKeys: [],
-		...partial
+		...defined(partial)
 	});
 }
 
 export async function createBook(partial: Partial<Book> = {}): Promise<Book> {
-	const book = newBook(partial);
+	const given = defined(partial);
+	const currency =
+		given.currency !== undefined ? given.currency : await getSetting('defaultCurrency', 'IDR');
+	const book = newBook({ ...given, currency });
 	await db.books.add(book);
 	return book;
 }
@@ -76,7 +85,7 @@ export async function updateBook(id: string, patch: Partial<Book>): Promise<Book
 		if (!existing) throw new Error(`Book not found: ${id}`);
 		const next = withDerived({
 			...existing,
-			...patch,
+			...defined(patch),
 			id: existing.id,
 			createdAt: existing.createdAt,
 			updatedAt: Date.now()
@@ -101,30 +110,37 @@ export async function listBooks(): Promise<Book[]> {
 	return rows.filter((b) => b.deletedAt === null);
 }
 
-async function rewriteTags(map: (tags: string[]) => string[] | null): Promise<void> {
-	await db.transaction('rw', db.books, async () => {
+async function rewriteTags(map: (tags: string[]) => string[] | null): Promise<number> {
+	return db.transaction('rw', db.books, async () => {
 		const now = Date.now();
-		for (const b of await listBooks()) {
+		let live = 0;
+		// Rewrites every book, soft-deleted included, so a restore never brings back stale tags.
+		for (const b of await db.books.toArray()) {
 			const next = map(b.tags);
-			if (next) await db.books.update(b.id, { tags: next, updatedAt: now });
+			if (!next) continue;
+			await db.books.update(b.id, { tags: next, updatedAt: now });
+			if (b.deletedAt === null) live++;
 		}
+		return live;
 	});
 }
 
-export async function renameTag(from: string, to: string): Promise<void> {
+/** Returns the number of live books affected. */
+export async function renameTag(from: string, to: string): Promise<number> {
 	const f = from.trim().toLowerCase();
 	const t = to.trim();
-	if (!t) return;
-	await rewriteTags((tags) =>
+	if (!t) return 0;
+	return rewriteTags((tags) =>
 		tags.some((x) => x.toLowerCase() === f)
 			? normalizeTags(tags.map((x) => (x.toLowerCase() === f ? t : x)))
 			: null
 	);
 }
 
-export async function deleteTag(tag: string): Promise<void> {
+/** Returns the number of live books affected. */
+export async function deleteTag(tag: string): Promise<number> {
 	const f = tag.trim().toLowerCase();
-	await rewriteTags((tags) =>
+	return rewriteTags((tags) =>
 		tags.some((x) => x.toLowerCase() === f) ? tags.filter((x) => x.toLowerCase() !== f) : null
 	);
 }

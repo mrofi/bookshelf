@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { setSetting } from '#lib/db/settings.js';
 import { db, type Book } from '#lib/db/schema.js';
 import type { DupBook } from '#lib/duplicates.js';
 import {
@@ -18,7 +19,7 @@ const _check: DupBook = {} as Book;
 void _check;
 
 beforeEach(async () => {
-	await db.books.clear();
+	await Promise.all([db.books.clear(), db.settings.clear()]);
 });
 
 describe('books', () => {
@@ -26,7 +27,7 @@ describe('books', () => {
 		const b = await createBook();
 		expect(b.id).toBeTruthy();
 		expect(b.title).toBe('');
-		expect(b.currency).toBe('');
+		expect(b.currency).toBe('IDR');
 		expect(b.lookupStatus).toBe('none');
 		expect(b.deletedAt).toBeNull();
 		expect(await db.books.get(b.id)).toBeTruthy();
@@ -101,5 +102,37 @@ describe('books', () => {
 		await deleteTag('x');
 		expect((await db.books.get(a.id))?.tags).toEqual(['y']);
 		expect(await allTags()).toEqual(['y']);
+	});
+
+	it('createBook uses defaultCurrency setting unless currency given', async () => {
+		await setSetting('defaultCurrency', 'USD');
+		expect((await createBook()).currency).toBe('USD');
+		expect((await createBook({ currency: 'EUR' })).currency).toBe('EUR');
+	});
+
+	it('ignores undefined keys in create and update patches', async () => {
+		const b = await createBook({ title: undefined, tags: undefined });
+		expect(b.title).toBe('');
+		const u = await updateBook(b.id, { title: 'Keep' });
+		const u2 = await updateBook(b.id, { title: undefined, note: 'n' });
+		expect(u.title).toBe('Keep');
+		expect(u2.title).toBe('Keep');
+	});
+
+	it('normalizes tags on create and update', async () => {
+		const b = await createBook({ tags: [' A', 'a', ''] });
+		expect(b.tags).toEqual(['A']);
+		expect((await updateBook(b.id, { tags: ['x ', 'X'] })).tags).toEqual(['x']);
+	});
+
+	it('renameTag/deleteTag rewrite soft-deleted books too but count only live ones', async () => {
+		const live = await createBook({ tags: ['t'] });
+		const dead = await createBook({ tags: ['t'] });
+		await softDeleteBook(dead.id);
+		expect(await renameTag('t', 'u')).toBe(1);
+		expect((await db.books.get(dead.id))?.tags).toEqual(['u']);
+		expect(await deleteTag('u')).toBe(1);
+		expect((await db.books.get(dead.id))?.tags).toEqual([]);
+		expect((await db.books.get(live.id))?.tags).toEqual([]);
 	});
 });
