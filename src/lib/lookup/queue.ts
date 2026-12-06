@@ -9,30 +9,53 @@ export interface QueueDeps {
 	sleep: (ms: number) => Promise<void>;
 	concurrency: number;
 	backoffMs: number[];
+	/** How often startLookupQueue re-runs retryPending (ms). */
+	retryIntervalMs: number;
+	/** Max cover re-downloads queued per retryPending run. */
+	coverRetryLimit: number;
 }
+
+type Job = { kind: 'lookup' | 'cover'; id: string };
+const jobKey = (j: Job) => `${j.kind}:${j.id}`;
 
 const defaultDeps: QueueDeps = {
 	lookup: (isbn) => lookupIsbn(isbn),
 	cacheCover: (id, url) => cacheCover(id, url),
 	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 	concurrency: 2,
-	backoffMs: [2000, 8000, 30000]
+	backoffMs: [2000, 8000, 30000],
+	retryIntervalMs: 3 * 60 * 1000,
+	coverRetryLimit: 20
 };
 
 export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 	const deps: QueueDeps = { ...defaultDeps, ...overrides };
-	const waiting: string[] = [];
-	const known = new Set<string>(); // queued or in flight
+	const waiting: Job[] = [];
+	const known = new Set<string>(); // job keys queued or in flight
+	const coverAttempts = new Map<string, number>(); // per session, for fair rotation
 	let active = 0;
 	let idleWaiters: (() => void)[] = [];
-	let started = false;
+	let stopQueue: (() => void) | null = null;
 
 	async function readPending(id: string): Promise<Book | null> {
 		const b = await db.books.get(id);
 		return b && b.deletedAt === null && b.lookupStatus === 'pending' ? b : null;
 	}
 
-	async function process(id: string): Promise<void> {
+	function needsCover(b: Book | undefined): b is Book & { coverUrl: string } {
+		return (
+			!!b && b.deletedAt === null && b.lookupStatus === 'found' && !!b.coverUrl && !b.coverBlobId
+		);
+	}
+
+	async function processCover(id: string): Promise<void> {
+		const book = await db.books.get(id);
+		if (!needsCover(book)) return;
+		coverAttempts.set(id, (coverAttempts.get(id) ?? 0) + 1);
+		await deps.cacheCover(id, book.coverUrl);
+	}
+
+	async function processLookup(id: string): Promise<void> {
 		const book = await readPending(id);
 		if (!book) return;
 		if (!book.isbn13) {
@@ -64,15 +87,15 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 
 	function pump(): void {
 		while (active < deps.concurrency && waiting.length > 0) {
-			const id = waiting.shift()!;
+			const job = waiting.shift()!;
 			active++;
-			process(id)
+			(job.kind === 'lookup' ? processLookup(job.id) : processCover(job.id))
 				.catch(() => {
-					// leave the book pending; next retryPending picks it up
+					// leave the book as is; the next retryPending picks it up
 				})
 				.finally(() => {
 					active--;
-					known.delete(id);
+					known.delete(jobKey(job));
 					pump();
 				});
 		}
@@ -83,26 +106,61 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		}
 	}
 
-	function enqueueLookup(bookId: string): void {
-		if (known.has(bookId)) return;
-		known.add(bookId);
-		waiting.push(bookId);
+	function enqueue(job: Job): void {
+		const key = jobKey(job);
+		if (known.has(key)) return;
+		known.add(key);
+		waiting.push(job);
 		pump();
 	}
 
-	async function retryPending(): Promise<void> {
-		const pending = await db.books.filter((b) => b.deletedAt === null && b.lookupStatus === 'pending').toArray();
-		for (const b of pending) enqueueLookup(b.id);
+	function enqueueLookup(bookId: string): void {
+		enqueue({ kind: 'lookup', id: bookId });
 	}
 
-	function startLookupQueue(): void {
-		if (started) return;
-		started = true;
+	/**
+	 * Queues every live pending book for lookup, plus up to `coverRetryLimit` found books
+	 * whose cover was never cached (least-tried first, skipped while offline). Books already
+	 * queued or in flight are not queued twice; with nothing to do this is a no-op.
+	 */
+	async function retryPending(): Promise<void> {
+		const [pending, coverless] = await Promise.all([
+			db.books.filter((b) => b.deletedAt === null && b.lookupStatus === 'pending').toArray(),
+			db.books.filter((b) => needsCover(b)).toArray()
+		]);
+		for (const b of pending) enqueueLookup(b.id);
+		if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+		coverless
+			// A book whose lookup is still in flight may be caching its cover right now.
+			.filter((b) => !known.has(jobKey({ kind: 'cover', id: b.id })) && !known.has(jobKey({ kind: 'lookup', id: b.id })))
+			.sort((a, b) => (coverAttempts.get(a.id) ?? 0) - (coverAttempts.get(b.id) ?? 0))
+			.slice(0, deps.coverRetryLimit)
+			.forEach((b) => enqueue({ kind: 'cover', id: b.id }));
+	}
+
+	/**
+	 * Runs retryPending now, when the browser comes back online, when the page becomes
+	 * visible, and every `retryIntervalMs`. Idempotent; returns a function that stops it.
+	 */
+	function startLookupQueue(): () => void {
+		if (stopQueue) return stopQueue;
 		const safeRetry = () => {
 			retryPending().catch(() => {});
 		};
+		const onVisible = () => {
+			if (document.visibilityState === 'visible') safeRetry();
+		};
 		safeRetry();
 		window.addEventListener('online', safeRetry);
+		document.addEventListener('visibilitychange', onVisible);
+		const timer = setInterval(safeRetry, deps.retryIntervalMs);
+		stopQueue = () => {
+			window.removeEventListener('online', safeRetry);
+			document.removeEventListener('visibilitychange', onVisible);
+			clearInterval(timer);
+			stopQueue = null;
+		};
+		return stopQueue;
 	}
 
 	function idle(): Promise<void> {

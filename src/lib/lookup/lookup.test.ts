@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Book } from '#lib/db/schema.js';
 import { newBook } from '#lib/db/books.js';
-import { fetchGoogleBooks, fetchOpenLibrary, NetworkError } from './providers.js';
+import { FETCH_TIMEOUT_MS, fetchGoogleBooks, fetchOpenLibrary, NetworkError } from './providers.js';
 import { applyMeta, lookupIsbn, mergeMeta } from './merge.js';
 import olHit from './fixtures/ol-hit.json';
 import olEmpty from './fixtures/ol-empty.json';
@@ -54,6 +54,29 @@ describe('providers', () => {
 		expect(m?.title).toBe('Fantastic Mr Fox');
 		expect(m?.coverUrl).toMatch(/^https:/);
 		expect(m?.language).toBe('en');
+	});
+});
+
+describe('fetch timeouts', () => {
+	it('passes an abort signal to every provider request', async () => {
+		const signals: (AbortSignal | null | undefined)[] = [];
+		const f = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+			signals.push(init?.signal);
+			return respond({});
+		}) as typeof fetch;
+		await fetchOpenLibrary(ISBN, f);
+		await fetchGoogleBooks(ISBN, f);
+		expect(signals).toHaveLength(2);
+		expect(signals.every((s) => s instanceof AbortSignal)).toBe(true);
+		expect(FETCH_TIMEOUT_MS).toBe(15000);
+	});
+
+	it('treats a timed-out request as a network error (so it is retried)', async () => {
+		const f = (async () => {
+			throw new DOMException('signal timed out', 'TimeoutError');
+		}) as typeof fetch;
+		await expect(fetchOpenLibrary(ISBN, f)).rejects.toBeInstanceOf(NetworkError);
+		expect(await lookupIsbn(ISBN, f)).toEqual({ status: 'network_error' });
 	});
 });
 

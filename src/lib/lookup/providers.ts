@@ -18,6 +18,13 @@ export type Meta = Partial<
 
 export type FetchFn = typeof fetch;
 
+/** Per-request timeout; a timed-out request counts as a network error (retried with backoff). */
+export const FETCH_TIMEOUT_MS = 15_000;
+
+export function timeoutSignal(): AbortSignal {
+	return AbortSignal.timeout(FETCH_TIMEOUT_MS);
+}
+
 export class NetworkError extends Error {
 	constructor(message: string) {
 		super(message);
@@ -32,7 +39,7 @@ export function openLibraryCoverUrl(isbn13: string): string {
 async function getJson(url: string, fetchFn: FetchFn): Promise<unknown> {
 	let res: Response;
 	try {
-		res = await fetchFn(url);
+		res = await fetchFn(url, { signal: timeoutSignal() });
 	} catch (e) {
 		throw new NetworkError(e instanceof Error ? e.message : 'fetch failed');
 	}
