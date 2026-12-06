@@ -16,6 +16,8 @@ export const id: Dictionary = {
 	library: {
 		title: 'Koleksi',
 		blurb: 'Buku-bukumu, sampul di depan.',
+		loading: 'Memuat...',
+		isbn: 'ISBN',
 		untitled: 'Tanpa judul',
 		search: 'Cari judul, penulis, ISBN',
 		clearSearch: 'Hapus pencarian',
@@ -151,6 +153,8 @@ export const id: Dictionary = {
 			save: 'Simpan',
 			saving: 'Menyimpan...',
 			saved: 'Buku disimpan',
+			savedWithErrors: 'Tersimpan. Perbaiki isian yang ditandai.',
+			pageCountInvalid: 'Masukkan bilangan bulat, misalnya 320.',
 			saveFailed: 'Buku tidak bisa disimpan.',
 			cancel: 'Batal',
 			isbn: 'ISBN',

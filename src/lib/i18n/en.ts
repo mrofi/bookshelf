@@ -14,6 +14,8 @@ export const en = {
 	library: {
 		title: 'Library',
 		blurb: 'Your books, cover first.',
+		loading: 'Loading...',
+		isbn: 'ISBN',
 		untitled: 'Untitled',
 		search: 'Search title, author, ISBN',
 		clearSearch: 'Clear search',
@@ -149,6 +151,8 @@ export const en = {
 			save: 'Save',
 			saving: 'Saving...',
 			saved: 'Book saved',
+			savedWithErrors: 'Saved. Fix the highlighted fields.',
+			pageCountInvalid: 'Enter a whole number, for example 320.',
 			saveFailed: 'Could not save the book.',
 			cancel: 'Cancel',
 			isbn: 'ISBN',

@@ -79,13 +79,23 @@
 
 	// Copied once on first load; later live emissions never overwrite what the user is typing.
 	let draft = $state<Draft | null>(null);
+	let draftId = '';
 	let original: Draft | null = null;
+	let priceValid = $state(true);
 	$effect(() => {
-		if (!draft && book) {
+		// Keyed on the route id: a different book gets a fresh draft.
+		if (book && book.id === id && (!draft || draftId !== id)) {
+			draftId = id;
 			original = toDraft(book);
 			draft = toDraft(book);
+			priceValid = true;
+			isbnError = false;
+			isbnDupes = [];
 		}
 	});
+	const pageCountError = $derived(
+		draft !== null && draft.pageCount.trim() !== '' && !/^\d+$/.test(draft.pageCount.trim())
+	);
 
 	let isbnError = $state(false);
 	let isbnDupes = $state<Book[]>([]);
@@ -119,6 +129,8 @@
 		const o = original;
 		const patch: Partial<Book> = {};
 		let enqueue = false;
+		const next: Draft = { ...d };
+		let skipped = false;
 
 		const rawIsbn = d.isbn.trim();
 		if (rawIsbn !== o.isbn.trim()) {
@@ -127,8 +139,11 @@
 				patch.isbn10 = null;
 			} else {
 				const parsed = parseIsbn(rawIsbn);
-				if (!parsed) isbnError = true;
-				else if (parsed.isbn13 !== o.isbn) {
+				if (!parsed) {
+					isbnError = true;
+					skipped = true;
+					next.isbn = o.isbn;
+				} else if (parsed.isbn13 !== o.isbn) {
 					patch.isbn13 = parsed.isbn13;
 					patch.isbn10 = parsed.isbn10;
 					patch.lookupStatus = 'pending';
@@ -146,12 +161,23 @@
 		if (d.publisher !== o.publisher) patch.publisher = d.publisher.trim();
 		if (d.publishedDate !== o.publishedDate) patch.publishedDate = d.publishedDate.trim();
 		if (d.pageCount !== o.pageCount) {
-			const n = parseInt(d.pageCount, 10);
-			patch.pageCount = Number.isFinite(n) && n >= 0 ? n : null;
+			const pc = d.pageCount.trim();
+			if (pc === '') patch.pageCount = null;
+			else if (/^\d+$/.test(pc)) patch.pageCount = parseInt(pc, 10);
+			else {
+				skipped = true;
+				next.pageCount = o.pageCount;
+			}
 		}
 		if (d.language !== o.language) patch.language = d.language.trim();
 		if (d.description !== o.description) patch.description = d.description;
-		if (d.price !== o.price) patch.price = d.price;
+		if (d.price !== o.price) {
+			if (priceValid) patch.price = d.price;
+			else {
+				skipped = true;
+				next.price = o.price;
+			}
+		}
 		if (d.currency !== o.currency) patch.currency = d.currency;
 		if (d.purchaseDate !== o.purchaseDate) patch.purchaseDate = d.purchaseDate || null;
 		if (!sameJson(d.labels, o.labels)) patch.labels = d.labels;
@@ -160,12 +186,12 @@
 
 		try {
 			if (Object.keys(patch).length) await updateBook(id, patch);
-			if (enqueue) {
-				try {
-					void enqueueLookup(id);
-				} catch {
-					// the pending status is saved; the queue retries on next start
-				}
+			if (enqueue) enqueueLookup(id);
+			original = next;
+			if (skipped) {
+				toast.warning(t('book.form.savedWithErrors'));
+				saving = false;
+				return;
 			}
 			toast.success(t('book.form.saved'));
 			await goto(`/book/${id}`);
@@ -199,7 +225,7 @@
 
 <div class="mx-auto flex w-full max-w-2xl flex-col gap-5 p-4">
 	{#if result.value === null}
-		<p class="py-16 text-center text-muted-foreground" role="status">...</p>
+		<p class="py-16 text-center text-muted-foreground" role="status">{t('book.loading')}</p>
 	{:else if !book}
 		<div class="flex flex-col items-center gap-3 py-16 text-center">
 			<h1 class="font-display text-2xl font-semibold">{t('book.notFound')}</h1>
@@ -220,7 +246,7 @@
 			}}
 		>
 			<div class="flex flex-col gap-1.5">
-				<FieldLabel for="isbn">{t('book.form.isbn')}</FieldLabel>
+				<FieldLabel for="isbn">{t('book.isbn')}</FieldLabel>
 				<Input
 					id="isbn"
 					bind:value={draft.isbn}
@@ -266,7 +292,15 @@
 				</div>
 				<div class="flex flex-col gap-1.5">
 					<FieldLabel for="pages">{t('book.form.pageCount')}</FieldLabel>
-					<Input id="pages" inputmode="numeric" bind:value={draft.pageCount} />
+					<Input
+						id="pages"
+						inputmode="numeric"
+						bind:value={draft.pageCount}
+						aria-invalid={pageCountError}
+					/>
+					{#if pageCountError}
+						<p class="text-sm text-destructive">{t('book.form.pageCountInvalid')}</p>
+					{/if}
 				</div>
 				<div class="flex flex-col gap-1.5">
 					<FieldLabel for="language">{t('book.form.language')}</FieldLabel>
@@ -283,10 +317,11 @@
 				<PriceInput
 					price={draft.price}
 					currency={draft.currency}
-					onchange={(p, c) => {
+					onchange={(p, c, valid) => {
 						if (draft) {
 							draft.price = p;
 							draft.currency = c;
+							priceValid = valid;
 						}
 					}}
 				/>

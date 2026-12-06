@@ -12,7 +12,7 @@
 		price,
 		currency,
 		onchange
-	}: { price: number | null; currency: string; onchange: (price: number | null, currency: string) => void } =
+	}: { price: number | null; currency: string; onchange: (price: number | null, currency: string, valid: boolean) => void } =
 		$props();
 
 	function show(p: number | null): string {
@@ -27,8 +27,13 @@
 	const code = $derived(currency || 'IDR');
 	const options = $derived(CURRENCIES.includes(code) ? CURRENCIES : [code, ...CURRENCIES]);
 
+	function emit(c: string) {
+		const parsed = parsePrice(text, i18n.locale);
+		// Empty text clears the price (valid, null); garbage is reported invalid.
+		onchange(parsed, c, text.trim() === '' || parsed !== null);
+	}
 	function oninput() {
-		onchange(parsePrice(text, i18n.locale), code);
+		emit(code);
 	}
 </script>
 
@@ -71,7 +76,7 @@
 								data-checked={c === code}
 								onSelect={() => {
 									open = false;
-									onchange(parsePrice(text, i18n.locale), c);
+									emit(c);
 								}}
 							>
 								{c}

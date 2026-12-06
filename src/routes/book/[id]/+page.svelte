@@ -50,6 +50,12 @@
 			.filter((r) => r.names.length)
 	);
 
+	// 'YYYY-MM-DD' as local midnight, so the date never shifts with the timezone.
+	function localDateMs(s: string): number {
+		const [y, m, d] = s.split('-').map(Number);
+		return new Date(y, m - 1, d).getTime();
+	}
+
 	let descOpen = $state(false);
 	let deleteOpen = $state(false);
 
@@ -73,9 +79,13 @@
 
 	async function retry() {
 		if (!book) return;
-		await updateBook(book.id, { lookupStatus: 'pending' });
-		void enqueueLookup(book.id);
-		toast(t('book.retryStarted'));
+		try {
+			await updateBook(book.id, { lookupStatus: 'pending' });
+			enqueueLookup(book.id);
+			toast(t('book.retryStarted'));
+		} catch {
+			toast.error(t('book.form.saveFailed'));
+		}
 	}
 
 	async function remove() {
@@ -103,7 +113,7 @@
 
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
 	{#if result.value === null}
-		<p class="py-16 text-center text-muted-foreground" role="status">...</p>
+		<p class="py-16 text-center text-muted-foreground" role="status">{t('book.loading')}</p>
 	{:else if !book}
 		<div class="flex flex-col items-center gap-3 py-16 text-center">
 			<h1 class="font-display text-2xl font-semibold">{t('book.notFound')}</h1>
@@ -154,7 +164,7 @@
 					<p class="text-sm">{t('book.by', { authors: book.authors.join(', ') })}</p>
 				{/if}
 				{#if meta.length}<p class="text-sm text-muted-foreground">{meta.join(' · ')}</p>{/if}
-				{#if book.isbn13}<p class="text-xs text-muted-foreground">ISBN {book.isbn13}</p>{/if}
+				{#if book.isbn13}<p class="text-xs text-muted-foreground">{t('book.isbn')} {book.isbn13}</p>{/if}
 
 				{#if book.lookupStatus === 'pending' || book.lookupStatus === 'not_found' || book.lookupStatus === 'manual'}
 					<div class="mt-1 flex flex-wrap items-center gap-2">
@@ -210,7 +220,7 @@
 			{/if}
 			{#if book.purchaseDate}
 				<dt class="text-muted-foreground">{t('book.purchaseDate')}</dt>
-				<dd>{formatDate(new Date(book.purchaseDate).getTime())}</dd>
+				<dd>{formatDate(localDateMs(book.purchaseDate))}</dd>
 			{/if}
 		</dl>
 
