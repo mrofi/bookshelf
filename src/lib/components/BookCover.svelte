@@ -11,6 +11,25 @@
 	let remoteFailed = $state(false);
 	let resolved = $state(false);
 
+	// Defer the IndexedDB read until the card is near the viewport, so a long library
+	// grid doesn't load every cover up front. Without IntersectionObserver, load at once.
+	let root = $state<HTMLDivElement>();
+	let near = $state(typeof IntersectionObserver === 'undefined');
+	$effect(() => {
+		if (near || !root) return;
+		const io = new IntersectionObserver(
+			(entries) => {
+				if (entries.some((e) => e.isIntersecting)) {
+					near = true;
+					io.disconnect();
+				}
+			},
+			{ rootMargin: '300px' }
+		);
+		io.observe(root);
+		return () => io.disconnect();
+	});
+
 	// Primitive keys: the effect re-runs only when these change, not when the
 	// parent re-emits a fresh (but equal) book object.
 	const coverId = $derived(book.coverBlobId);
@@ -19,6 +38,7 @@
 	// Resolve the best local image: cached cover, then the first personal photo.
 	// The previous blob stays in place until its replacement is ready.
 	$effect(() => {
+		if (!near) return;
 		const cId = coverId;
 		const pId = photoId;
 		const useFull = size === 'full';
@@ -27,7 +47,7 @@
 			try {
 				if (cId) {
 					const c = await db.photos.get(cId);
-					if (c && c.deletedAt === null) return c.blob;
+					if (c && c.deletedAt === null) return useFull ? c.blob : c.thumbBlob;
 				}
 				if (pId) {
 					const p = await db.photos.get(pId);
@@ -83,16 +103,18 @@
 </script>
 
 <div
+	bind:this={root}
 	class={cn('relative aspect-[2/3] w-full overflow-hidden rounded-md bg-muted', className)}
 	data-size={size}
 >
 	{#if blobUrl}
-		<img src={blobUrl} alt="" class="size-full object-cover" />
+		<img src={blobUrl} alt="" loading="lazy" decoding="async" class="size-full object-cover" />
 	{:else if resolved && book.coverUrl && !remoteFailed}
 		<img
 			src={book.coverUrl}
 			alt=""
 			loading="lazy"
+			decoding="async"
 			referrerpolicy="no-referrer"
 			class="size-full object-cover"
 			onerror={() => (remoteFailed = true)}
