@@ -16,8 +16,6 @@ export const id: Dictionary = {
 	library: {
 		title: 'Koleksi',
 		blurb: 'Buku-bukumu, sampul di depan.',
-		loading: 'Memuat...',
-		isbn: 'ISBN',
 		untitled: 'Tanpa judul',
 		search: 'Cari judul, penulis, ISBN',
 		clearSearch: 'Hapus pencarian',
@@ -98,6 +96,8 @@ export const id: Dictionary = {
 		}
 	},
 	book: {
+		loading: 'Memuat...',
+		isbn: 'ISBN',
 		notFound: 'Buku tidak ditemukan',
 		notFoundBody: 'Buku ini tidak ada atau sudah dihapus.',
 		backToLibrary: 'Kembali ke perpustakaan',

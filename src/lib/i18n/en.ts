@@ -14,8 +14,6 @@ export const en = {
 	library: {
 		title: 'Library',
 		blurb: 'Your books, cover first.',
-		loading: 'Loading...',
-		isbn: 'ISBN',
 		untitled: 'Untitled',
 		search: 'Search title, author, ISBN',
 		clearSearch: 'Clear search',
@@ -96,6 +94,8 @@ export const en = {
 		}
 	},
 	book: {
+		loading: 'Loading...',
+		isbn: 'ISBN',
 		notFound: 'Book not found',
 		notFoundBody: 'This book does not exist or was deleted.',
 		backToLibrary: 'Back to library',
