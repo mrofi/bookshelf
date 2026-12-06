@@ -1,0 +1,246 @@
+<script lang="ts">
+	import { page } from '$app/state';
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
+	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Badge } from '#lib/components/ui/badge/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import BookCover from '#lib/components/BookCover.svelte';
+	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
+	import { db, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
+	import { listBooks, softDeleteBook, updateBook } from '#lib/db/books.js';
+	import { listLabels, listLabelValues } from '#lib/db/labels.js';
+	import { live } from '#lib/db/live.svelte.js';
+	import { isPossibleDuplicate } from '#lib/duplicates.js';
+	import { enqueueLookup } from '#lib/lookup/queue.js';
+	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
+
+	const id = $derived(page.params.id ?? '');
+
+	// null = still loading; { book: null } = not found or soft-deleted.
+	const result = live<{ book: Book | null } | null>(
+		async () => {
+			const b = await db.books.get(id);
+			return { book: b && b.deletedAt === null ? b : null };
+		},
+		null,
+		() => id
+	);
+	const book = $derived(result.value?.book ?? null);
+
+	const allBooks = live<Book[]>(() => listBooks(), []);
+	const labels = live<Label[]>(() => listLabels(), []);
+	const labelValues = live<LabelValue[]>(() => listLabelValues(), []);
+
+	const duplicateOf = $derived(
+		book ? (allBooks.value.find((o) => isPossibleDuplicate(book, o)) ?? null) : null
+	);
+	const labelRows = $derived(
+		labels.value
+			.map((l) => ({
+				label: l,
+				names: (book?.labels[l.id] ?? [])
+					.map((vid) => labelValues.value.find((v) => v.id === vid)?.name)
+					.filter((n): n is string => !!n)
+			}))
+			.filter((r) => r.names.length)
+	);
+
+	let descOpen = $state(false);
+	let deleteOpen = $state(false);
+
+	async function dismiss(other: Book) {
+		if (!book) return;
+		const mine = book;
+		try {
+			await db.transaction('rw', db.books, async () => {
+				await updateBook(mine.id, {
+					duplicateDismissedWith: [...new Set([...mine.duplicateDismissedWith, other.id])]
+				});
+				await updateBook(other.id, {
+					duplicateDismissedWith: [...new Set([...other.duplicateDismissedWith, mine.id])]
+				});
+			});
+			toast.success(t('book.dup.dismissed'));
+		} catch {
+			toast.error(t('book.dup.failed'));
+		}
+	}
+
+	async function retry() {
+		if (!book) return;
+		await updateBook(book.id, { lookupStatus: 'pending' });
+		void enqueueLookup(book.id);
+		toast(t('book.retryStarted'));
+	}
+
+	async function remove() {
+		if (!book) return;
+		try {
+			await softDeleteBook(book.id);
+			await goto('/');
+			toast.success(t('book.deleted'));
+		} catch {
+			toast.error(t('book.deleteFailed'));
+		}
+	}
+
+	const meta = $derived(
+		book
+			? [
+					book.publisher,
+					book.publishedDate,
+					book.pageCount ? t('book.pages', { count: book.pageCount }) : '',
+					book.language
+				].filter(Boolean)
+			: []
+	);
+</script>
+
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
+	{#if result.value === null}
+		<p class="py-16 text-center text-muted-foreground" role="status">...</p>
+	{:else if !book}
+		<div class="flex flex-col items-center gap-3 py-16 text-center">
+			<h1 class="font-display text-2xl font-semibold">{t('book.notFound')}</h1>
+			<p class="text-muted-foreground">{t('book.notFoundBody')}</p>
+			<Button href="/">{t('book.backToLibrary')}</Button>
+		</div>
+	{:else}
+		<div class="flex items-center justify-between gap-2">
+			<Button href="/" variant="ghost" size="sm"><ArrowLeft />{t('book.back')}</Button>
+			<div class="flex gap-2">
+				<Button href={`/book/${book.id}/edit`} variant="outline" size="sm">
+					<Pencil />{t('book.edit')}
+				</Button>
+				<Button variant="outline" size="sm" onclick={() => (deleteOpen = true)}>
+					<Trash2 />{t('book.delete')}
+				</Button>
+			</div>
+		</div>
+
+		{#if duplicateOf}
+			<div
+				role="alert"
+				class="flex flex-col gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm"
+			>
+				<p class="flex items-center gap-2 font-medium">
+					<TriangleAlert class="size-4" />{t('book.dup.title')}
+				</p>
+				<p>{t('book.dup.body', { title: duplicateOf.title || t('book.untitled') })}</p>
+				<div class="flex gap-2">
+					<Button href={`/book/${duplicateOf.id}`} size="sm" variant="outline">
+						{t('book.dup.view')}
+					</Button>
+					<Button size="sm" variant="ghost" onclick={() => dismiss(duplicateOf)}>
+						{t('book.dup.notDuplicate')}
+					</Button>
+				</div>
+			</div>
+		{/if}
+
+		<div class="flex gap-4">
+			<BookCover {book} size="full" class="w-32 shrink-0 sm:w-44" />
+			<div class="flex min-w-0 flex-col gap-1.5">
+				<h1 class="font-display text-2xl leading-tight font-semibold">
+					{book.title || t('book.untitled')}
+				</h1>
+				{#if book.subtitle}<p class="text-muted-foreground">{book.subtitle}</p>{/if}
+				{#if book.authors.length}
+					<p class="text-sm">{t('book.by', { authors: book.authors.join(', ') })}</p>
+				{/if}
+				{#if meta.length}<p class="text-sm text-muted-foreground">{meta.join(' · ')}</p>{/if}
+				{#if book.isbn13}<p class="text-xs text-muted-foreground">ISBN {book.isbn13}</p>{/if}
+
+				{#if book.lookupStatus === 'pending' || book.lookupStatus === 'not_found' || book.lookupStatus === 'manual'}
+					<div class="mt-1 flex flex-wrap items-center gap-2">
+						<Badge variant={book.lookupStatus === 'not_found' ? 'destructive' : 'secondary'}>
+							{t(`book.status.${book.lookupStatus}`)}
+						</Badge>
+						{#if book.isbn13 && book.lookupStatus !== 'manual'}
+							<Button size="xs" variant="outline" onclick={retry}>{t('book.retryLookup')}</Button>
+						{/if}
+					</div>
+				{/if}
+			</div>
+		</div>
+
+		{#if book.description}
+			<section class="flex flex-col gap-1">
+				<p class="text-sm whitespace-pre-line {descOpen ? '' : 'line-clamp-4'}">{book.description}</p>
+				<button
+					type="button"
+					class="self-start text-sm text-primary underline-offset-4 hover:underline"
+					aria-expanded={descOpen}
+					onclick={() => (descOpen = !descOpen)}
+				>
+					{descOpen ? t('book.showLess') : t('book.showMore')}
+				</button>
+			</section>
+		{/if}
+
+		{#if book.categories.length}
+			<ul class="flex flex-wrap gap-1.5">
+				{#each book.categories as c (c)}
+					<li><Badge variant="outline" class="text-muted-foreground">{c}</Badge></li>
+				{/each}
+			</ul>
+		{/if}
+
+		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+			{#each labelRows as r (r.label.id)}
+				<dt class="text-muted-foreground">{r.label.name}</dt>
+				<dd class="flex flex-wrap gap-1">
+					{#each r.names as n (n)}<Badge variant="secondary">{n}</Badge>{/each}
+				</dd>
+			{/each}
+			{#if book.tags.length}
+				<dt class="text-muted-foreground">{t('book.tags')}</dt>
+				<dd class="flex flex-wrap gap-1">
+					{#each book.tags as tag (tag)}<Badge variant="outline">{tag}</Badge>{/each}
+				</dd>
+			{/if}
+			{#if book.price !== null}
+				<dt class="text-muted-foreground">{t('book.price')}</dt>
+				<dd>{formatPrice(book.price, book.currency || 'IDR')}</dd>
+			{/if}
+			{#if book.purchaseDate}
+				<dt class="text-muted-foreground">{t('book.purchaseDate')}</dt>
+				<dd>{formatDate(new Date(book.purchaseDate).getTime())}</dd>
+			{/if}
+		</dl>
+
+		{#if book.note}
+			<section class="flex flex-col gap-1">
+				<h2 class="text-sm font-medium">{t('book.note')}</h2>
+				<p class="text-sm whitespace-pre-line">{book.note}</p>
+			</section>
+		{/if}
+
+		<section class="flex flex-col gap-2">
+			<h2 class="text-sm font-medium">{t('book.photos')}</h2>
+			{#if book.photoIds.length}
+				<PhotoGallery photoIds={book.photoIds} />
+			{:else}
+				<p class="text-sm text-muted-foreground">{t('book.noPhotos')}</p>
+			{/if}
+		</section>
+	{/if}
+</div>
+
+<AlertDialog.Root bind:open={deleteOpen}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>{t('book.deleteTitle')}</AlertDialog.Title>
+			<AlertDialog.Description>{t('book.deleteBody')}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{t('book.cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={remove}>{t('book.deleteConfirm')}</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>
