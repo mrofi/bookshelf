@@ -1,0 +1,91 @@
+import Dexie, { type EntityTable } from 'dexie';
+
+export type LookupStatus = 'none' | 'pending' | 'found' | 'not_found' | 'manual';
+
+export interface Book {
+	id: string;
+	createdAt: number;
+	updatedAt: number;
+	deletedAt: number | null;
+	isbn13: string | null;
+	isbn10: string | null;
+	title: string;
+	subtitle: string;
+	authors: string[];
+	publisher: string;
+	publishedDate: string;
+	pageCount: number | null;
+	language: string;
+	description: string;
+	categories: string[];
+	coverUrl: string | null;
+	coverBlobId: string | null;
+	price: number | null;
+	currency: string;
+	purchaseDate: string | null;
+	labels: Record<string, string[]>;
+	tags: string[];
+	note: string;
+	photoIds: string[];
+	lookupStatus: LookupStatus;
+	duplicateDismissedWith: string[];
+	titleKey: string;
+	authorKeys: string[];
+}
+
+export interface Photo {
+	id: string;
+	bookId: string;
+	kind: 'photo' | 'cover';
+	blob: Blob;
+	thumbBlob: Blob;
+	createdAt: number;
+	updatedAt: number;
+	deletedAt: number | null;
+}
+
+export interface Label {
+	id: string;
+	name: string;
+	multiple: boolean;
+	order: number;
+	createdAt: number;
+	updatedAt: number;
+	deletedAt: number | null;
+}
+
+export interface LabelValue {
+	id: string;
+	labelId: string;
+	name: string;
+	order: number;
+	createdAt: number;
+	updatedAt: number;
+	deletedAt: number | null;
+}
+
+export interface Setting {
+	key: string;
+	value: unknown;
+}
+
+export class BookshelfDB extends Dexie {
+	books!: EntityTable<Book, 'id'>;
+	photos!: EntityTable<Photo, 'id'>;
+	labels!: EntityTable<Label, 'id'>;
+	labelValues!: EntityTable<LabelValue, 'id'>;
+	settings!: EntityTable<Setting, 'key'>;
+
+	constructor() {
+		super('bookshelf');
+		this.version(1).stores({
+			books: 'id, isbn13, updatedAt, deletedAt, *tags, titleKey',
+			photos: 'id, bookId',
+			labels: 'id, order',
+			labelValues: 'id, labelId',
+			settings: 'key'
+		});
+	}
+}
+
+export const db = new BookshelfDB();

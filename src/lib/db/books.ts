@@ -1,0 +1,138 @@
+import { db, type Book } from '#lib/db/schema.js';
+import { authorKey, titleKey } from '#lib/duplicates.js';
+
+export function normalizeTags(tags: string[]): string[] {
+	const seen = new Set<string>();
+	const out: string[] = [];
+	for (const raw of tags) {
+		const t = raw.trim();
+		if (!t) continue;
+		const k = t.toLowerCase();
+		if (seen.has(k)) continue;
+		seen.add(k);
+		out.push(t);
+	}
+	return out;
+}
+
+function emptyToNull(v: string | null): string | null {
+	return v === '' || v === undefined ? null : v;
+}
+
+function withDerived(b: Book): Book {
+	return {
+		...b,
+		isbn13: emptyToNull(b.isbn13),
+		isbn10: emptyToNull(b.isbn10),
+		titleKey: titleKey(b.title),
+		authorKeys: b.authors.map(authorKey).filter((k) => k !== '')
+	};
+}
+
+export function newBook(partial: Partial<Book> = {}): Book {
+	const now = Date.now();
+	return withDerived({
+		id: crypto.randomUUID(),
+		createdAt: now,
+		updatedAt: now,
+		deletedAt: null,
+		isbn13: null,
+		isbn10: null,
+		title: '',
+		subtitle: '',
+		authors: [],
+		publisher: '',
+		publishedDate: '',
+		pageCount: null,
+		language: '',
+		description: '',
+		categories: [],
+		coverUrl: null,
+		coverBlobId: null,
+		price: null,
+		currency: '',
+		purchaseDate: null,
+		labels: {},
+		tags: [],
+		note: '',
+		photoIds: [],
+		lookupStatus: 'none',
+		duplicateDismissedWith: [],
+		titleKey: '',
+		authorKeys: [],
+		...partial
+	});
+}
+
+export async function createBook(partial: Partial<Book> = {}): Promise<Book> {
+	const book = newBook(partial);
+	await db.books.add(book);
+	return book;
+}
+
+export async function updateBook(id: string, patch: Partial<Book>): Promise<Book> {
+	return db.transaction('rw', db.books, async () => {
+		const existing = await db.books.get(id);
+		if (!existing) throw new Error(`Book not found: ${id}`);
+		const next = withDerived({
+			...existing,
+			...patch,
+			id: existing.id,
+			createdAt: existing.createdAt,
+			updatedAt: Date.now()
+		});
+		await db.books.put(next);
+		return next;
+	});
+}
+
+export async function softDeleteBook(id: string): Promise<void> {
+	const now = Date.now();
+	await db.books.update(id, { deletedAt: now, updatedAt: now });
+}
+
+export async function findByIsbn13(isbn13: string): Promise<Book[]> {
+	const rows = await db.books.where('isbn13').equals(isbn13).toArray();
+	return rows.filter((b) => b.deletedAt === null);
+}
+
+export async function listBooks(): Promise<Book[]> {
+	const rows = await db.books.toArray();
+	return rows.filter((b) => b.deletedAt === null);
+}
+
+async function rewriteTags(map: (tags: string[]) => string[] | null): Promise<void> {
+	await db.transaction('rw', db.books, async () => {
+		const now = Date.now();
+		for (const b of await listBooks()) {
+			const next = map(b.tags);
+			if (next) await db.books.update(b.id, { tags: next, updatedAt: now });
+		}
+	});
+}
+
+export async function renameTag(from: string, to: string): Promise<void> {
+	const f = from.trim().toLowerCase();
+	const t = to.trim();
+	if (!t) return;
+	await rewriteTags((tags) =>
+		tags.some((x) => x.toLowerCase() === f)
+			? normalizeTags(tags.map((x) => (x.toLowerCase() === f ? t : x)))
+			: null
+	);
+}
+
+export async function deleteTag(tag: string): Promise<void> {
+	const f = tag.trim().toLowerCase();
+	await rewriteTags((tags) =>
+		tags.some((x) => x.toLowerCase() === f) ? tags.filter((x) => x.toLowerCase() !== f) : null
+	);
+}
+
+export async function allTags(): Promise<string[]> {
+	const byKey = new Map<string, string>();
+	for (const b of await listBooks()) {
+		for (const t of b.tags) if (!byKey.has(t.toLowerCase())) byKey.set(t.toLowerCase(), t);
+	}
+	return [...byKey.values()].sort((a, b) => a.localeCompare(b));
+}
