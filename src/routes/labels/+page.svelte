@@ -12,7 +12,7 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import type { Label, LabelValue } from '#lib/db/schema.js';
+	import { db, type Label, type LabelValue } from '#lib/db/schema.js';
 	import {
 		countBooksWithValue,
 		createLabel,
@@ -82,10 +82,15 @@
 			oa = index;
 			ob = index + delta;
 		}
-		await run(async () => {
-			await updateLabel(a.id, { order: ob });
-			await updateLabel(b.id, { order: oa });
-		}, 'labels.moveFailed');
+		// One transaction: a failure can't leave the two labels sharing an order.
+		await run(
+			() =>
+				db.transaction('rw', db.labels, async () => {
+					await updateLabel(a.id, { order: ob });
+					await updateLabel(b.id, { order: oa });
+				}),
+			'labels.moveFailed'
+		);
 	}
 
 	// ---- rename dialog (label / value / tag) ----

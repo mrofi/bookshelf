@@ -56,6 +56,16 @@
 		return new Date(y, m - 1, d).getTime();
 	}
 
+	// Single scan mode lands here with ?fromScan=1. If the lookup comes back empty, go
+	// straight to the edit form (it already holds the scanned ISBN), replacing this entry.
+	const fromScan = $derived(page.url.searchParams.has('fromScan'));
+	let redirectedFor: string | null = null;
+	$effect(() => {
+		if (!fromScan || !book || book.lookupStatus !== 'not_found' || redirectedFor === book.id) return;
+		redirectedFor = book.id;
+		void goto(`/book/${book.id}/edit`, { replaceState: true });
+	});
+
 	let descOpen = $state(false);
 	let deleteOpen = $state(false);
 

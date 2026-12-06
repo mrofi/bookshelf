@@ -12,6 +12,7 @@
 	import { enqueueLookup } from '#lib/lookup/queue.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { createScanFlow, type ScanResult } from '#lib/scanner/flow.js';
+	import { clearScanSession, loadScanSession, saveScanSession } from '#lib/scanner/session.js';
 	import { CameraUnavailableError, startScanner, type ScannerHandle } from '#lib/scanner/camera.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
@@ -37,7 +38,9 @@
 	let torchAvailable = $state(false);
 	let torchOn = $state(false);
 	let prompt = $state.raw<{ isbn13: string; existing: Book[] } | null>(null);
-	let createdIds = $state<string[]>([]);
+	// Restored from sessionStorage so the list survives opening a book and coming back.
+	const restoredIds = loadScanSession();
+	let createdIds = $state<string[]>(restoredIds);
 	let manual = $state('');
 	let manualError = $state(false);
 
@@ -47,6 +50,8 @@
 	let processing = false; // one camera detection at a time
 	let skipped: { raw: string; until: number } | null = null;
 	const announcedTitles = new Set<string>();
+	// Restored books that already had a title must not be announced again.
+	const quietIds = new Set<string>(restoredIds);
 
 	// ---- scan handling (shared by camera and manual input) ----
 
@@ -76,10 +81,11 @@
 
 	function onCreated(book: Book, source: 'camera' | 'manual' | 'overlay') {
 		if (mode === 'single') {
-			void goto(`/book/${book.id}`);
+			void goto(`/book/${book.id}?fromScan=1`);
 			return;
 		}
 		createdIds = [...createdIds, book.id];
+		saveScanSession(createdIds);
 		navigator.vibrate?.(60);
 		toast.success(t('scan.added', { isbn: book.isbn13 ?? '' }), { id: book.id });
 		if (source === 'manual') manual = '';
@@ -122,11 +128,21 @@
 	function announceTitles(books: Book[]) {
 		if (mode !== 'rapid') return;
 		for (const b of books) {
-			if (b.title && !announcedTitles.has(b.id)) {
+			if (!b.title) {
+				quietIds.delete(b.id); // its title will arrive while we watch: announce it then
+			} else if (!announcedTitles.has(b.id)) {
 				announcedTitles.add(b.id);
-				toast.success(t('scan.addedTitle', { title: b.title }), { id: b.id });
+				if (!quietIds.has(b.id)) {
+					toast.success(t('scan.addedTitle', { title: b.title }), { id: b.id });
+				}
 			}
 		}
+	}
+
+	function clearSession() {
+		createdIds = [];
+		quietIds.clear();
+		clearScanSession();
 	}
 
 	// ---- camera lifecycle ----
@@ -295,7 +311,10 @@
 	</form>
 
 	{#if mode === 'rapid'}
-		<div class="flex justify-end">
+		<div class="flex justify-end gap-2">
+			{#if createdIds.length > 0}
+				<Button variant="ghost" size="sm" onclick={clearSession}>{t('scan.session.clear')}</Button>
+			{/if}
 			<ScanSessionSheet ids={createdIds} onbooks={announceTitles} />
 		</div>
 	{/if}

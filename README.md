@@ -19,10 +19,25 @@ Add UI components with `pnpm dlx shadcn-svelte@latest add <name>`.
 
 ## Installing and offline use
 
-Bookshelf is a PWA. After the first load it works fully offline: every route, the self-hosted
-barcode-scanner WASM and the fonts are precached by a service worker (generated at build time by
-`@vite-pwa/sveltekit`). It can be installed on Android, iOS, Windows, macOS and Linux from the
-browser's "Install" / "Add to Home Screen" menu.
+Bookshelf is a PWA. After the first load it works fully offline: the app shell (served at `/`,
+which every route falls back to), its scripts and styles, the icons and the self-hosted
+barcode-scanner WASM are precached by a service worker (generated at build time by
+`@vite-pwa/sveltekit`). The UI uses system fonts, so there are no font files to download. Book
+covers are cached as they are fetched. It can be installed on Android, iOS, Windows, macOS and
+Linux from the browser's "Install" / "Add to Home Screen" menu.
+
+After `pnpm build`, run `pnpm preview` and, in another terminal, `node scripts/check-precache.mjs`
+to confirm every URL the service worker precaches is served with a 2xx (a single failure stops
+the service worker from installing).
+
+### Book lookups
+
+Scanned ISBNs are looked up in **Open Library** (the primary source) and **Google Books**, merged,
+and the cover is saved on the device. Google Books is used without an API key, which means a
+shared daily quota: on busy days it may answer `429 Too Many Requests`. That is treated like a
+network error. If Open Library found the book, its data is used; otherwise the book stays
+"pending" and is retried later (when you come back online, when you return to the app, and every
+few minutes).
 
 When a new version is deployed, a toast offers a **Reload** action; the update is applied only when
 you choose it, so work in progress is never interrupted.
@@ -37,7 +52,7 @@ with two requirements:
 
 - **HTTPS.** Browsers only expose the camera (barcode scanning) and service workers on secure
   origins (`localhost` is exempt for development).
-- **SPA fallback.** Unknown paths must serve `index.html` with a 200 (e.g. Netlify
+- **SPA fallback.** `/` and unknown paths must serve `index.html` with a 200 (e.g. Netlify
   `/* /index.html 200`, Cloudflare Pages does this automatically when there is no `404.html`;
   GitHub Pages: copy `index.html` to `404.html`). Serve `sw.js` and `index.html` without
   long-lived caching so updates are picked up.
