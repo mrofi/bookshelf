@@ -10,12 +10,21 @@ export const i18n = $state<{ locale: Locale }>({ locale: 'en' });
 
 export function setLocale(l: Locale): void {
 	i18n.locale = l;
-	if (typeof localStorage !== 'undefined') localStorage.setItem('locale', l);
+	try {
+		if (typeof localStorage !== 'undefined') localStorage.setItem('locale', l);
+	} catch {
+		// storage unavailable; locale still applies for this session
+	}
 	if (typeof document !== 'undefined') document.documentElement.lang = l;
 }
 
 export function initLocale(): void {
-	const stored = typeof localStorage !== 'undefined' ? localStorage.getItem('locale') : null;
+	let stored: string | null = null;
+	try {
+		stored = typeof localStorage !== 'undefined' ? localStorage.getItem('locale') : null;
+	} catch {
+		// storage unavailable; fall back to default
+	}
 	const l: Locale = stored === 'id' || stored === 'en' ? stored : 'en';
 	i18n.locale = l;
 	if (typeof document !== 'undefined') document.documentElement.lang = l;
@@ -37,11 +46,16 @@ export function t(key: string, params?: Record<string, string | number>): string
 }
 
 export function formatPrice(amount: number, currency: string): string {
-	return new Intl.NumberFormat(intlTag[i18n.locale], {
-		style: 'currency',
-		currency,
-		maximumFractionDigits: currency === 'IDR' ? 0 : undefined
-	}).format(amount);
+	try {
+		return new Intl.NumberFormat(intlTag[i18n.locale], {
+			style: 'currency',
+			currency,
+			maximumFractionDigits: currency === 'IDR' ? 0 : undefined
+		}).format(amount);
+	} catch (e) {
+		if (e instanceof RangeError) return `${amount} ${currency}`;
+		throw e;
+	}
 }
 
 export function formatDate(ms: number): string {

@@ -74,8 +74,9 @@ export function sortBooks(books: Book[], sort: SortKey, dir: 'asc' | 'desc'): Bo
 export function totalsByCurrency(books: Book[]): Record<string, number> {
 	const out: Record<string, number> = {};
 	for (const b of books) {
-		if (b.price == null || !b.currency) continue;
-		out[b.currency] = (out[b.currency] ?? 0) + b.price;
+		if (b.price == null) continue;
+		const cur = b.currency || 'IDR';
+		out[cur] = (out[cur] ?? 0) + b.price;
 	}
 	return out;
 }

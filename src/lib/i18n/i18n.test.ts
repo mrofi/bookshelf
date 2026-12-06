@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { en } from './en.js';
 import { id } from './id.js';
 import { formatDate, formatPrice, i18n, initLocale, setLocale, t } from './index.svelte.js';
@@ -53,5 +53,26 @@ describe('i18n', () => {
 
 	it('en and id have identical key sets', () => {
 		expect(keys(id)).toEqual(keys(en));
+	});
+
+	it('formatPrice falls back on an invalid currency code', () => {
+		expect(formatPrice(5, 'NOPE!')).toBe('5 NOPE!');
+		expect(formatPrice(5, '')).toBe('5 ');
+	});
+
+	describe('with unavailable storage', () => {
+		afterEach(() => vi.restoreAllMocks());
+		it('setLocale and initLocale do not throw', () => {
+			vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+				throw new Error('denied');
+			});
+			vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+				throw new Error('denied');
+			});
+			expect(() => setLocale('id')).not.toThrow();
+			expect(i18n.locale).toBe('id');
+			expect(() => initLocale()).not.toThrow();
+			expect(i18n.locale).toBe('en');
+		});
 	});
 });

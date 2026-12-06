@@ -100,6 +100,7 @@ describe('totalsByCurrency', () => {
 			mk({ price: null, currency: 'IDR' }),
 			mk({ price: 5, currency: '' })
 		];
-		expect(totalsByCurrency(books)).toEqual({ IDR: 250000, USD: 12.5 });
+		// empty currency counts as IDR, matching how cards display it
+		expect(totalsByCurrency(books)).toEqual({ IDR: 250005, USD: 12.5 });
 	});
 });

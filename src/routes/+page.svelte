@@ -14,6 +14,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import type { Book } from '#lib/db/schema.js';
 	import BookCard from '#lib/components/BookCard.svelte';
 	import LibraryFilters from '#lib/components/LibraryFilters.svelte';
 	import { allTags, createBook, listBooks } from '#lib/db/books.js';
@@ -24,7 +25,9 @@
 
 	const VIEW_KEY = 'library.view';
 
-	const books = live(listBooks, []);
+	const books = live<Book[] | null>(listBooks, null);
+	const bookList = $derived(books.value ?? []);
+	const loaded = $derived(books.value !== null);
 	const labels = live(listLabels, []);
 	const labelValues = live(() => listLabelValues(), []);
 	const tags = live(allTags, [] as string[]);
@@ -58,7 +61,7 @@
 	}
 
 	const query = $derived({ text, sort, dir, labelValueIds, tags: selectedTags, incomplete });
-	const shown = $derived(sortBooks(filterBooks(books.value, query), sort, dir));
+	const shown = $derived(sortBooks(filterBooks(bookList, query), sort, dir));
 	const totals = $derived(Object.entries(totalsByCurrency(shown)));
 	const filterCount = $derived(labelValueIds.length + selectedTags.length + (incomplete ? 1 : 0));
 	const narrowed = $derived(text.trim() !== '' || filterCount > 0);
@@ -72,10 +75,10 @@
 
 	const countText = $derived(
 		narrowed
-			? t('library.matching', { shown: shown.length, total: books.value.length })
-			: books.value.length === 1
+			? t('library.matching', { shown: shown.length, total: bookList.length })
+			: bookList.length === 1
 				? t('library.countOne')
-				: t('library.count', { count: books.value.length })
+				: t('library.count', { count: bookList.length })
 	);
 	const summary = $derived(
 		[countText, ...totals.map(([cur, sum]) => formatPrice(sum, cur))].join(' · ')
@@ -95,15 +98,17 @@
 	}
 </script>
 
-<div class="flex flex-col gap-5">
+<div class="flex flex-col gap-5 pb-40 md:pb-0">
 	<header class="flex flex-col gap-1">
 		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
 			{t('library.title')}
 		</h1>
-		<p class="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
+		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ""}</p>
 	</header>
 
-	{#if books.value.length > 0}
+	{#if !loaded}
+		<!-- first Dexie result pending: render nothing rather than the empty state -->
+	{:else if bookList.length > 0}
 		<div class="flex flex-col gap-3">
 			<div class="relative">
 				<Search
@@ -219,7 +224,7 @@
 	{/if}
 </div>
 
-{#if books.value.length > 0}
+{#if loaded && bookList.length > 0}
 	<!-- Sits above the mobile bottom tab bar (~4rem + safe-area inset). -->
 	<div
 		class="fixed right-5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-2 md:right-10 md:bottom-8"

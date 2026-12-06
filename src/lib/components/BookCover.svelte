@@ -11,22 +11,26 @@
 	let remoteFailed = $state(false);
 	let resolved = $state(false);
 
+	// Primitive keys: the effect re-runs only when these change, not when the
+	// parent re-emits a fresh (but equal) book object.
+	const coverId = $derived(book.coverBlobId);
+	const photoId = $derived(book.photoIds[0] ?? null);
+
 	// Resolve the best local image: cached cover, then the first personal photo.
+	// The previous blob stays in place until its replacement is ready.
 	$effect(() => {
-		const coverId = book.coverBlobId;
-		const photoId = book.photoIds[0];
+		const cId = coverId;
+		const pId = photoId;
 		const useFull = size === 'full';
 		let cancelled = false;
-		blob = null;
-		resolved = false;
 		(async () => {
 			try {
-				if (coverId) {
-					const c = await db.photos.get(coverId);
+				if (cId) {
+					const c = await db.photos.get(cId);
 					if (c && c.deletedAt === null) return c.blob;
 				}
-				if (photoId) {
-					const p = await db.photos.get(photoId);
+				if (pId) {
+					const p = await db.photos.get(pId);
 					if (p && p.deletedAt === null) return useFull ? p.blob : p.thumbBlob;
 				}
 			} catch {
@@ -57,8 +61,9 @@
 		};
 	});
 
+	const coverUrl = $derived(book.coverUrl);
 	$effect(() => {
-		book.coverUrl;
+		coverUrl;
 		remoteFailed = false;
 	});
 
