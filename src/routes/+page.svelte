@@ -1,7 +1,251 @@
 <script lang="ts">
-	import PagePlaceholder from '#lib/components/PagePlaceholder.svelte';
-	import { t } from '#lib/i18n/index.svelte.js';
-	import Icon from '@lucide/svelte/icons/book-open';
+	import { goto } from '$app/navigation';
+	import { onMount } from 'svelte';
+	import { toast } from 'svelte-sonner';
+	import Search from '@lucide/svelte/icons/search';
+	import X from '@lucide/svelte/icons/x';
+	import LayoutGrid from '@lucide/svelte/icons/layout-grid';
+	import List from '@lucide/svelte/icons/list';
+	import SlidersHorizontal from '@lucide/svelte/icons/sliders-horizontal';
+	import ArrowUpDown from '@lucide/svelte/icons/arrow-up-down';
+	import ScanLine from '@lucide/svelte/icons/scan-line';
+	import Plus from '@lucide/svelte/icons/plus';
+	import BookOpen from '@lucide/svelte/icons/book-open';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as Sheet from '#lib/components/ui/sheet/index.js';
+	import BookCard from '#lib/components/BookCard.svelte';
+	import LibraryFilters from '#lib/components/LibraryFilters.svelte';
+	import { allTags, createBook, listBooks } from '#lib/db/books.js';
+	import { listLabels, listLabelValues } from '#lib/db/labels.js';
+	import { live } from '#lib/db/live.svelte.js';
+	import { filterBooks, sortBooks, totalsByCurrency, type SortKey } from '#lib/library.js';
+	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
+
+	const VIEW_KEY = 'library.view';
+
+	const books = live(listBooks, []);
+	const labels = live(listLabels, []);
+	const labelValues = live(() => listLabelValues(), []);
+	const tags = live(allTags, [] as string[]);
+
+	let text = $state('');
+	let sort = $state<SortKey>('added');
+	let dir = $state<'asc' | 'desc'>('desc');
+	let labelValueIds = $state<string[]>([]);
+	let selectedTags = $state<string[]>([]);
+	let incomplete = $state(false);
+	let view = $state<'grid' | 'list'>('grid');
+	let filtersOpen = $state(false);
+	let adding = $state(false);
+
+	onMount(() => {
+		try {
+			const v = localStorage.getItem(VIEW_KEY);
+			if (v === 'grid' || v === 'list') view = v;
+		} catch {
+			// storage unavailable; keep default
+		}
+	});
+
+	function setView(v: 'grid' | 'list') {
+		view = v;
+		try {
+			localStorage.setItem(VIEW_KEY, v);
+		} catch {
+			// ignore
+		}
+	}
+
+	const query = $derived({ text, sort, dir, labelValueIds, tags: selectedTags, incomplete });
+	const shown = $derived(sortBooks(filterBooks(books.value, query), sort, dir));
+	const totals = $derived(Object.entries(totalsByCurrency(shown)));
+	const filterCount = $derived(labelValueIds.length + selectedTags.length + (incomplete ? 1 : 0));
+	const narrowed = $derived(text.trim() !== '' || filterCount > 0);
+
+	function resetAll() {
+		text = '';
+		labelValueIds = [];
+		selectedTags = [];
+		incomplete = false;
+	}
+
+	const countText = $derived(
+		narrowed
+			? t('library.matching', { shown: shown.length, total: books.value.length })
+			: books.value.length === 1
+				? t('library.countOne')
+				: t('library.count', { count: books.value.length })
+	);
+	const summary = $derived(
+		[countText, ...totals.map(([cur, sum]) => formatPrice(sum, cur))].join(' · ')
+	);
+
+	async function addManually() {
+		if (adding) return;
+		adding = true;
+		try {
+			const b = await createBook({ lookupStatus: 'manual' });
+			await goto(`/book/${b.id}/edit`);
+		} catch {
+			toast.error(t('library.addFailed'));
+		} finally {
+			adding = false;
+		}
+	}
 </script>
 
-<PagePlaceholder title={t('library.title')} blurb={t('library.blurb')} icon={Icon} />
+<div class="flex flex-col gap-5">
+	<header class="flex flex-col gap-1">
+		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
+			{t('library.title')}
+		</h1>
+		<p class="text-sm text-muted-foreground" aria-live="polite">{summary}</p>
+	</header>
+
+	{#if books.value.length > 0}
+		<div class="flex flex-col gap-3">
+			<div class="relative">
+				<Search
+					class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					type="search"
+					bind:value={text}
+					placeholder={t('library.search')}
+					aria-label={t('library.search')}
+					class="h-10 pr-10 pl-9"
+				/>
+				{#if text}
+					<button
+						type="button"
+						class="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+						aria-label={t('library.clearSearch')}
+						onclick={() => (text = '')}
+					>
+						<X class="size-4" />
+					</button>
+				{/if}
+			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<div class="flex items-center gap-1">
+					<select
+						aria-label={t('library.sort.label')}
+						bind:value={sort}
+						class="h-9 rounded-md border border-input bg-background px-2 text-sm"
+					>
+						<option value="title">{t('library.sort.title')}</option>
+						<option value="author">{t('library.sort.author')}</option>
+						<option value="added">{t('library.sort.added')}</option>
+						<option value="price">{t('library.sort.price')}</option>
+					</select>
+					<Button
+						variant="outline"
+						size="icon"
+						aria-label={dir === 'asc' ? t('library.sort.asc') : t('library.sort.desc')}
+						title={dir === 'asc' ? t('library.sort.asc') : t('library.sort.desc')}
+						onclick={() => (dir = dir === 'asc' ? 'desc' : 'asc')}
+					>
+						<ArrowUpDown class="size-4" />
+					</Button>
+				</div>
+
+				<Button variant="outline" onclick={() => (filtersOpen = true)}>
+					<SlidersHorizontal class="size-4" />
+					{t('library.filters.button')}
+					{#if filterCount > 0}
+						<span
+							class="flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground"
+							>{filterCount}</span
+						>
+					{/if}
+				</Button>
+
+				<div class="ml-auto flex items-center rounded-md border border-input p-0.5">
+					<Button
+						variant={view === 'grid' ? 'secondary' : 'ghost'}
+						size="icon-sm"
+						aria-label={t('library.view.grid')}
+						aria-pressed={view === 'grid'}
+						onclick={() => setView('grid')}
+					>
+						<LayoutGrid class="size-4" />
+					</Button>
+					<Button
+						variant={view === 'list' ? 'secondary' : 'ghost'}
+						size="icon-sm"
+						aria-label={t('library.view.list')}
+						aria-pressed={view === 'list'}
+						onclick={() => setView('list')}
+					>
+						<List class="size-4" />
+					</Button>
+				</div>
+			</div>
+		</div>
+
+		{#if shown.length > 0}
+			<ul
+				class={view === 'grid'
+					? 'grid grid-cols-3 gap-x-3 gap-y-5 sm:grid-cols-4 md:grid-cols-5'
+					: 'flex flex-col gap-2'}
+			>
+				{#each shown as book (book.id)}
+					<li class="min-w-0"><BookCard {book} {view} /></li>
+				{/each}
+			</ul>
+		{:else}
+			<div class="flex flex-col items-center gap-3 py-16 text-center">
+				<p class="font-display text-xl font-semibold">{t('library.noResults.title')}</p>
+				<p class="text-sm text-muted-foreground">{t('library.noResults.body')}</p>
+				<Button variant="outline" onclick={resetAll}>{t('library.noResults.clear')}</Button>
+			</div>
+		{/if}
+	{:else}
+		<div class="flex flex-col items-center gap-4 py-20 text-center">
+			<span class="flex size-14 items-center justify-center rounded-full bg-muted">
+				<BookOpen class="size-7 text-muted-foreground" />
+			</span>
+			<p class="font-display text-2xl font-semibold">{t('library.empty.title')}</p>
+			<p class="max-w-xs text-sm text-muted-foreground">{t('library.empty.body')}</p>
+			<div class="flex flex-wrap justify-center gap-2">
+				<Button href="/scan"><ScanLine class="size-4" />{t('library.scan')}</Button>
+				<Button variant="outline" onclick={addManually} disabled={adding}>
+					<Plus class="size-4" />{t('library.addManually')}
+				</Button>
+			</div>
+		</div>
+	{/if}
+</div>
+
+{#if books.value.length > 0}
+	<!-- Sits above the mobile bottom tab bar (~4rem + safe-area inset). -->
+	<div
+		class="fixed right-5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-2 md:right-10 md:bottom-8"
+	>
+		<Button variant="secondary" class="shadow-md" onclick={addManually} disabled={adding}>
+			<Plus class="size-4" />{t('library.addManually')}
+		</Button>
+		<Button size="lg" class="h-12 rounded-full px-5 shadow-lg" href="/scan">
+			<ScanLine class="size-5" />{t('library.scan')}
+		</Button>
+	</div>
+{/if}
+
+<Sheet.Root bind:open={filtersOpen}>
+	<Sheet.Content side="right">
+		<Sheet.Header>
+			<Sheet.Title>{t('library.filters.title')}</Sheet.Title>
+			<Sheet.Description>{t('library.filters.description')}</Sheet.Description>
+		</Sheet.Header>
+		<LibraryFilters
+			labels={labels.value}
+			values={labelValues.value}
+			tags={tags.value}
+			bind:labelValueIds
+			bind:selectedTags
+			bind:incomplete
+		/>
+	</Sheet.Content>
+</Sheet.Root>

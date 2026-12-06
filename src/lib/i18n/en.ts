@@ -13,7 +13,43 @@ export const en = {
 	},
 	library: {
 		title: 'Library',
-		blurb: 'Your books, cover first.'
+		blurb: 'Your books, cover first.',
+		untitled: 'Untitled',
+		search: 'Search title, author, ISBN',
+		clearSearch: 'Clear search',
+		count: '{count} books',
+		countOne: '1 book',
+		matching: '{shown} of {total} books',
+		view: { grid: 'Grid view', list: 'List view' },
+		sort: {
+			label: 'Sort by',
+			title: 'Title',
+			author: 'Author',
+			added: 'Date added',
+			price: 'Price',
+			asc: 'Ascending',
+			desc: 'Descending'
+		},
+		filters: {
+			button: 'Filters',
+			title: 'Filter books',
+			description: 'Show only books that match everything you pick.',
+			incomplete: 'Incomplete (no price or details missing)',
+			tags: 'Tags',
+			clear: 'Clear filters'
+		},
+		scan: 'Scan',
+		addManually: 'Add manually',
+		addFailed: 'Could not create the book.',
+		empty: {
+			title: 'Your shelf is empty',
+			body: 'Scan a barcode to add your first book, or enter one by hand.'
+		},
+		noResults: {
+			title: 'No books match',
+			body: 'Try a different search or clear the filters.',
+			clear: 'Reset search and filters'
+		}
 	},
 	scan: {
 		title: 'Scan',
