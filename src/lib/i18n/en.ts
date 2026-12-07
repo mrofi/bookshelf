@@ -86,7 +86,8 @@ export const en = {
 			many: 'You already own {count} copies of "{title}". Add another copy?',
 			view: 'View existing',
 			addCopy: 'Add another copy',
-			skip: 'Skip'
+			skip: 'Skip',
+			retrying: 'Its details were missing, so they are being looked up again.'
 		},
 		added: 'Added {isbn}',
 		addedTitle: 'Added {title}',

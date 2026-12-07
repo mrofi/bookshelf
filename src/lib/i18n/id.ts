@@ -88,7 +88,8 @@ export const id: Dictionary = {
 			many: 'Kamu sudah punya {count} salinan "{title}". Tambah salinan lagi?',
 			view: 'Lihat yang ada',
 			addCopy: 'Tambah salinan',
-			skip: 'Lewati'
+			skip: 'Lewati',
+			retrying: 'Detailnya belum ada, jadi sedang dicari lagi.'
 		},
 		added: '{isbn} ditambahkan',
 		addedTitle: '{title} ditambahkan',

@@ -173,10 +173,25 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		return new Promise((r) => idleWaiters.push(r));
 	}
 
-	return { enqueueLookup, retryPending, startLookupQueue, idle };
+	/**
+	 * Looks a book up again if its details are still missing (not found or pending):
+	 * a not-found book goes back to pending first. Found and manual books are left alone.
+	 */
+	async function retryLookup(bookId: string): Promise<void> {
+		const ready = await db.transaction('rw', db.books, async () => {
+			const b = await db.books.get(bookId);
+			if (!b || b.deletedAt !== null || !b.isbn13) return false;
+			if (b.lookupStatus === 'not_found') await updateBook(bookId, { lookupStatus: 'pending' });
+			return b.lookupStatus === 'not_found' || b.lookupStatus === 'pending';
+		});
+		if (ready) enqueueLookup(bookId);
+	}
+
+	return { enqueueLookup, retryLookup, retryPending, startLookupQueue, idle };
 }
 
 const defaultQueue = createLookupQueue();
 export const enqueueLookup = defaultQueue.enqueueLookup;
+export const retryLookup = defaultQueue.retryLookup;
 export const retryPending = defaultQueue.retryPending;
 export const startLookupQueue = defaultQueue.startLookupQueue;

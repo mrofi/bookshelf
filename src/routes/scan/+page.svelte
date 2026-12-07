@@ -9,7 +9,7 @@
 	import { createBook as createBookRaw, findByIsbn13 } from '#lib/db/books.js';
 	import { requestPersist } from '#lib/storage.js';
 	import { getSetting, setSetting } from '#lib/db/settings.js';
-	import { enqueueLookup } from '#lib/lookup/queue.js';
+	import { enqueueLookup, retryLookup } from '#lib/lookup/queue.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { createScanFlow, type ScanResult } from '#lib/scanner/flow.js';
 	import { clearScanSession, loadScanSession, saveScanSession } from '#lib/scanner/session.js';
@@ -29,7 +29,13 @@
 		return book;
 	}
 
-	const flow = createScanFlow({ now: () => Date.now(), findByIsbn13, createBook, enqueueLookup });
+	const flow = createScanFlow({
+		now: () => Date.now(),
+		findByIsbn13,
+		createBook,
+		enqueueLookup,
+		retryLookup
+	});
 
 	let video = $state<HTMLVideoElement>();
 	let mode = $state<Mode>('single');
@@ -37,7 +43,7 @@
 	let unavailable = $state<Unavailable>('denied');
 	let torchAvailable = $state(false);
 	let torchOn = $state(false);
-	let prompt = $state.raw<{ isbn13: string; existing: Book[] } | null>(null);
+	let prompt = $state.raw<{ isbn13: string; existing: Book[]; retrying: boolean } | null>(null);
 	// Restored from sessionStorage so the list survives opening a book and coming back.
 	const restoredIds = loadScanSession();
 	let createdIds = $state<string[]>(restoredIds);
@@ -76,7 +82,7 @@
 			case 'ignored':
 				return;
 			case 'duplicate':
-				prompt = { isbn13: result.isbn13, existing: result.existing };
+				prompt = { isbn13: result.isbn13, existing: result.existing, retrying: result.retrying };
 				return;
 			case 'created':
 				onCreated(result.book, source);
@@ -273,6 +279,7 @@
 			<DuplicatePrompt
 				variant="inline"
 				existing={prompt.existing}
+				retrying={prompt.retrying}
 				onadd={() => choose('add')}
 				onskip={() => choose('skip')}
 			/>
@@ -334,6 +341,7 @@
 	<DuplicatePrompt
 		variant="dialog"
 		existing={prompt.existing}
+		retrying={prompt.retrying}
 		onadd={() => choose('add')}
 		onview={() => choose('view')}
 		onskip={() => choose('skip')}

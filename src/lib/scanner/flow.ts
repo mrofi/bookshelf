@@ -12,7 +12,8 @@ export const DEBOUNCE_MS = 3000;
 export type ScanResult =
 	| { kind: 'invalid' }
 	| { kind: 'ignored' }
-	| { kind: 'duplicate'; isbn13: string; existing: Book[] }
+	/** `retrying`: details were missing on an existing copy, so its lookup was restarted. */
+	| { kind: 'duplicate'; isbn13: string; existing: Book[]; retrying: boolean }
 	| { kind: 'created'; book: Book };
 
 export interface ScanFlowDeps {
@@ -20,7 +21,11 @@ export interface ScanFlowDeps {
 	findByIsbn13(isbn13: string): Promise<Book[]>;
 	createBook(partial?: Partial<Book>): Promise<Book>;
 	enqueueLookup(bookId: string): void | Promise<void>;
+	/** Restarts the lookup of an existing book whose details are missing. */
+	retryLookup(bookId: string): Promise<void>;
 }
+
+const needsDetails = (b: Book) => b.lookupStatus === 'not_found' || b.lookupStatus === 'pending';
 
 /**
  * Pure scan pipeline shared by the camera and the manual input.
@@ -44,7 +49,19 @@ export function createScanFlow(deps: ScanFlowDeps) {
 
 		if (!opts.allowDuplicate) {
 			const existing = await deps.findByIsbn13(parsed.isbn13);
-			if (existing.length > 0) return { kind: 'duplicate', isbn13: parsed.isbn13, existing };
+			if (existing.length > 0) {
+				// Re-scanning a book whose details never arrived is a request to try again.
+				let retrying = false;
+				for (const b of existing.filter(needsDetails)) {
+					try {
+						await deps.retryLookup(b.id);
+						retrying = true;
+					} catch {
+						// the duplicate prompt still matters more than the retry
+					}
+				}
+				return { kind: 'duplicate', isbn13: parsed.isbn13, existing, retrying };
+			}
 		}
 
 		const book = await deps.createBook({

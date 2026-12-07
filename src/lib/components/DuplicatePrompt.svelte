@@ -13,12 +13,15 @@
 	let {
 		variant,
 		existing,
+		retrying = false,
 		onadd,
 		onview,
 		onskip
 	}: {
 		variant: 'dialog' | 'inline';
 		existing: Book[];
+		/** Its details were missing, so the lookup was restarted. */
+		retrying?: boolean;
 		onadd: () => void;
 		onview?: () => void;
 		onskip: () => void;
@@ -39,6 +42,9 @@
 			<Dialog.Header>
 				<Dialog.Title>{t('scan.duplicate.title')}</Dialog.Title>
 				<Dialog.Description>{message}</Dialog.Description>
+				{#if retrying}
+					<p class="text-sm text-muted-foreground" role="status">{t('scan.duplicate.retrying')}</p>
+				{/if}
 			</Dialog.Header>
 			{#if first}
 				<BookCover book={first} size="thumb" class="mx-auto w-24" />
@@ -65,6 +71,11 @@
 				<div class="min-w-0">
 					<p class="text-sm font-semibold">{t('scan.duplicate.title')}</p>
 					<p class="text-sm text-muted-foreground">{message}</p>
+					{#if retrying}
+						<p class="text-xs text-muted-foreground" role="status">
+							{t('scan.duplicate.retrying')}
+						</p>
+					{/if}
 				</div>
 			</div>
 			<div class="flex gap-2">

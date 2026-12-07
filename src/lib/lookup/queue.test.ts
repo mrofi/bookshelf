@@ -405,3 +405,27 @@ describe('cacheCover', () => {
 		expect(await db.photos.count()).toBe(0);
 	});
 });
+
+describe('retryLookup', () => {
+	it('puts a not-found book back to pending and looks it up', async () => {
+		const b = await mk();
+		await db.books.update(b.id, { lookupStatus: 'not_found' });
+		const lookup = vi.fn(async () => found());
+		const q = createLookupQueue({ lookup, cacheCover: async () => null });
+		await q.retryLookup(b.id);
+		await q.idle();
+		expect(lookup).toHaveBeenCalledTimes(1);
+		expect((await db.books.get(b.id))?.lookupStatus).toBe('found');
+	});
+
+	it('leaves found and manual books alone', async () => {
+		const b = await mk();
+		await db.books.update(b.id, { lookupStatus: 'manual' });
+		const lookup = vi.fn(async () => found());
+		const q = createLookupQueue({ lookup, cacheCover: async () => null });
+		await q.retryLookup(b.id);
+		await q.idle();
+		expect(lookup).not.toHaveBeenCalled();
+		expect((await db.books.get(b.id))?.lookupStatus).toBe('manual');
+	});
+});

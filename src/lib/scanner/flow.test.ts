@@ -9,12 +9,20 @@ function setup(existing: Book[] = []) {
 	let t = 0;
 	const createBook = vi.fn(async (p: Partial<Book> = {}) => newBook(p));
 	const enqueueLookup = vi.fn();
+	const retryLookup = vi.fn(async () => {});
 	const findByIsbn13 = vi.fn(async () => existing);
-	const flow = createScanFlow({ now: () => t, findByIsbn13, createBook, enqueueLookup });
+	const flow = createScanFlow({
+		now: () => t,
+		findByIsbn13,
+		createBook,
+		enqueueLookup,
+		retryLookup
+	});
 	return {
 		flow,
 		createBook,
 		enqueueLookup,
+		retryLookup,
 		findByIsbn13,
 		at: (ms: number) => {
 			t = ms;
@@ -62,9 +70,30 @@ describe('scan flow', () => {
 		const existing = newBook({ isbn13: ISBN });
 		const s = setup([existing]);
 		const r = await s.flow.handle(ISBN);
-		expect(r).toEqual({ kind: 'duplicate', isbn13: ISBN, existing: [existing] });
+		expect(r).toEqual({ kind: 'duplicate', isbn13: ISBN, existing: [existing], retrying: false });
 		expect(s.createBook).not.toHaveBeenCalled();
 		expect(s.enqueueLookup).not.toHaveBeenCalled();
+		expect(s.retryLookup).not.toHaveBeenCalled();
+	});
+
+	it('retries the lookup of existing copies whose details are missing', async () => {
+		const missing = newBook({ isbn13: ISBN, lookupStatus: 'not_found' });
+		const waiting = newBook({ isbn13: ISBN, lookupStatus: 'pending' });
+		const found = newBook({ isbn13: ISBN, lookupStatus: 'found' });
+		const manual = newBook({ isbn13: ISBN, lookupStatus: 'manual' });
+		const s = setup([missing, waiting, found, manual]);
+		const r = await s.flow.handle(ISBN);
+		expect(r).toMatchObject({ kind: 'duplicate', retrying: true });
+		expect(s.retryLookup.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+			missing.id,
+			waiting.id
+		]);
+	});
+
+	it('still reports the duplicate when the retry fails', async () => {
+		const s = setup([newBook({ isbn13: ISBN, lookupStatus: 'not_found' })]);
+		s.retryLookup.mockRejectedValueOnce(new Error('db'));
+		expect(await s.flow.handle(ISBN)).toMatchObject({ kind: 'duplicate', retrying: false });
 	});
 
 	it('allowDuplicate creates despite existing copies, even inside the debounce window', async () => {
