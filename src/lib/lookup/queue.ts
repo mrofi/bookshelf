@@ -4,6 +4,7 @@ import { cacheCover } from './cover.js';
 import { getGoogleBooksApiKey } from '#lib/db/settings.js';
 import { applyMeta, lookupIsbn, type LookupResult } from './merge.js';
 import { fetchOpenLibraryWork, type WorkInfo } from './providers.js';
+import { diag } from '#lib/diagnostics.js';
 
 export interface QueueDeps {
 	lookup: (isbn13: string) => Promise<LookupResult>;
@@ -126,6 +127,8 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		while (active < deps.concurrency && waiting.length > 0) {
 			const job = waiting.shift()!;
 			active++;
+			const started = Date.now();
+			diag(`${job.kind} start`);
 			(job.kind === 'lookup'
 				? processLookup(job.id)
 				: job.kind === 'cover'
@@ -136,6 +139,7 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 					// leave the book as is; the next retryPending picks it up
 				})
 				.finally(() => {
+					diag(`${job.kind} end ${Date.now() - started} ms`);
 					active--;
 					known.delete(jobKey(job));
 					pump();

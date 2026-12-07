@@ -28,6 +28,7 @@
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
 	import { recordLibraryReady } from '#lib/start-timing.js';
+	import { diag } from '#lib/diagnostics.js';
 	import { isPossibleDuplicate } from '#lib/duplicates.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
 	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
@@ -35,17 +36,38 @@
 	const id = $derived(page.params.id ?? '');
 
 	// null = still loading; { book: null } = not found or soft-deleted.
+	const asResult = (b: Book | undefined) => ({ book: b && b.deletedAt === null ? b : null });
+	let openedAt = 0;
+	let liveLogged = '';
 	const result = live<{ book: Book | null } | null>(
-		async () => {
-			const b = await db.books.get(id);
-			return { book: b && b.deletedAt === null ? b : null };
-		},
+		async () => asResult(await db.books.get(id)),
 		null,
 		() => id
 	);
-	const book = $derived(result.value?.book ?? null);
+	// Also read the book once directly (outside the live query), and log how long each
+	// took: on some phones the page waited for a running lookup (see Settings > About).
+	let direct = $state.raw<{ id: string; result: { book: Book | null } } | null>(null);
 	$effect(() => {
-		if (result.value) recordLibraryReady();
+		const bookId = id;
+		openedAt = performance.now();
+		db.books
+			.get(bookId)
+			.then((b) => {
+				diag(`book page: direct read ${Math.round(performance.now() - openedAt)} ms`);
+				direct = { id: bookId, result: asResult(b) };
+			})
+			.catch((e) => diag(`book page: direct read failed: ${String(e)}`));
+	});
+	$effect(() => {
+		if (result.value && liveLogged !== id) {
+			liveLogged = id;
+			diag(`book page: live read ${Math.round(performance.now() - openedAt)} ms`);
+		}
+	});
+	const current = $derived(result.value ?? (direct?.id === id ? direct.result : null));
+	const book = $derived(current?.book ?? null);
+	$effect(() => {
+		if (current) recordLibraryReady();
 	});
 
 	// ---- paste a cover found on another site ----
@@ -170,7 +192,7 @@
 <svelte:window onpaste={onWindowPaste} />
 
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
-	{#if result.value === null && result.error}
+	{#if current === null && result.error}
 		<div
 			class="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 p-4"
 			role="alert"
@@ -181,7 +203,7 @@
 				{t('error.reload')}
 			</Button>
 		</div>
-	{:else if result.value === null}
+	{:else if current === null}
 		<p class="py-16 text-center text-muted-foreground" role="status">{t('book.loading')}</p>
 	{:else if !book}
 		<div class="flex flex-col items-center gap-3 py-16 text-center">

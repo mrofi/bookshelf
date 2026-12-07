@@ -14,6 +14,7 @@
 	import { version as build } from '$app/env';
 	import { checkForUpdate } from '#lib/app-update.js';
 	import { lastStartTiming } from '#lib/start-timing.js';
+	import { clearDiagnostics, formatDiagnostics, readDiagnostics } from '#lib/diagnostics.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -199,6 +200,19 @@
 	}
 
 	const startTiming = lastStartTiming();
+	let diagText = $state(formatDiagnostics(readDiagnostics()));
+	async function copyDiagnostics() {
+		try {
+			await navigator.clipboard.writeText(diagText);
+			toast.success(t('settings.diagCopied'));
+		} catch {
+			toast.error(t('settings.diagCopyFailed'));
+		}
+	}
+	function clearDiag() {
+		clearDiagnostics();
+		diagText = '';
+	}
 </script>
 
 <div class="flex max-w-2xl flex-col gap-10">
@@ -435,6 +449,23 @@
 				build: new Date(Number(build)).toLocaleString()
 			})}
 		</p>
+		<details class="text-sm">
+			<summary class="cursor-pointer text-muted-foreground">{t('settings.diagnostics')}</summary>
+			<div class="mt-2 flex flex-col gap-2">
+				<p class="text-xs text-muted-foreground">{t('settings.diagHint')}</p>
+				<pre
+					class="max-h-64 overflow-auto rounded-md border border-border bg-muted p-2 text-xs whitespace-pre-wrap">{diagText ||
+						t('settings.diagEmpty')}</pre>
+				<div class="flex gap-2">
+					<Button variant="outline" size="sm" onclick={copyDiagnostics} disabled={!diagText}>
+						{t('settings.diagCopy')}
+					</Button>
+					<Button variant="ghost" size="sm" onclick={clearDiag} disabled={!diagText}>
+						{t('settings.diagClear')}
+					</Button>
+				</div>
+			</div>
+		</details>
 		{#if startTiming}
 			<p class="text-sm text-muted-foreground">
 				{t('settings.startTiming', {
