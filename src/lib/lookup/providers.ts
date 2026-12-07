@@ -1,5 +1,6 @@
 import type { Book } from '#lib/db/schema.js';
 import { isbn10to13, isValidIsbn10 } from '#lib/isbn.js';
+import { htmlToText } from '#lib/html-text.js';
 import { jsonp } from './jsonp.js';
 
 export type Meta = Partial<
@@ -122,7 +123,8 @@ function parseGoogleVolume(v: VolumeInfo): Meta {
 		publishedDate: str(v.publishedDate),
 		pageCount: typeof pages === 'number' && pages > 0 ? pages : undefined,
 		language: str(v.language),
-		description: str(v.description),
+		// Volume-by-id responses carry HTML descriptions; search results carry plain text.
+		description: htmlToText(str(v.description)),
 		categories: names(v.categories),
 		coverUrl: thumb ? thumb.replace(/^http:/, 'https:') : undefined
 	});

@@ -1,3 +1,4 @@
+import { htmlToText, looksLikeHtml } from '#lib/html-text.js';
 import Dexie, { type EntityTable } from 'dexie';
 
 export type LookupStatus = 'none' | 'pending' | 'found' | 'not_found' | 'manual';
@@ -84,6 +85,19 @@ export class BookshelfDB extends Dexie {
 			labels: 'id, order',
 			labelValues: 'id, labelId',
 			settings: 'key'
+		});
+		// v2: descriptions fetched by Google volume id were saved as raw HTML.
+		this.version(2).upgrade(async (tx) => {
+			const now = Date.now();
+			await tx
+				.table<Book, string>('books')
+				.toCollection()
+				.modify((b) => {
+					if (b.description && looksLikeHtml(b.description)) {
+						b.description = htmlToText(b.description);
+						b.updatedAt = now;
+					}
+				});
 		});
 	}
 }

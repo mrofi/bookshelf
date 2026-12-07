@@ -268,6 +268,15 @@ describe('Google Books fallback via Dynamic Links', () => {
 		expect(urls.find((u) => u.includes(`/volumes/${ID}`))).toContain('key=k');
 	});
 
+	it('turns the volume’s HTML description into plain text', async () => {
+		jsonpMock.mockResolvedValue(dynamicLinks);
+		const html = {
+			volumeInfo: { ...volume.volumeInfo, description: '<p>&quot;Cinta!&quot;</p><p>Dua.</p>' }
+		};
+		const m = await fetchGoogleBooks(RUMI, routed(html).f);
+		expect(m?.description).toBe('"Cinta!"\n\nDua.');
+	});
+
 	it('is used by lookupIsbn so the book is found', async () => {
 		jsonpMock.mockResolvedValue(dynamicLinks);
 		const r = await lookupIsbn(RUMI, routed().f, 'k');
