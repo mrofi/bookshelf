@@ -87,7 +87,7 @@ glyph.
 ## Deploy
 
 The app is served from Cloudflare Workers as static assets (`wrangler.jsonc`):
-https://gaharu-bookshelf.mokh-rofiudin.workers.dev
+https://gaharu-bookshelf.pagebase.my.id
 
 ```sh
 pnpm run deploy   # builds (without the .env.local Google key) and runs wrangler deploy
