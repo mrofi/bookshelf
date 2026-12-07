@@ -20,8 +20,9 @@ export default defineConfig({
 				paths: { relative: false }
 			},
 			{
-				// The user decides when to swap in a new version (see UpdatePrompt).
-				registerType: 'prompt',
+				// New versions take over on their own: with 'prompt', a phone keeping a background tab
+				// open never left the old version. All data lives in IndexedDB, so a reload is safe.
+				registerType: 'autoUpdate',
 				// zxing_reader.*.wasm is ~946 KB; keep headroom above workbox's 2 MiB default.
 				maximumFileSizeToCacheInBytes: 5_000_000,
 				// Precache the SPA shell under `/` (not `index.html`): `vite preview` and several

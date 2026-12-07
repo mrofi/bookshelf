@@ -10,6 +10,7 @@
 	import Tags from '@lucide/svelte/icons/tags';
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { version } from '../../../package.json';
+	import { version as build } from '$app/env';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -409,7 +410,11 @@
 
 	<section class="flex flex-col gap-1">
 		<h2 class="font-display text-xl font-semibold">{t('settings.about')}</h2>
-		<p class="text-sm text-muted-foreground">{t('settings.version', { version })}</p>
+		<p class="text-sm text-muted-foreground">
+			{t('settings.version', { version })} · {t('settings.build', {
+				build: new Date(Number(build)).toLocaleString()
+			})}
+		</p>
 	</section>
 </div>
 
