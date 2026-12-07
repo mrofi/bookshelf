@@ -58,8 +58,17 @@ type FetchFn = typeof fetch;
 export interface AskOptions {
 	/** Let the model search the web (costs more; needed for "Check similar"). */
 	search: boolean;
+	/** A picture sent along with the prompt (base64 without the data: prefix). */
+	image?: AskImage;
 	fetchFn?: FetchFn;
 }
+
+export interface AskImage {
+	mime: string;
+	data: string;
+}
+
+const dataUrl = (i: AskImage) => `data:${i.mime};base64,${i.data}`;
 
 /** Web searches take a while; give up after this long. */
 export const AI_TIMEOUT_MS = 120_000;
@@ -109,7 +118,15 @@ async function askGemini(key: string, model: string, prompt: string, o: AskOptio
 		`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
 		{ 'x-goog-api-key': key },
 		{
-			contents: [{ role: 'user', parts: [{ text: prompt }] }],
+			contents: [
+				{
+					role: 'user',
+					parts: [
+						...(o.image ? [{ inline_data: { mime_type: o.image.mime, data: o.image.data } }] : []),
+						{ text: prompt }
+					]
+				}
+			],
 			...(o.search ? { tools: [{ google_search: {} }] } : {})
 		},
 		o.fetchFn ?? fetch
@@ -122,7 +139,21 @@ async function askOpenAI(key: string, model: string, prompt: string, o: AskOptio
 	const json = await postJson(
 		'https://api.openai.com/v1/responses',
 		{ Authorization: `Bearer ${key}` },
-		{ model, input: prompt, ...(o.search ? { tools: [{ type: 'web_search' }] } : {}) },
+		{
+			model,
+			input: o.image
+				? [
+						{
+							role: 'user',
+							content: [
+								{ type: 'input_image', image_url: dataUrl(o.image) },
+								{ type: 'input_text', text: prompt }
+							]
+						}
+					]
+				: prompt,
+			...(o.search ? { tools: [{ type: 'web_search' }] } : {})
+		},
 		o.fetchFn ?? fetch
 	);
 	if (typeof json.output_text === 'string') return json.output_text;
@@ -139,7 +170,17 @@ async function askOpenRouter(key: string, model: string, prompt: string, o: AskO
 		{ Authorization: `Bearer ${key}`, 'X-Title': 'Bookshelf' },
 		{
 			model,
-			messages: [{ role: 'user', content: prompt }],
+			messages: [
+				{
+					role: 'user',
+					content: o.image
+						? [
+								{ type: 'image_url', image_url: { url: dataUrl(o.image) } },
+								{ type: 'text', text: prompt }
+							]
+						: prompt
+				}
+			],
 			...(o.search ? { plugins: [{ id: 'web' }] } : {})
 		},
 		o.fetchFn ?? fetch
@@ -161,7 +202,24 @@ async function askClaude(key: string, model: string, prompt: string, o: AskOptio
 		timeout: AI_TIMEOUT_MS,
 		maxRetries: 1
 	});
-	const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: 'user', content: prompt }];
+	const messages: Anthropic.Beta.BetaMessageParam[] = [
+		{
+			role: 'user',
+			content: o.image
+				? [
+						{
+							type: 'image',
+							source: {
+								type: 'base64',
+								media_type: o.image.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
+								data: o.image.data
+							}
+						},
+						{ type: 'text', text: prompt }
+					]
+				: prompt
+		}
+	];
 	try {
 		// A long web search can pause the turn; resume it a few times at most.
 		for (let i = 0; i < 4; i++) {

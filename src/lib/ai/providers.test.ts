@@ -42,6 +42,33 @@ describe('ask', () => {
 		expect(body.model).toBe('openai/gpt-6-luna');
 	});
 
+	it('sends a picture in each provider format', async () => {
+		const image = { mime: 'image/jpeg', data: 'QUJD' };
+		const body = (f: ReturnType<typeof vi.fn>) =>
+			JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+
+		const g = vi.fn(async () => ok({ candidates: [{ content: { parts: [{ text: 'a' }] } }] }));
+		await ask('gemini', 'K', '', 'hi', { search: false, image, fetchFn: g });
+		expect(body(g).contents[0].parts).toEqual([
+			{ inline_data: { mime_type: 'image/jpeg', data: 'QUJD' } },
+			{ text: 'hi' }
+		]);
+
+		const o = vi.fn(async () => ok({ output_text: 'a' }));
+		await ask('openai', 'K', 'm', 'hi', { search: false, image, fetchFn: o });
+		expect(body(o).input[0].content).toEqual([
+			{ type: 'input_image', image_url: 'data:image/jpeg;base64,QUJD' },
+			{ type: 'input_text', text: 'hi' }
+		]);
+
+		const r = vi.fn(async () => ok({ choices: [{ message: { content: 'a' } }] }));
+		await ask('openrouter', 'K', '', 'hi', { search: false, image, fetchFn: r });
+		expect(body(r).messages[0].content[0]).toEqual({
+			type: 'image_url',
+			image_url: { url: 'data:image/jpeg;base64,QUJD' }
+		});
+	});
+
 	it('turns API errors into a readable AiError', async () => {
 		const fetchFn = vi.fn(
 			async () =>

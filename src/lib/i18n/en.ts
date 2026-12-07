@@ -120,6 +120,29 @@ export const en = {
 			clear: 'Reset search and filters'
 		}
 	},
+	identify: {
+		title: 'Check a book',
+		button: 'Check a book by its cover',
+		intro:
+			'Take a photo of a cover, or pick a screenshot from an online shop, to see whether you already own it or something similar. The photo is sent to your AI provider.',
+		take: 'Take a photo',
+		choose: 'Choose an image',
+		reading: 'Reading the cover…',
+		again: 'Check another book',
+		by: 'Read by {provider}',
+		isbn: 'ISBN {isbn}',
+		owned: 'You already own this',
+		ownedNone: 'Not on your shelf yet.',
+		related: 'Similar on your shelf',
+		relatedNone: 'Nothing similar on your shelf.',
+		add: 'Add to library',
+		adding: 'Adding…',
+		added: 'Added "{title}".',
+		addFailed: 'Could not add the book.',
+		notABook: 'No book could be read in this photo. Try a sharper photo of the front cover.',
+		failed: 'Couldn’t read the cover: {message}',
+		badImage: 'That file could not be opened as an image.'
+	},
 	scan: {
 		title: 'Scan',
 		blurb: 'Add books by scanning a barcode.',

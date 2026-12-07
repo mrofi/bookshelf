@@ -122,6 +122,29 @@ export const id: Dictionary = {
 			clear: 'Reset pencarian dan filter'
 		}
 	},
+	identify: {
+		title: 'Cek buku',
+		button: 'Cek buku dari sampulnya',
+		intro:
+			'Foto sampul buku, atau pilih tangkapan layar dari toko online, untuk melihat apakah kamu sudah punya buku itu atau yang mirip. Fotonya dikirim ke penyedia AI-mu.',
+		take: 'Ambil foto',
+		choose: 'Pilih gambar',
+		reading: 'Membaca sampul…',
+		again: 'Cek buku lain',
+		by: 'Dibaca oleh {provider}',
+		isbn: 'ISBN {isbn}',
+		owned: 'Kamu sudah punya buku ini',
+		ownedNone: 'Belum ada di rakmu.',
+		related: 'Mirip di rakmu',
+		relatedNone: 'Tidak ada yang mirip di rakmu.',
+		add: 'Tambah ke perpustakaan',
+		adding: 'Menambahkan…',
+		added: '"{title}" ditambahkan.',
+		addFailed: 'Gagal menambahkan buku.',
+		notABook: 'Tidak ada buku yang terbaca di foto ini. Coba foto sampul depan yang lebih jelas.',
+		failed: 'Gagal membaca sampul: {message}',
+		badImage: 'File itu tidak bisa dibuka sebagai gambar.'
+	},
 	scan: {
 		title: 'Pindai',
 		blurb: 'Tambah buku dengan memindai barcode.',

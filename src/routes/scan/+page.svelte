@@ -5,6 +5,7 @@
 	import ZapIcon from '@lucide/svelte/icons/zap';
 	import ZapOffIcon from '@lucide/svelte/icons/zap-off';
 	import CameraOffIcon from '@lucide/svelte/icons/camera-off';
+	import BookImageIcon from '@lucide/svelte/icons/book-image';
 	import type { Book } from '#lib/db/schema.js';
 	import { createBook as createBookRaw, findByIsbn13 } from '#lib/db/books.js';
 	import { requestPersist } from '#lib/storage.js';
@@ -304,6 +305,10 @@
 			{mode === 'rapid' ? t('scan.hintRapid') : t('scan.hint')}
 		</p>
 	{/if}
+
+	<Button variant="outline" href="/scan/cover">
+		<BookImageIcon class="size-4" />{t('identify.button')}
+	</Button>
 
 	<form class="flex flex-col gap-2" onsubmit={submitManual}>
 		<label for="manual-isbn" class="text-sm font-medium">{t('scan.manual.label')}</label>
