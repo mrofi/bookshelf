@@ -60,11 +60,14 @@ export async function readClipboardCover(): Promise<PastedCover> {
 	}
 }
 
-/**
- * Downloads an image URL. Fails (null) when the site doesn't allow cross-origin reads,
- * when the response isn't an image, or when it is a "no image" placeholder.
- */
-export async function downloadImage(url: string, fetchFn: FetchFn = fetch): Promise<Blob | null> {
+/** Same URL with a throwaway query parameter, so the request misses any cached copy. */
+function uncached(url: string): string {
+	const u = new URL(url);
+	u.searchParams.set('_fresh', String(Date.now()));
+	return u.href;
+}
+
+async function tryDownload(url: string, fetchFn: FetchFn): Promise<Blob | null | 'blocked'> {
 	try {
 		const res = await fetchFn(url, { signal: timeoutSignal() });
 		if (!res.ok) return null;
@@ -72,6 +75,27 @@ export async function downloadImage(url: string, fetchFn: FetchFn = fetch): Prom
 		if (!blob.type.startsWith('image/') || blob.size === 0 || isPlaceholder(blob)) return null;
 		return blob;
 	} catch {
+		return 'blocked';
+	}
+}
+
+/**
+ * Downloads an image URL. Fails (null) when the site doesn't allow cross-origin reads,
+ * when the response isn't an image, or when it is a "no image" placeholder.
+ *
+ * The service worker may hold an unreadable ("opaque") copy of the image, saved when an
+ * <img> showed it. A cross-origin read of that copy fails, so a blocked first attempt is
+ * retried once with a URL the cache doesn't know.
+ */
+export async function downloadImage(url: string, fetchFn: FetchFn = fetch): Promise<Blob | null> {
+	const first = await tryDownload(url, fetchFn);
+	if (first !== 'blocked') return first;
+	let retry: string;
+	try {
+		retry = uncached(url);
+	} catch {
 		return null;
 	}
+	const second = await tryDownload(retry, fetchFn);
+	return second === 'blocked' ? null : second;
 }

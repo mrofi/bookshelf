@@ -69,4 +69,15 @@ describe('downloadImage', () => {
 		}) as typeof fetch;
 		expect(await downloadImage('u', cors)).toBeNull();
 	});
+	it('retries a blocked read once, past the cached copy (service worker opaque cache)', async () => {
+		const img = new Blob(['jpg'], { type: 'image/jpeg' });
+		const urls: string[] = [];
+		const fetchFn = (async (url: string) => {
+			urls.push(url);
+			if (urls.length === 1) throw new TypeError('Failed to fetch');
+			return { ok: true, blob: async () => img };
+		}) as unknown as typeof fetch;
+		expect(await downloadImage('https://covers.openlibrary.org/b/id/1-L.jpg', fetchFn)).toBe(img);
+		expect(urls[1]).toMatch(/^https:\/\/covers\.openlibrary\.org\/b\/id\/1-L\.jpg\?_fresh=\d+$/);
+	});
 });

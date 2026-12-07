@@ -92,6 +92,7 @@
 					>
 						<img
 							src={c.url}
+							crossorigin="anonymous"
 							alt=""
 							loading="lazy"
 							referrerpolicy="no-referrer"
