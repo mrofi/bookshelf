@@ -27,6 +27,7 @@
 	import { listBooks, softDeleteBook, updateBook } from '#lib/db/books.js';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
+	import { recordLibraryReady } from '#lib/start-timing.js';
 	import { isPossibleDuplicate } from '#lib/duplicates.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
 	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
@@ -43,6 +44,9 @@
 		() => id
 	);
 	const book = $derived(result.value?.book ?? null);
+	$effect(() => {
+		if (result.value) recordLibraryReady();
+	});
 
 	// ---- paste a cover found on another site ----
 	let pasting = $state(false);
@@ -166,7 +170,18 @@
 <svelte:window onpaste={onWindowPaste} />
 
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
-	{#if result.value === null}
+	{#if result.value === null && result.error}
+		<div
+			class="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 p-4"
+			role="alert"
+		>
+			<p class="text-sm">{t('error.storage')}</p>
+			<p class="text-xs break-words text-muted-foreground">{String(result.error)}</p>
+			<Button variant="outline" size="sm" onclick={() => location.reload()}>
+				{t('error.reload')}
+			</Button>
+		</div>
+	{:else if result.value === null}
 		<p class="py-16 text-center text-muted-foreground" role="status">{t('book.loading')}</p>
 	{:else if !book}
 		<div class="flex flex-col items-center gap-3 py-16 text-center">

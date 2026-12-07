@@ -14,6 +14,7 @@ export const en = {
 		menuStep2: 'Choose “Install app” or “Add to Home screen”.'
 	},
 	error: {
+		storage: 'Couldn’t read your books from this device’s storage.',
 		title: 'Something went wrong',
 		notFound: 'Page not found',
 		body: 'Please send this message to the developer:',
@@ -399,6 +400,7 @@ export const en = {
 		about: 'About',
 		version: 'Version {version}',
 		build: 'built {build}',
+		startTiming: 'Last start: books on screen after {seconds} s ({when})',
 		updateCheck: 'Check for updates',
 		updateChecking: 'Checking…',
 		updateLatest: 'You have the newest version.',

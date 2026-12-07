@@ -20,14 +20,53 @@ export interface ScannerHandle {
 	torch?(on: boolean): Promise<void>;
 }
 
-/** Detect at ~8 fps: plenty for a held barcode, and easy on the battery during 100+ scans. */
-const DETECT_INTERVAL_MS = 125;
+/** Try a frame every ~70 ms (a slow reader is also held back by `busy`, one frame at a time). */
+const DETECT_INTERVAL_MS = 70;
+/** Every Nth try reads the whole frame, in case the barcode is held outside the box. */
+const FULL_FRAME_EVERY = 4;
 /** ISBN barcodes are EAN-13 starting 978/979. Manual input covers everything else. */
 const FORMATS = ['ean_13'] as const;
 
 interface Detector {
-	detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
+	detect(source: HTMLVideoElement | HTMLCanvasElement): Promise<{ rawValue: string }[]>;
 }
+
+export interface Rect {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+}
+
+/**
+ * The part of the camera frame (in video pixels) behind the on-screen viewfinder.
+ * The video fills its box with object-fit: cover, so the frame is scaled to cover the
+ * element and centred; `box` is the viewfinder as fractions of the element.
+ */
+export function viewfinderRect(
+	video: { width: number; height: number },
+	element: { width: number; height: number },
+	box: { width: number; height: number }
+): Rect {
+	const scale = Math.max(element.width / video.width, element.height / video.height);
+	// The visible part of the frame, in video pixels.
+	const visW = element.width / scale;
+	const visH = element.height / scale;
+	const width = Math.min(video.width, visW * box.width);
+	const height = Math.min(video.height, visH * box.height);
+	return {
+		x: Math.round((video.width - width) / 2),
+		y: Math.round((video.height - height) / 2),
+		width: Math.round(width),
+		height: Math.round(height)
+	};
+}
+
+/**
+ * The on-screen box is 5/6 wide and 1/3 high; read the full visible width and half the
+ * height around it, so a barcode a little outside the frame lines still counts.
+ */
+const READ_BOX = { width: 1, height: 0.5 };
 
 /**
  * Prefer the browser's native BarcodeDetector (fast, hardware-backed) when it
@@ -36,6 +75,17 @@ interface Detector {
  * WASM is served from our own origin (precached by the PWA) so scanning works
  * offline and never touches a CDN.
  */
+let detectorPromise: Promise<Detector> | null = null;
+
+/** One detector for the whole visit: returning to Scan doesn't load the reader again. */
+function getDetector(): Promise<Detector> {
+	detectorPromise ??= createDetector().catch((e) => {
+		detectorPromise = null; // let the next start try again
+		throw e;
+	});
+	return detectorPromise;
+}
+
 async function createDetector(): Promise<Detector> {
 	// The DOM lib has no BarcodeDetector typing, so describe the bit we use.
 	const Native = (
@@ -85,14 +135,19 @@ export async function startScanner(
 		throw new CameraUnavailableError('getUserMedia is not supported', 'denied');
 	}
 
+	// Load the barcode reader while the camera starts, not after.
+	const detecting = getDetector();
+	detecting.catch(() => {}); // handled below; don't report it as unhandled meanwhile
+
 	let stream: MediaStream;
 	try {
 		stream = await navigator.mediaDevices.getUserMedia({
 			video: {
 				facingMode: 'environment',
-				// Higher resolution helps with thin EAN-13 bars; the browser picks the nearest it can.
-				width: { ideal: 1280 },
-				height: { ideal: 720 }
+				// Thin EAN-13 bars need pixels; only the box around the viewfinder is read,
+				// so a sharper frame costs little. The browser picks the nearest it can.
+				width: { ideal: 1920 },
+				height: { ideal: 1080 }
 			},
 			audio: false
 		});
@@ -113,7 +168,7 @@ export async function startScanner(
 
 	let detector: Detector;
 	try {
-		detector = await createDetector();
+		detector = await detecting;
 		video.muted = true; // required for autoplay on iOS
 		video.setAttribute('playsinline', '');
 		video.srcObject = stream;
@@ -122,6 +177,34 @@ export async function startScanner(
 		// Never leave the camera light on after a failed start.
 		release();
 		throw new CameraUnavailableError('Could not start the scanner', 'failed', { cause: e });
+	}
+
+	// Keep refocusing as the book moves closer (Chrome on Android; ignored elsewhere).
+	const focusModes = (track?.getCapabilities?.() as { focusMode?: string[] } | undefined)
+		?.focusMode;
+	if (focusModes?.includes('continuous')) {
+		track
+			?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] })
+			.catch(() => {});
+	}
+
+	const canvas = document.createElement('canvas');
+	const ctx = canvas.getContext('2d', { willReadFrequently: true });
+	let tries = 0;
+
+	/** The viewfinder area as a canvas, or the whole video when that can't be drawn. */
+	function frame(): HTMLVideoElement | HTMLCanvasElement {
+		if (!ctx || tries % FULL_FRAME_EVERY === 0) return video;
+		const r = viewfinderRect(
+			{ width: video.videoWidth, height: video.videoHeight },
+			{ width: video.clientWidth, height: video.clientHeight },
+			READ_BOX
+		);
+		if (!r.width || !r.height) return video;
+		if (canvas.width !== r.width) canvas.width = r.width;
+		if (canvas.height !== r.height) canvas.height = r.height;
+		ctx.drawImage(video, r.x, r.y, r.width, r.height, 0, 0, r.width, r.height);
+		return canvas;
 	}
 
 	let lastRun = 0;
@@ -134,8 +217,15 @@ export async function startScanner(
 		if (video.readyState < 2) return;
 		lastRun = ts;
 		busy = true;
+		tries++;
+		let source: HTMLVideoElement | HTMLCanvasElement;
+		try {
+			source = frame();
+		} catch {
+			source = video;
+		}
 		detector
-			.detect(video)
+			.detect(source)
 			.then((codes) => {
 				if (stopped) return;
 				for (const c of codes) if (c.rawValue) onCode(c.rawValue);

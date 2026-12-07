@@ -5,6 +5,8 @@
 	import AppNav from '#lib/components/AppNav.svelte';
 	import UpdatePrompt from '#lib/components/UpdatePrompt.svelte';
 	import { onMount } from 'svelte';
+	import { afterNavigate } from '$app/navigation';
+	import { skipStartTiming } from '#lib/start-timing.js';
 	import { initLocale, t } from '#lib/i18n/index.svelte.js';
 	import { seedLabelsIfEmpty } from '#lib/db/labels.js';
 	import { startLookupQueue } from '#lib/lookup/queue.js';
@@ -17,6 +19,11 @@
 	initLocale();
 	// Before anything awaits: the browser's install event comes soon after load.
 	installer.start();
+
+	// Only the page the app opened on measures the start-up time.
+	afterNavigate((nav) => {
+		if (nav.from) skipStartTiming();
+	});
 
 	onMount(() => {
 		// Re-asked on every start until granted (no-op once persisted; silent on Chromium).

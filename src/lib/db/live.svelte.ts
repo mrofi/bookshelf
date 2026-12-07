@@ -15,21 +15,30 @@ export function live<T>(
 	query: () => Promise<T>,
 	initial: T,
 	deps?: () => unknown
-): { readonly value: T } {
+): { readonly value: T; readonly error: unknown } {
 	let value = $state.raw(initial);
+	let error = $state.raw<unknown>(null);
 	$effect(() => {
 		deps?.();
 		const sub = liveQuery(query).subscribe({
 			next: (v) => {
 				value = v;
+				error = null;
 			},
-			error: (e) => console.error('liveQuery failed', e)
+			error: (e) => {
+				console.error('liveQuery failed', e);
+				// Shown by pages instead of an endless "loading".
+				error = e ?? new Error('unknown error');
+			}
 		});
 		return () => sub.unsubscribe();
 	});
 	return {
 		get value() {
 			return value;
+		},
+		get error() {
+			return error;
 		}
 	};
 }

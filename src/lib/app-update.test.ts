@@ -22,6 +22,7 @@ describe('checkForUpdate', () => {
 	it('drops the saved app files and reloads when the server has a newer build', async () => {
 		expect(await checkForUpdate('4', { auto: true }, serve('5'))).toBe('updating');
 		expect(caches.delete).toHaveBeenCalledWith('workbox-precache');
+		expect(caches.delete).not.toHaveBeenCalledWith('covers');
 		expect(location.reload).toHaveBeenCalledTimes(1);
 	});
 
@@ -38,5 +39,29 @@ describe('checkForUpdate', () => {
 			throw new TypeError('offline');
 		});
 		expect(await checkForUpdate('4', { auto: false }, down)).toBe('offline');
+	});
+
+	it('lets the service worker update itself first (no wipe) when it takes over', async () => {
+		const target = new EventTarget();
+		const reg = {
+			update: vi.fn(async () => {
+				target.dispatchEvent(new Event('controllerchange'));
+			})
+		};
+		vi.stubGlobal('navigator', {
+			...navigator,
+			serviceWorker: Object.assign(target, {
+				getRegistration: async () => reg,
+				getRegistrations: async () => [reg]
+			})
+		});
+		try {
+			expect(await checkForUpdate('4', { auto: true }, serve('5'))).toBe('updating');
+			expect(reg.update).toHaveBeenCalled();
+			expect(caches.delete).not.toHaveBeenCalled();
+			expect(location.reload).toHaveBeenCalledTimes(1);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });

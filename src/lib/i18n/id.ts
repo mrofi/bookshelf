@@ -16,6 +16,7 @@ export const id: Dictionary = {
 		menuStep2: 'Pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.'
 	},
 	error: {
+		storage: 'Buku tidak bisa dibaca dari penyimpanan perangkat ini.',
 		title: 'Terjadi kesalahan',
 		notFound: 'Halaman tidak ditemukan',
 		body: 'Kirimkan pesan ini ke pengembang:',
@@ -402,6 +403,7 @@ export const id: Dictionary = {
 		about: 'Tentang',
 		version: 'Versi {version}',
 		build: 'dibuat {build}',
+		startTiming: 'Pembukaan terakhir: buku tampil setelah {seconds} dtk ({when})',
 		updateCheck: 'Periksa pembaruan',
 		updateChecking: 'Memeriksa…',
 		updateLatest: 'Kamu sudah memakai versi terbaru.',

@@ -23,6 +23,7 @@
 	import { live } from '#lib/db/live.svelte.js';
 	import { filterBooks, sortBooks, totalsByCurrency, type SortKey } from '#lib/library.js';
 	import { requestPersist } from '#lib/storage.js';
+	import { recordLibraryReady } from '#lib/start-timing.js';
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
 
 	const VIEW_KEY = 'library.view';
@@ -30,6 +31,9 @@
 	const books = live<Book[] | null>(listBooks, null);
 	const bookList = $derived(books.value ?? []);
 	const loaded = $derived(books.value !== null);
+	$effect(() => {
+		if (loaded) recordLibraryReady();
+	});
 	const labels = live(listLabels, []);
 	const labelValues = live(() => listLabelValues(), []);
 	const tags = live(allTags, [] as string[]);
@@ -113,7 +117,18 @@
 		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ''}</p>
 	</header>
 
-	{#if !loaded}
+	{#if !loaded && books.error}
+		<div
+			class="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 p-4"
+			role="alert"
+		>
+			<p class="text-sm">{t('error.storage')}</p>
+			<p class="text-xs break-words text-muted-foreground">{String(books.error)}</p>
+			<Button variant="outline" size="sm" onclick={() => location.reload()}>
+				{t('error.reload')}
+			</Button>
+		</div>
+	{:else if !loaded}
 		<!-- first Dexie result pending: render nothing rather than the empty state -->
 	{:else if bookList.length > 0}
 		<div class="flex flex-col gap-3">

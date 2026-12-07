@@ -13,6 +13,7 @@
 	import { version } from '../../../package.json';
 	import { version as build } from '$app/env';
 	import { checkForUpdate } from '#lib/app-update.js';
+	import { lastStartTiming } from '#lib/start-timing.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -196,6 +197,8 @@
 			updating = false;
 		}
 	}
+
+	const startTiming = lastStartTiming();
 </script>
 
 <div class="flex max-w-2xl flex-col gap-10">
@@ -432,6 +435,14 @@
 				build: new Date(Number(build)).toLocaleString()
 			})}
 		</p>
+		{#if startTiming}
+			<p class="text-sm text-muted-foreground">
+				{t('settings.startTiming', {
+					seconds: (startTiming.ms / 1000).toFixed(1),
+					when: new Date(startTiming.at).toLocaleString()
+				})}
+			</p>
+		{/if}
 		<p class="text-sm">
 			<a
 				href="https://github.com/mrofi/bookshelf"
