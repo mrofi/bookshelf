@@ -183,6 +183,86 @@ const ASK: Record<
 	(key: string, model: string, prompt: string, o: AskOptions) => Promise<string>
 > = { gemini: askGemini, claude: askClaude, openai: askOpenAI, openrouter: askOpenRouter };
 
+async function getJson(url: string, headers: Record<string, string>, fetchFn: FetchFn) {
+	let res: Response;
+	try {
+		res = await fetchFn(url, { headers, signal: AbortSignal.timeout(20_000) });
+	} catch (e) {
+		throw new AiError(e instanceof Error ? e.message : 'network error');
+	}
+	if (!res.ok) throw new AiError(`HTTP ${res.status}`, res.status);
+	return (await res.json()) as Record<string, unknown>;
+}
+
+/** Models that only make images, audio, embeddings and the like: no use for "Check similar". */
+const NOT_TEXT =
+	/embed|tts|audio|image|imagen|veo|live|realtime|transcribe|whisper|dall-e|moderation|aqa|robotics|computer-use/i;
+
+const ids = (list: unknown, key: string) =>
+	(Array.isArray(list) ? list : [])
+		.map((m) => (m as Record<string, unknown>)[key])
+		.filter((v): v is string => typeof v === 'string');
+
+const LIST: Record<ProviderId, (key: string, fetchFn: FetchFn) => Promise<string[]>> = {
+	async gemini(key, fetchFn) {
+		const json = await getJson(
+			'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+			{ 'x-goog-api-key': key },
+			fetchFn
+		);
+		const models = (Array.isArray(json.models) ? json.models : []) as {
+			name?: string;
+			supportedGenerationMethods?: string[];
+		}[];
+		return models
+			.filter((m) => m.supportedGenerationMethods?.includes('generateContent'))
+			.map((m) => (m.name ?? '').replace(/^models\//, ''))
+			.filter((id) => id.startsWith('gemini'));
+	},
+	async openai(key, fetchFn) {
+		const json = await getJson(
+			'https://api.openai.com/v1/models',
+			{ Authorization: `Bearer ${key}` },
+			fetchFn
+		);
+		return ids(json.data, 'id').filter((id) => /^(gpt-|o\d|chatgpt-)/.test(id));
+	},
+	async openrouter(key, fetchFn) {
+		const json = await getJson(
+			'https://openrouter.ai/api/v1/models',
+			key ? { Authorization: `Bearer ${key}` } : {},
+			fetchFn
+		);
+		return ids(json.data, 'id');
+	},
+	async claude(key, fetchFn) {
+		const client = new Anthropic({
+			apiKey: key,
+			dangerouslyAllowBrowser: true,
+			fetch: fetchFn,
+			maxRetries: 1
+		});
+		const out: string[] = [];
+		try {
+			for await (const m of client.models.list({ limit: 100 })) out.push(m.id);
+		} catch (e) {
+			if (e instanceof Anthropic.APIError) throw new AiError(e.message, e.status ?? undefined);
+			throw e;
+		}
+		return out;
+	}
+};
+
+/** The text models this key can use, for the model dropdown. Throws AiError. */
+export async function listModels(
+	provider: ProviderId,
+	key: string,
+	fetchFn: FetchFn = fetch
+): Promise<string[]> {
+	const found = await LIST[provider](key, fetchFn);
+	return [...new Set(found.filter((id) => !NOT_TEXT.test(id)))].sort((a, b) => a.localeCompare(b));
+}
+
 /** Sends one prompt to a provider and returns the reply text. Throws AiError. */
 export async function ask(
 	provider: ProviderId,

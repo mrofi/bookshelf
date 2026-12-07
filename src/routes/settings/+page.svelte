@@ -12,6 +12,7 @@
 	import ShieldCheck from '@lucide/svelte/icons/shield-check';
 	import { version } from '../../../package.json';
 	import { version as build } from '$app/env';
+	import { checkForUpdate } from '#lib/app-update.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -180,6 +181,19 @@
 			);
 		} finally {
 			importing = false;
+		}
+	}
+
+	let updating = $state(false);
+	async function updateNow() {
+		if (updating) return;
+		updating = true;
+		try {
+			const r = await checkForUpdate(build, { auto: false });
+			if (r === 'latest') toast.success(t('settings.updateLatest'));
+			else if (r === 'offline') toast.error(t('settings.updateOffline'));
+		} finally {
+			updating = false;
 		}
 	}
 </script>
@@ -428,6 +442,17 @@
 				{t('settings.source')}
 			</a>
 		</p>
+		<div>
+			<Button
+				variant="outline"
+				size="sm"
+				onclick={updateNow}
+				disabled={updating}
+				aria-busy={updating}
+			>
+				{updating ? t('settings.updateChecking') : t('settings.updateCheck')}
+			</Button>
+		</div>
 	</section>
 </div>
 

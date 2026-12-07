@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ask, testAiKey, AiError } from './providers.js';
+import { ask, testAiKey, AiError, listModels } from './providers.js';
 
 const ok = (body: unknown) =>
 	new Response(JSON.stringify(body), {
@@ -78,5 +78,43 @@ describe('ask', () => {
 			output_config: { effort: 'low' },
 			tools: [{ type: 'web_search_20260318', name: 'web_search' }]
 		});
+	});
+});
+
+describe('listModels', () => {
+	it('Gemini: only text models that can generate content, without the "models/" prefix', async () => {
+		const fetchFn = vi.fn(async () =>
+			ok({
+				models: [
+					{ name: 'models/gemini-3.8-pro', supportedGenerationMethods: ['generateContent'] },
+					{ name: 'models/gemini-3.8-flash', supportedGenerationMethods: ['generateContent'] },
+					{ name: 'models/gemini-embedding-2', supportedGenerationMethods: ['embedContent'] },
+					{ name: 'models/gemini-3-flash-tts', supportedGenerationMethods: ['generateContent'] }
+				]
+			})
+		);
+		expect(await listModels('gemini', 'K', fetchFn)).toEqual([
+			'gemini-3.8-flash',
+			'gemini-3.8-pro'
+		]);
+	});
+
+	it('OpenAI: chat models only', async () => {
+		const fetchFn = vi.fn(async () =>
+			ok({
+				data: [
+					{ id: 'gpt-6-luna' },
+					{ id: 'text-embedding-3' },
+					{ id: 'gpt-realtime' },
+					{ id: 'o5' }
+				]
+			})
+		);
+		expect(await listModels('openai', 'K', fetchFn)).toEqual(['gpt-6-luna', 'o5']);
+	});
+
+	it('reports a bad key as an AiError', async () => {
+		const fetchFn = vi.fn(async () => new Response('{}', { status: 401 }));
+		await expect(listModels('openai', 'bad', fetchFn)).rejects.toMatchObject({ status: 401 });
 	});
 });

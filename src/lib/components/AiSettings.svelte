@@ -12,14 +12,9 @@
 		setAiConfig,
 		type AiConfig
 	} from '#lib/ai/analyze.js';
-	import {
-		DEFAULT_MODELS,
-		KEY_PAGES,
-		PROVIDER_LABELS,
-		testAiKey,
-		type ProviderId
-	} from '#lib/ai/providers.js';
+	import { KEY_PAGES, PROVIDER_LABELS, testAiKey, type ProviderId } from '#lib/ai/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import ModelSelect from './ModelSelect.svelte';
 
 	let config = $state<AiConfig | null>(null);
 	let saved = $state('');
@@ -150,14 +145,11 @@
 							bind:value={config.keys[p]}
 							class="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
 						/>
-						<input
-							type="text"
-							autocomplete="off"
-							spellcheck="false"
-							placeholder={DEFAULT_MODELS[p]}
-							aria-label={t('ai.modelFor', { provider: PROVIDER_LABELS[p] })}
-							bind:value={config.models[p]}
-							class="h-9 min-w-0 rounded-md border border-input bg-background px-3 text-sm"
+						<ModelSelect
+							provider={p}
+							key={config.keys[p] ?? ''}
+							label={t('ai.modelFor', { provider: PROVIDER_LABELS[p] })}
+							bind:value={() => config!.models[p] ?? '', (v) => (config!.models[p] = v)}
 						/>
 					</div>
 					<div class="flex flex-wrap items-center gap-3">
