@@ -418,6 +418,16 @@
 				build: new Date(Number(build)).toLocaleString()
 			})}
 		</p>
+		<p class="text-sm">
+			<a
+				href="https://github.com/mrofi/bookshelf"
+				target="_blank"
+				rel="noopener noreferrer"
+				class="underline underline-offset-2"
+			>
+				{t('settings.source')}
+			</a>
+		</p>
 	</section>
 </div>
 

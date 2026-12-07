@@ -396,6 +396,7 @@ export const id: Dictionary = {
 		about: 'Tentang',
 		version: 'Versi {version}',
 		build: 'dibuat {build}',
+		source: 'Kode sumber di GitHub',
 		backupError: {
 			invalid_zip: 'Berkas ini bukan zip cadangan yang valid.',
 			wrong_app: 'Cadangan ini berasal dari aplikasi lain.',

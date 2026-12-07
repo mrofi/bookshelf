@@ -393,6 +393,7 @@ export const en = {
 		about: 'About',
 		version: 'Version {version}',
 		build: 'built {build}',
+		source: 'Source code on GitHub',
 		backupError: {
 			invalid_zip: 'This file is not a valid backup zip.',
 			wrong_app: 'This backup belongs to a different app.',
