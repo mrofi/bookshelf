@@ -66,4 +66,12 @@ describe('findRelated', () => {
 		delete old.originalTitle;
 		expect(findRelated(en, [old as Book])).toEqual([]);
 	});
+
+	it('matches on topics found by the AI too', () => {
+		const a = book({ title: 'Kebiasaan', aiTopics: ['habits', 'self improvement'] });
+		const b = book({ title: 'Other', aiTopics: ['habits', 'self improvement', 'psychology'] });
+		expect(findRelated(a, [b]).map((x) => [x.kind, x.topics])).toEqual([
+			['topic', ['habits', 'self improvement']]
+		]);
+	});
 });

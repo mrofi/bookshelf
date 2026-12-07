@@ -70,6 +70,10 @@ export function newBook(partial: Partial<Book> = {}): Book {
 		originalTitle: '',
 		subjects: [],
 		workCheckedAt: null,
+		aiSummary: '',
+		aiTopics: [],
+		aiCheckedAt: null,
+		aiProvider: '',
 		...defined(partial)
 	});
 }

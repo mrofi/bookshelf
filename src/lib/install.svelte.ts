@@ -71,4 +71,7 @@ class Installer {
 	}
 }
 
+/** A separate instance, for tests. */
+export const createInstaller = () => new Installer();
+
 export const installer = new Installer();

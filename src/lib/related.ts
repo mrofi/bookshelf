@@ -12,6 +12,7 @@ export type RelatedBook = Pick<
 	| 'workKey'
 	| 'originalTitle'
 	| 'subjects'
+	| 'aiTopics'
 >;
 
 export type RelatedKind = 'same' | 'translation' | 'topic';
@@ -53,9 +54,15 @@ const GENERIC = new Set([
 ]);
 
 /** Subject strings → topic keys (with a display form), generic ones left out. */
-export function topicsOf(book: Pick<Book, 'subjects' | 'categories'>): Map<string, string> {
+export function topicsOf(
+	book: Pick<Book, 'subjects' | 'categories'> & Partial<Pick<Book, 'aiTopics'>>
+): Map<string, string> {
 	const out = new Map<string, string>();
-	for (const raw of [...(book.subjects ?? []), ...(book.categories ?? [])]) {
+	for (const raw of [
+		...(book.aiTopics ?? []),
+		...(book.subjects ?? []),
+		...(book.categories ?? [])
+	]) {
 		// Machine tags such as "nyt:combined-print=2018-11-04" or "collectionID:…".
 		if (/^[\w-]+:/.test(raw)) continue;
 		// "SELF-HELP / Personal Growth / General." and "Habit -- Psychology" hold several topics.

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import AiSettings from '#lib/components/AiSettings.svelte';
 	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { installer } from '#lib/install.svelte.js';
 	import { onMount } from 'svelte';
@@ -309,6 +310,8 @@
 			<div><InstallButton /></div>
 		</section>
 	{/if}
+
+	<AiSettings />
 
 	<section class="flex flex-col gap-3">
 		<h2 class="font-display text-xl font-semibold">{t('settings.storage')}</h2>

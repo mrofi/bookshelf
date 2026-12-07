@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { createInstaller } from './install.svelte.js';
+
+// A new instance per test (re-importing the module per test was slow enough to time out).
 async function fresh() {
-	vi.resetModules();
-	return (await import('./install.svelte.js')).installer;
+	return createInstaller();
 }
 
 function promptEvent(outcome: 'accepted' | 'dismissed') {

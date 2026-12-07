@@ -1,0 +1,82 @@
+import { describe, expect, it, vi } from 'vitest';
+import { ask, testAiKey, AiError } from './providers.js';
+
+const ok = (body: unknown) =>
+	new Response(JSON.stringify(body), {
+		status: 200,
+		headers: { 'content-type': 'application/json' }
+	});
+
+describe('ask', () => {
+	it('Gemini: key in a header, Google Search tool, text from the parts', async () => {
+		const fetchFn = vi.fn(async () =>
+			ok({ candidates: [{ content: { parts: [{ text: 'a' }, { text: 'b' }] } }] })
+		);
+		expect(await ask('gemini', 'K', '', 'hi', { search: true, fetchFn })).toBe('ab');
+		const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+		expect(url).toContain('/models/gemini-3.8-flash:generateContent');
+		expect((init.headers as Record<string, string>)['x-goog-api-key']).toBe('K');
+		expect(JSON.parse(init.body as string).tools).toEqual([{ google_search: {} }]);
+	});
+
+	it('OpenAI: Responses API with web_search, reads output_text or message items', async () => {
+		const fetchFn = vi.fn(async () =>
+			ok({
+				output: [{ type: 'web_search_call' }, { type: 'message', content: [{ text: 'hello' }] }]
+			})
+		);
+		expect(await ask('openai', 'K', 'm', 'hi', { search: true, fetchFn })).toBe('hello');
+		const body = JSON.parse(
+			(fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string
+		);
+		expect(body).toMatchObject({ model: 'm', tools: [{ type: 'web_search' }] });
+	});
+
+	it('OpenRouter: web plugin only when searching', async () => {
+		const fetchFn = vi.fn(async () => ok({ choices: [{ message: { content: 'x' } }] }));
+		await ask('openrouter', 'K', '', 'hi', { search: false, fetchFn });
+		const body = JSON.parse(
+			(fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string
+		);
+		expect(body.plugins).toBeUndefined();
+		expect(body.model).toBe('openai/gpt-6-luna');
+	});
+
+	it('turns API errors into a readable AiError', async () => {
+		const fetchFn = vi.fn(
+			async () =>
+				new Response(JSON.stringify({ error: { message: 'API key not valid' } }), { status: 400 })
+		);
+		const err = await ask('gemini', 'bad', '', 'hi', { search: false, fetchFn }).catch((e) => e);
+		expect(err).toBeInstanceOf(AiError);
+		expect(err).toMatchObject({ message: 'HTTP 400: API key not valid', status: 400 });
+		expect(await testAiKey('gemini', 'bad', '', fetchFn)).toEqual({
+			ok: false,
+			message: 'HTTP 400: API key not valid'
+		});
+	});
+
+	it('Claude: through the SDK with web search, reading text blocks', async () => {
+		const fetchFn = vi.fn(async () =>
+			ok({
+				id: 'msg_1',
+				type: 'message',
+				role: 'assistant',
+				model: 'claude-opus-5-5',
+				stop_reason: 'end_turn',
+				content: [{ type: 'text', text: 'done' }],
+				usage: { input_tokens: 1, output_tokens: 1 }
+			})
+		);
+		expect(await ask('claude', 'K', '', 'hi', { search: true, fetchFn })).toBe('done');
+		const body = JSON.parse(
+			(fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string
+		);
+		expect(body).toMatchObject({
+			model: 'claude-opus-5-5',
+			fallbacks: 'default',
+			output_config: { effort: 'low' },
+			tools: [{ type: 'web_search_20260318', name: 'web_search' }]
+		});
+	});
+});

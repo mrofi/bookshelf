@@ -41,6 +41,7 @@
 		"wrangler": "^4.171.0"
 	},
 	"dependencies": {
+		"@anthropic-ai/sdk": "^1.17.0",
 		"@lucide/svelte": "^1.88.0",
 		"barcode-detector": "^3.2.5",
 		"bits-ui": "^2.24.0",

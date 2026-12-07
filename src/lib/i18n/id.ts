@@ -25,11 +25,43 @@ export const id: Dictionary = {
 	related: {
 		title: 'Terkait di rakmu',
 		scanNote: 'Terkait di rakmu: {titles}',
+		check: 'Cek kemiripan',
+		checking: 'Mencari di web…',
+		checked: 'Dicek dengan {provider}.',
+		failed: 'Gagal mengecek: {message}',
+		noKey: 'Tambahkan kunci AI di Pengaturan dulu.',
+		openSettings: 'Pengaturan',
+		by: '{provider}, {date}',
+		none: 'Belum ada buku serupa di rakmu.',
+		hint: 'Tekan Cek kemiripan agar AI membaca tentang buku ini di web dan mencari buku terkait.',
 		kind: {
 			same: 'Buku yang sama, edisi lain',
 			translation: 'Terjemahan',
 			topic: 'Topik serupa'
 		}
+	},
+	ai: {
+		title: 'AI: Cek kemiripan',
+		intro:
+			'Cek kemiripan meminta AI membaca tentang buku di web (ulasan, halaman penerbit) lalu menampilkan buku terkait di rakmu. Hanya berjalan saat kamu menekan tombol, dan memakai kuncimu sendiri: penyedia menagihmu untuk tiap pengecekan.',
+		keyPlaceholder: 'Kunci API',
+		keyFor: 'Kunci API untuk {provider}',
+		modelFor: 'Model untuk {provider}',
+		moveUp: 'Coba lebih dulu',
+		moveDown: 'Coba belakangan',
+		test: 'Uji',
+		testing: 'Menguji…',
+		works: 'Berfungsi.',
+		failed: 'Tidak berfungsi: {message}',
+		getKey: 'Dapatkan kunci',
+		hint: 'Penyedia dicoba dari atas ke bawah; yang tanpa kunci dilewati, dan yang gagal diteruskan ke berikutnya. Kosongkan model untuk memakai bawaan. Kunci tetap di perangkat ini dan tidak ikut dicadangkan.',
+		save: 'Simpan pengaturan AI',
+		saved: 'Pengaturan AI disimpan.',
+		bulkHint: 'Buku yang belum dicek: {count}.',
+		bulk: 'Cek semuanya',
+		stop: 'Berhenti',
+		progress: '{done} / {total}',
+		bulkDone: '{done} buku dicek ({failed} gagal).'
 	},
 	common: {
 		comingSoon: 'Segera hadir',

@@ -84,6 +84,20 @@ with two requirements:
 of the script for the one-line invocation). The outputs are committed; re-run only to change the
 glyph.
 
+## Related books and "Check similar"
+
+Each book page lists **Related on your shelf**: other editions or translations of the same
+work, translations matched by their original title, and books sharing at least two topics.
+
+- **Free, automatic:** Open Library's work id, "translation of" title and subjects are fetched
+  in the background for every book with an ISBN.
+- **AI, on demand:** **Check similar** on a book page (or **Check all of them** in Settings)
+  asks an AI to search the web, including reviews and publisher pages, and saves a short
+  summary, topics and the original title. Add keys for any of Google Gemini, Claude, OpenAI or
+  OpenRouter in Settings → AI; they are tried in the order shown, a failing one passes to the
+  next, and the model field can be left empty for the default. Keys stay on the device and are
+  not exported in backups. Each check is billed to your own key by the provider.
+
 ## Deploy
 
 The app is a static SPA, so it deploys to Cloudflare Workers as static assets (no server code).

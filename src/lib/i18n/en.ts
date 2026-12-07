@@ -23,11 +23,43 @@ export const en = {
 	related: {
 		title: 'Related on your shelf',
 		scanNote: 'Related on your shelf: {titles}',
+		check: 'Check similar',
+		checking: 'Searching the web…',
+		checked: 'Checked with {provider}.',
+		failed: 'Couldn’t check: {message}',
+		noKey: 'Add an AI key in Settings first.',
+		openSettings: 'Settings',
+		by: '{provider}, {date}',
+		none: 'Nothing similar on your shelf yet.',
+		hint: 'Press Check similar to let an AI read about this book on the web and find related books.',
 		kind: {
 			same: 'Same book, other edition',
 			translation: 'Translation',
 			topic: 'Similar topic'
 		}
+	},
+	ai: {
+		title: 'AI: Check similar',
+		intro:
+			'Check similar asks an AI to read about a book on the web (reviews, publisher pages) and lists related books on your shelf. It only runs when you press a button, and uses your own key: the provider bills you for each check.',
+		keyPlaceholder: 'API key',
+		keyFor: 'API key for {provider}',
+		modelFor: 'Model for {provider}',
+		moveUp: 'Try earlier',
+		moveDown: 'Try later',
+		test: 'Test',
+		testing: 'Testing…',
+		works: 'Works.',
+		failed: 'Didn’t work: {message}',
+		getKey: 'Get a key',
+		hint: 'Providers are tried top to bottom; one without a key is skipped, and a failing one passes to the next. Leave the model empty for the default. Keys stay on this device and are not included in backups.',
+		save: 'Save AI settings',
+		saved: 'AI settings saved.',
+		bulkHint: 'Books not checked yet: {count}.',
+		bulk: 'Check all of them',
+		stop: 'Stop',
+		progress: '{done} / {total}',
+		bulkDone: 'Checked {done} books ({failed} failed).'
 	},
 	common: {
 		comingSoon: 'Coming soon',

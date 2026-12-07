@@ -40,6 +40,14 @@ export interface Book {
 	subjects: string[];
 	/** When the work details were fetched (null = not yet; refetched after an ISBN change). */
 	workCheckedAt: number | null;
+	/** "Check similar": what an AI found about the book on the web. */
+	aiSummary: string;
+	/** Short English topics from the AI, matched like `subjects`. */
+	aiTopics: string[];
+	/** When the AI last checked this book (null = never). */
+	aiCheckedAt: number | null;
+	/** Which provider answered ('gemini', 'claude', 'openai', 'openrouter'). */
+	aiProvider: string;
 }
 
 export interface Photo {
@@ -117,6 +125,18 @@ export class BookshelfDB extends Dexie {
 					b.originalTitle ??= '';
 					b.subjects ??= [];
 					b.workCheckedAt ??= null;
+				});
+		});
+		// v4: "Check similar" (AI) results; filled only when the user asks.
+		this.version(4).upgrade(async (tx) => {
+			await tx
+				.table<Book, string>('books')
+				.toCollection()
+				.modify((b) => {
+					b.aiSummary ??= '';
+					b.aiTopics ??= [];
+					b.aiCheckedAt ??= null;
+					b.aiProvider ??= '';
 				});
 		});
 	}

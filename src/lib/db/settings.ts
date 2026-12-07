@@ -24,8 +24,11 @@ export const DEVICE_LOCAL_SETTINGS: ReadonlySet<string> = new Set([
 	'persistRequested',
 	'lastBackupAt',
 	'scanMode',
-	// A personal credential: never leaves this device in a backup file.
-	'googleBooksApiKey'
+	// Personal credentials: never leave this device in a backup file.
+	'googleBooksApiKey',
+	'aiKeys',
+	'aiModels',
+	'aiOrder'
 ]);
 
 /** The user's Google Books API key, else the optional build-time default, else ''. */
