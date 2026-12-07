@@ -8,7 +8,17 @@ export const en = {
 			'Add Bookshelf to your home screen: it opens like an app, full screen, and works offline.',
 		iosIntro: 'On iPhone and iPad, install from Safari:',
 		iosStep1: 'Tap the Share button in the toolbar.',
-		iosStep2: 'Choose “Add to Home Screen”, then Add.'
+		iosStep2: 'Choose “Add to Home Screen”, then Add.',
+		menuIntro: 'Your browser installs it from its menu:',
+		menuStep1: 'Open the browser menu (⋮ or ≡).',
+		menuStep2: 'Choose “Install app” or “Add to Home screen”.'
+	},
+	error: {
+		title: 'Something went wrong',
+		notFound: 'Page not found',
+		body: 'Please send this message to the developer:',
+		reload: 'Reload',
+		home: 'Go to library'
 	},
 	common: {
 		comingSoon: 'Coming soon',

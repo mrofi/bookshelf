@@ -10,7 +10,17 @@ export const id: Dictionary = {
 			'Tambahkan Bookshelf ke layar utama: terbuka seperti aplikasi, layar penuh, dan bisa dipakai offline.',
 		iosIntro: 'Di iPhone dan iPad, pasang dari Safari:',
 		iosStep1: 'Ketuk tombol Bagikan di bilah alat.',
-		iosStep2: 'Pilih “Tambah ke Layar Utama”, lalu Tambah.'
+		iosStep2: 'Pilih “Tambah ke Layar Utama”, lalu Tambah.',
+		menuIntro: 'Browser kamu memasangnya dari menu:',
+		menuStep1: 'Buka menu browser (⋮ atau ≡).',
+		menuStep2: 'Pilih “Instal aplikasi” atau “Tambahkan ke layar utama”.'
+	},
+	error: {
+		title: 'Terjadi kesalahan',
+		notFound: 'Halaman tidak ditemukan',
+		body: 'Kirimkan pesan ini ke pengembang:',
+		reload: 'Muat ulang',
+		home: 'Ke perpustakaan'
 	},
 	common: {
 		comingSoon: 'Segera hadir',

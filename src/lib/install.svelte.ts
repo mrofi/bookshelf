@@ -20,17 +20,24 @@ function isIos(): boolean {
 	return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
 }
 
+/** Phones and tablets, where installing is worth offering even without a browser prompt. */
+function isMobile(): boolean {
+	if (typeof navigator === 'undefined') return false;
+	return /Android|Mobi|iPad|iPhone|iPod/i.test(navigator.userAgent) || isIos();
+}
+
 class Installer {
 	#deferred = $state.raw<BeforeInstallPromptEvent | null>(null);
 	installed = $state(false);
 	ios = $state(false);
-	/** True when the iOS "Add to Home Screen" steps should be shown. */
-	showIosHelp = $state(false);
+	mobile = $state(false);
+	/** Which manual steps to show, when the browser has no install prompt to offer. */
+	help = $state<'ios' | 'menu' | null>(null);
 	#started = false;
 
 	/** Can be offered now: the browser has a prompt ready, or it's iOS Safari. */
 	get available(): boolean {
-		return !this.installed && (this.#deferred !== null || this.ios);
+		return !this.installed && (this.#deferred !== null || this.ios || this.mobile);
 	}
 
 	/** Call once, as early as possible: the browser fires its event soon after load. */
@@ -39,6 +46,7 @@ class Installer {
 		this.#started = true;
 		this.installed = isStandalone();
 		this.ios = isIos();
+		this.mobile = isMobile();
 		window.addEventListener('beforeinstallprompt', (e) => {
 			e.preventDefault(); // keep it for our button instead of the mini-infobar
 			this.#deferred = e as BeforeInstallPromptEvent;
@@ -58,7 +66,8 @@ class Installer {
 			if (outcome === 'accepted') this.installed = true;
 			return;
 		}
-		if (this.ios) this.showIosHelp = true;
+		// No prompt (Firefox, Samsung Internet, or Chrome not ready yet): explain the menu route.
+		this.help = this.ios ? 'ios' : 'menu';
 	}
 }
 

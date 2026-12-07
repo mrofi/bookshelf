@@ -48,7 +48,19 @@ describe('installer', () => {
 		inst.start();
 		expect(inst.available).toBe(true);
 		await inst.install();
-		expect(inst.showIosHelp).toBe(true);
+		expect(inst.help).toBe('ios');
+		ua.mockRestore();
+	});
+
+	it('on other phones without a prompt shows the browser-menu steps', async () => {
+		const ua = vi
+			.spyOn(navigator, 'userAgent', 'get')
+			.mockReturnValue('Mozilla/5.0 (Android 14; Mobile; rv:130.0) Firefox/130.0');
+		const inst = await fresh();
+		inst.start();
+		expect(inst.available).toBe(true);
+		await inst.install();
+		expect(inst.help).toBe('menu');
 		ua.mockRestore();
 	});
 });

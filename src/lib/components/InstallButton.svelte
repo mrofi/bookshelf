@@ -2,6 +2,7 @@
 	import Download from '@lucide/svelte/icons/download';
 	import Share from '@lucide/svelte/icons/share';
 	import SquarePlus from '@lucide/svelte/icons/square-plus';
+	import EllipsisVertical from '@lucide/svelte/icons/ellipsis-vertical';
 	import { Button, type ButtonProps } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { installer } from '#lib/install.svelte.js';
@@ -20,19 +21,37 @@
 	</Button>
 {/if}
 
-<Dialog.Root bind:open={installer.showIosHelp}>
+<Dialog.Root
+	bind:open={
+		() => installer.help !== null,
+		(v) => {
+			if (!v) installer.help = null;
+		}
+	}
+>
 	<Dialog.Content class="sm:max-w-sm">
 		<Dialog.Header>
 			<Dialog.Title>{t('pwa.installTitle')}</Dialog.Title>
-			<Dialog.Description>{t('pwa.iosIntro')}</Dialog.Description>
+			<Dialog.Description>
+				{installer.help === 'ios' ? t('pwa.iosIntro') : t('pwa.menuIntro')}
+			</Dialog.Description>
 		</Dialog.Header>
 		<ol class="flex flex-col gap-3 text-sm">
-			<li class="flex items-center gap-2">
-				<Share class="size-5 shrink-0 text-primary" />{t('pwa.iosStep1')}
-			</li>
-			<li class="flex items-center gap-2">
-				<SquarePlus class="size-5 shrink-0 text-primary" />{t('pwa.iosStep2')}
-			</li>
+			{#if installer.help === 'ios'}
+				<li class="flex items-center gap-2">
+					<Share class="size-5 shrink-0 text-primary" />{t('pwa.iosStep1')}
+				</li>
+				<li class="flex items-center gap-2">
+					<SquarePlus class="size-5 shrink-0 text-primary" />{t('pwa.iosStep2')}
+				</li>
+			{:else}
+				<li class="flex items-center gap-2">
+					<EllipsisVertical class="size-5 shrink-0 text-primary" />{t('pwa.menuStep1')}
+				</li>
+				<li class="flex items-center gap-2">
+					<SquarePlus class="size-5 shrink-0 text-primary" />{t('pwa.menuStep2')}
+				</li>
+			{/if}
 		</ol>
 	</Dialog.Content>
 </Dialog.Root>
