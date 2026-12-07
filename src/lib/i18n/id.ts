@@ -22,6 +22,15 @@ export const id: Dictionary = {
 		reload: 'Muat ulang',
 		home: 'Ke perpustakaan'
 	},
+	related: {
+		title: 'Terkait di rakmu',
+		scanNote: 'Terkait di rakmu: {titles}',
+		kind: {
+			same: 'Buku yang sama, edisi lain',
+			translation: 'Terjemahan',
+			topic: 'Topik serupa'
+		}
+	},
 	common: {
 		comingSoon: 'Segera hadir',
 		emptyShelf: 'Rak ini masih kosong.'
@@ -354,6 +363,7 @@ export const id: Dictionary = {
 		googleKeyFailed: 'Google menolak permintaan: {message}',
 		about: 'Tentang',
 		version: 'Versi {version}',
+		build: 'dibuat {build}',
 		backupError: {
 			invalid_zip: 'Berkas ini bukan zip cadangan yang valid.',
 			wrong_app: 'Cadangan ini berasal dari aplikasi lain.',

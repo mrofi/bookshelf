@@ -5,6 +5,13 @@ import { cacheCover } from './cover.js';
 import { THUMB_MAX } from '#lib/db/photos.js';
 import { createLookupQueue, startLookupQueue } from './queue.js';
 import type { LookupResult } from './merge.js';
+import type { WorkInfo } from './providers.js';
+
+// Never reach the network: the queue fetches work details after every lookup.
+vi.mock('./providers.js', async (orig) => ({
+	...(await orig<typeof import('./providers.js')>()),
+	fetchOpenLibraryWork: vi.fn(async () => null)
+}));
 
 beforeEach(async () => {
 	await Promise.all([db.books.clear(), db.photos.clear()]);
@@ -427,5 +434,58 @@ describe('retryLookup', () => {
 		await q.idle();
 		expect(lookup).not.toHaveBeenCalled();
 		expect((await db.books.get(b.id))?.lookupStatus).toBe('manual');
+	});
+});
+
+describe('work details', () => {
+	const work: WorkInfo = { workKey: 'OL1W', originalTitle: 'Orig', subjects: ['Habit'] };
+
+	it('are fetched after a lookup finishes', async () => {
+		const b = await mk();
+		const fetchWork = vi.fn(async () => work);
+		const q = createLookupQueue({
+			lookup: async () => found(),
+			cacheCover: async () => null,
+			fetchWork
+		});
+		q.enqueueLookup(b.id);
+		await q.idle();
+		const after = await db.books.get(b.id);
+		expect(fetchWork).toHaveBeenCalledWith('9780140328721');
+		expect(after).toMatchObject({ workKey: 'OL1W', originalTitle: 'Orig', subjects: ['Habit'] });
+		expect(after?.workCheckedAt).toBeGreaterThan(0);
+	});
+
+	it('are filled in for older books by retryPending, once', async () => {
+		const b = await createBook({ isbn13: '9780140328721', lookupStatus: 'manual' });
+		await createBook({ title: 'no isbn', lookupStatus: 'manual' });
+		const fetchWork = vi.fn(async () => null);
+		const q = createLookupQueue({ cacheCover: async () => null, fetchWork });
+		await q.retryPending();
+		await q.idle();
+		expect(fetchWork).toHaveBeenCalledTimes(1);
+		expect((await db.books.get(b.id))?.workCheckedAt).toBeGreaterThan(0);
+		await q.retryPending();
+		await q.idle();
+		expect(fetchWork).toHaveBeenCalledTimes(1);
+	});
+
+	it('stay unchecked when offline, and are refetched after an ISBN change', async () => {
+		const b = await createBook({ isbn13: '9780140328721', lookupStatus: 'manual' });
+		const fetchWork = vi.fn(async () => {
+			throw new Error('offline');
+		});
+		const q = createLookupQueue({ cacheCover: async () => null, fetchWork });
+		await q.retryPending();
+		await q.idle();
+		expect((await db.books.get(b.id))?.workCheckedAt).toBeNull();
+
+		await updateBook(b.id, { workKey: 'OL1W', subjects: ['x'], workCheckedAt: 5 });
+		await updateBook(b.id, { isbn13: '9780306406157' });
+		expect(await db.books.get(b.id)).toMatchObject({
+			workKey: null,
+			subjects: [],
+			workCheckedAt: null
+		});
 	});
 });

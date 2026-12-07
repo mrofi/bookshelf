@@ -122,6 +122,53 @@ export async function fetchOpenLibrary(
 	});
 }
 
+export interface WorkInfo {
+	workKey: string | null;
+	originalTitle: string;
+	subjects: string[];
+}
+
+/** "/works/OL17930368W" → "OL17930368W" */
+function olId(v: unknown): string | null {
+	const m = /\/(?:works|books)\/(OL\d+[WM])$/.exec(str(v));
+	return m ? m[1] : null;
+}
+
+/**
+ * The Open Library work behind an ISBN: the id its editions and translations share, the
+ * "translation of" title, and the work's subjects. Null when Open Library doesn't know
+ * the ISBN; NetworkError when it can't be asked.
+ */
+export async function fetchOpenLibraryWork(
+	isbn13: string,
+	fetchFn: FetchFn = fetch
+): Promise<WorkInfo | null> {
+	let edition: Record<string, unknown>;
+	try {
+		edition = (await getJson(`https://openlibrary.org/isbn/${isbn13}.json`, fetchFn)) as Record<
+			string,
+			unknown
+		>;
+	} catch (e) {
+		if (e instanceof NetworkError && e.message.startsWith('HTTP 404')) return null;
+		throw e;
+	}
+	if (!edition || typeof edition !== 'object') return null;
+	const works = Array.isArray(edition.works) ? (edition.works as { key?: unknown }[]) : [];
+	const workKey = olId(works[0]?.key);
+	let subjects = names(edition.subjects);
+	let originalTitle = str(edition.translation_of);
+	if (workKey) {
+		const work = (await getJson(
+			`https://openlibrary.org/works/${workKey}.json`,
+			fetchFn
+		)) as Record<string, unknown> | null;
+		subjects = [...subjects, ...names(work?.subjects)];
+		originalTitle ||= str(work?.translation_of);
+	}
+	return { workKey, originalTitle, subjects: [...new Set(subjects)] };
+}
+
 type VolumeInfo = Record<string, unknown>;
 
 function parseGoogleVolume(v: VolumeInfo): Meta {

@@ -32,6 +32,14 @@ export interface Book {
 	duplicateDismissedWith: string[];
 	titleKey: string;
 	authorKeys: string[];
+	/** Open Library work id (e.g. "OL17930368W"): shared by a book's editions and translations. */
+	workKey: string | null;
+	/** "Translation of" title from Open Library, when this edition is a translation. */
+	originalTitle: string;
+	/** Topics from Open Library's work record (raw; see related.ts for matching). */
+	subjects: string[];
+	/** When the work details were fetched (null = not yet; refetched after an ISBN change). */
+	workCheckedAt: number | null;
 }
 
 export interface Photo {
@@ -97,6 +105,18 @@ export class BookshelfDB extends Dexie {
 						b.description = htmlToText(b.description);
 						b.updatedAt = now;
 					}
+				});
+		});
+		// v3: work details for "Related on your shelf", filled in later by the lookup queue.
+		this.version(3).upgrade(async (tx) => {
+			await tx
+				.table<Book, string>('books')
+				.toCollection()
+				.modify((b) => {
+					b.workKey ??= null;
+					b.originalTitle ??= '';
+					b.subjects ??= [];
+					b.workCheckedAt ??= null;
 				});
 		});
 	}

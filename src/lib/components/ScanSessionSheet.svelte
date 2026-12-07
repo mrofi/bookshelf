@@ -4,6 +4,8 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import BookCard from '#lib/components/BookCard.svelte';
+	import { listBooks } from '#lib/db/books.js';
+	import { findRelated } from '#lib/related.js';
 	import ListIcon from '@lucide/svelte/icons/list';
 	import { t } from '#lib/i18n/index.svelte.js';
 
@@ -19,6 +21,13 @@
 		[] as Book[],
 		() => ids.length
 	);
+
+	const shelf = live(() => listBooks(), [] as Book[]);
+	const relatedTitles = (b: Book) =>
+		findRelated(b, shelf.value)
+			.map((r) => r.book.title || t('book.untitled'))
+			.slice(0, 3)
+			.join(', ');
 
 	$effect(() => {
 		onbooks?.(books.value);
@@ -44,7 +53,15 @@
 		</Sheet.Header>
 		<div class="flex flex-col gap-2 px-4 pb-6">
 			{#each books.value as book (book.id)}
-				<BookCard {book} view="list" />
+				{@const rel = relatedTitles(book)}
+				<div class="flex flex-col gap-1">
+					<BookCard {book} view="list" />
+					{#if rel}
+						<p class="px-1 text-xs text-muted-foreground">
+							{t('related.scanNote', { titles: rel })}
+						</p>
+					{/if}
+				</div>
 			{:else}
 				<p class="py-6 text-center text-sm text-muted-foreground">{t('scan.session.empty')}</p>
 			{/each}

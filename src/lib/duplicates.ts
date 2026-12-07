@@ -8,7 +8,7 @@ export interface DupBook {
 	duplicateDismissedWith: string[];
 }
 
-function normalize(s: string): string {
+export function normalize(s: string): string {
 	return s
 		.normalize('NFD')
 		.replace(/\p{M}/gu, '')

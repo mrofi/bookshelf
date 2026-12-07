@@ -20,6 +20,15 @@ export const en = {
 		reload: 'Reload',
 		home: 'Go to library'
 	},
+	related: {
+		title: 'Related on your shelf',
+		scanNote: 'Related on your shelf: {titles}',
+		kind: {
+			same: 'Same book, other edition',
+			translation: 'Translation',
+			topic: 'Similar topic'
+		}
+	},
 	common: {
 		comingSoon: 'Coming soon',
 		emptyShelf: 'This shelf is still empty.'
@@ -351,6 +360,7 @@ export const en = {
 		googleKeyFailed: 'Google rejected the request: {message}',
 		about: 'About',
 		version: 'Version {version}',
+		build: 'built {build}',
 		backupError: {
 			invalid_zip: 'This file is not a valid backup zip.',
 			wrong_app: 'This backup belongs to a different app.',

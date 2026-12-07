@@ -28,3 +28,29 @@ describe('schema v2 upgrade', () => {
 		db.close();
 	});
 });
+
+describe('schema v3 upgrade', () => {
+	it('gives existing books empty work details, to be fetched later', async () => {
+		await Dexie.delete('bookshelf');
+		const v1 = new Dexie('bookshelf');
+		v1.version(1).stores({
+			books: 'id, isbn13, updatedAt, deletedAt, *tags, titleKey',
+			photos: 'id, bookId',
+			labels: 'id, order',
+			labelValues: 'id, labelId',
+			settings: 'key'
+		});
+		await v1.table('books').put({ id: 'a', description: '', updatedAt: 1, tags: [] });
+		v1.close();
+
+		const db = new BookshelfDB();
+		expect(await db.books.get('a')).toMatchObject({
+			workKey: null,
+			originalTitle: '',
+			subjects: [],
+			workCheckedAt: null,
+			updatedAt: 1
+		});
+		db.close();
+	});
+});

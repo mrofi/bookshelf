@@ -66,6 +66,10 @@ export function newBook(partial: Partial<Book> = {}): Book {
 		duplicateDismissedWith: [],
 		titleKey: '',
 		authorKeys: [],
+		workKey: null,
+		originalTitle: '',
+		subjects: [],
+		workCheckedAt: null,
 		...defined(partial)
 	});
 }
@@ -83,8 +87,17 @@ export async function updateBook(id: string, patch: Partial<Book>): Promise<Book
 	return db.transaction('rw', db.books, async () => {
 		const existing = await db.books.get(id);
 		if (!existing) throw new Error(`Book not found: ${id}`);
+		// Another ISBN is another edition: its work details must be fetched again.
+		const isbnChanged =
+			patch.isbn13 !== undefined &&
+			(patch.isbn13 || null) !== existing.isbn13 &&
+			patch.workCheckedAt === undefined;
+		const resetWork: Partial<Book> = isbnChanged
+			? { workKey: null, originalTitle: '', subjects: [], workCheckedAt: null }
+			: {};
 		const next = withDerived({
 			...existing,
+			...resetWork,
 			...defined(patch),
 			id: existing.id,
 			createdAt: existing.createdAt,

@@ -10,7 +10,7 @@ import {
 	testGoogleBooksKey
 } from './providers.js';
 import { applyMeta, lookupIsbn, mergeMeta } from './merge.js';
-import { amazonCoverUrl } from './providers.js';
+import { amazonCoverUrl, fetchOpenLibraryWork } from './providers.js';
 import olHit from './fixtures/ol-hit.json';
 import olEmpty from './fixtures/ol-empty.json';
 import gbHit from './fixtures/gb-hit.json';
@@ -327,5 +327,33 @@ describe('Amazon cover fallback', () => {
 		expect(r.status === 'found' && r.meta.coverUrl).toBe(amazonCoverUrl(ISBN));
 		const withCover = await lookupIsbn(ISBN, fakeFetch(olHit, gbEmpty));
 		expect(withCover.status === 'found' && withCover.meta.coverUrl).toContain('openlibrary');
+	});
+});
+
+describe('fetchOpenLibraryWork', () => {
+	it('reads the work id, translation title and subjects of edition and work', async () => {
+		const fetchFn = vi.fn(async (input: RequestInfo | URL) =>
+			String(input).includes('/isbn/')
+				? respond({
+						works: [{ key: '/works/OL17930368W' }],
+						translation_of: 'Atomic habits',
+						subjects: ['Habit']
+					})
+				: respond({ subjects: ['Habit', 'Personal Growth'] })
+		) as unknown as typeof fetch;
+		expect(await fetchOpenLibraryWork(ISBN, fetchFn)).toEqual({
+			workKey: 'OL17930368W',
+			originalTitle: 'Atomic habits',
+			subjects: ['Habit', 'Personal Growth']
+		});
+	});
+
+	it('returns null for an unknown ISBN and throws when offline', async () => {
+		expect(await fetchOpenLibraryWork(ISBN, async () => respond({}, 404))).toBeNull();
+		await expect(
+			fetchOpenLibraryWork(ISBN, async () => {
+				throw new TypeError('offline');
+			})
+		).rejects.toBeInstanceOf(NetworkError);
 	});
 });

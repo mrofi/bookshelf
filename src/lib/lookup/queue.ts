@@ -3,10 +3,13 @@ import { updateBook } from '#lib/db/books.js';
 import { cacheCover } from './cover.js';
 import { getGoogleBooksApiKey } from '#lib/db/settings.js';
 import { applyMeta, lookupIsbn, type LookupResult } from './merge.js';
+import { fetchOpenLibraryWork, type WorkInfo } from './providers.js';
 
 export interface QueueDeps {
 	lookup: (isbn13: string) => Promise<LookupResult>;
 	cacheCover: (bookId: string, url: string) => Promise<string | null>;
+	/** Null when the ISBN is unknown; throws when the source can't be reached. */
+	fetchWork: (isbn13: string) => Promise<WorkInfo | null>;
 	sleep: (ms: number) => Promise<void>;
 	concurrency: number;
 	backoffMs: number[];
@@ -14,19 +17,23 @@ export interface QueueDeps {
 	retryIntervalMs: number;
 	/** Max cover re-downloads queued per retryPending run. */
 	coverRetryLimit: number;
+	/** Max work-detail fetches queued per retryPending run (fills older books gradually). */
+	workRetryLimit: number;
 }
 
-type Job = { kind: 'lookup' | 'cover'; id: string };
+type Job = { kind: 'lookup' | 'cover' | 'work'; id: string };
 const jobKey = (j: Job) => `${j.kind}:${j.id}`;
 
 const defaultDeps: QueueDeps = {
 	lookup: async (isbn) => lookupIsbn(isbn, fetch, await getGoogleBooksApiKey()),
 	cacheCover: (id, url) => cacheCover(id, url),
+	fetchWork: (isbn) => fetchOpenLibraryWork(isbn),
 	sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
 	concurrency: 2,
 	backoffMs: [2000, 8000, 30000],
 	retryIntervalMs: 3 * 60 * 1000,
-	coverRetryLimit: 20
+	coverRetryLimit: 20,
+	workRetryLimit: 20
 };
 
 export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
@@ -54,6 +61,34 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		if (!needsCover(book)) return;
 		coverAttempts.set(id, (coverAttempts.get(id) ?? 0) + 1);
 		await deps.cacheCover(id, book.coverUrl);
+	}
+
+	function needsWork(b: Book | undefined): b is Book & { isbn13: string } {
+		return (
+			!!b &&
+			b.deletedAt === null &&
+			!!b.isbn13 &&
+			b.lookupStatus !== 'pending' &&
+			// `!` also covers books restored from backups made before this field existed
+			!b.workCheckedAt
+		);
+	}
+
+	async function processWork(id: string): Promise<void> {
+		const book = await db.books.get(id);
+		if (!needsWork(book)) return;
+		const isbn = book.isbn13;
+		const info = await deps.fetchWork(isbn); // throws when offline: try again later
+		await db.transaction('rw', db.books, async () => {
+			const fresh = await db.books.get(id);
+			if (!fresh || fresh.isbn13 !== isbn) return; // ISBN edited meanwhile
+			await updateBook(id, {
+				workKey: info?.workKey ?? null,
+				originalTitle: info?.originalTitle ?? '',
+				subjects: info?.subjects ?? [],
+				workCheckedAt: Date.now()
+			});
+		});
 	}
 
 	async function processLookup(id: string): Promise<void> {
@@ -84,13 +119,19 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 			return coverUrl && !fresh.coverBlobId ? coverUrl : null;
 		});
 		if (outcome) await deps.cacheCover(id, outcome);
+		enqueue({ kind: 'work', id });
 	}
 
 	function pump(): void {
 		while (active < deps.concurrency && waiting.length > 0) {
 			const job = waiting.shift()!;
 			active++;
-			(job.kind === 'lookup' ? processLookup(job.id) : processCover(job.id))
+			(job.kind === 'lookup'
+				? processLookup(job.id)
+				: job.kind === 'cover'
+					? processCover(job.id)
+					: processWork(job.id)
+			)
 				.catch(() => {
 					// leave the book as is; the next retryPending picks it up
 				})
@@ -125,9 +166,13 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 	 * queued or in flight are not queued twice; with nothing to do this is a no-op.
 	 */
 	async function retryPending(): Promise<void> {
-		const [pending, coverless] = await Promise.all([
+		const [pending, coverless, workless] = await Promise.all([
 			db.books.filter((b) => b.deletedAt === null && b.lookupStatus === 'pending').toArray(),
-			db.books.filter((b) => needsCover(b)).toArray()
+			db.books.filter((b) => needsCover(b)).toArray(),
+			db.books
+				.filter((b) => needsWork(b))
+				.limit(deps.workRetryLimit)
+				.toArray()
 		]);
 		for (const b of pending) enqueueLookup(b.id);
 		if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -141,6 +186,7 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 			.sort((a, b) => (coverAttempts.get(a.id) ?? 0) - (coverAttempts.get(b.id) ?? 0))
 			.slice(0, deps.coverRetryLimit)
 			.forEach((b) => enqueue({ kind: 'cover', id: b.id }));
+		for (const b of workless) enqueue({ kind: 'work', id: b.id });
 	}
 
 	/**

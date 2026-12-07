@@ -22,6 +22,7 @@
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import BookCover from '#lib/components/BookCover.svelte';
 	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
+	import RelatedBooks from '#lib/components/RelatedBooks.svelte';
 	import { db, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
 	import { listBooks, softDeleteBook, updateBook } from '#lib/db/books.js';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
@@ -322,6 +323,8 @@
 				<p class="text-sm text-muted-foreground">{t('book.noPhotos')}</p>
 			{/if}
 		</section>
+
+		<RelatedBooks {book} shelf={allBooks.value} />
 	{/if}
 </div>
 
