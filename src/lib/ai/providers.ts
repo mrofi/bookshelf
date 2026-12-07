@@ -18,6 +18,23 @@ export const DEFAULT_MODELS: Record<ProviderId, string> = {
 	openrouter: 'openai/gpt-6-luna'
 };
 
+/**
+ * Shown in the model dropdown even before a key is entered (or if the provider's
+ * model list can't be loaded). All of these can search the web. Best first.
+ */
+export const SUGGESTED_MODELS: Record<ProviderId, string[]> = {
+	gemini: [
+		'gemini-4-hydrogen',
+		'gemini-4-carbon',
+		'gemini-4-neon',
+		'gemini-3.8-flash',
+		'gemini-3.5-flash-lite'
+	],
+	claude: ['claude-opus-5-5', 'claude-fable-5-2', 'claude-sonnet-5-5', 'claude-haiku-5-5'],
+	openai: ['gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-6.1-terra', 'gpt-6-luna'],
+	openrouter: ['openai/gpt-6-luna']
+};
+
 /** Where each provider's keys are created, for the Settings help links. */
 export const KEY_PAGES: Record<ProviderId, string> = {
 	gemini: 'https://aistudio.google.com/apikey',

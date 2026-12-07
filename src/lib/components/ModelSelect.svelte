@@ -1,5 +1,10 @@
 <script lang="ts">
-	import { DEFAULT_MODELS, listModels, type ProviderId } from '#lib/ai/providers.js';
+	import {
+		DEFAULT_MODELS,
+		SUGGESTED_MODELS,
+		listModels,
+		type ProviderId
+	} from '#lib/ai/providers.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
 	let {
@@ -33,7 +38,9 @@
 		return () => clearTimeout(timer);
 	});
 
-	const known = $derived([...new Set([DEFAULT_MODELS[provider], ...models])]);
+	const suggested = $derived(SUGGESTED_MODELS[provider]);
+	const more = $derived(models.filter((m) => !suggested.includes(m)));
+	const known = $derived([DEFAULT_MODELS[provider], ...suggested, ...more]);
 	const custom = $derived(typing || (!!value && !known.includes(value)));
 	const selected = $derived(custom ? OTHER : value);
 
@@ -56,9 +63,18 @@
 		class="h-9 min-w-0 rounded-md border border-input bg-background px-2 text-sm"
 	>
 		<option value="">{t('ai.modelDefault', { model: DEFAULT_MODELS[provider] })}</option>
-		{#each known as m (m)}
-			<option value={m}>{m}</option>
-		{/each}
+		<optgroup label={t('ai.modelsSuggested')}>
+			{#each suggested as m (m)}
+				<option value={m}>{m}</option>
+			{/each}
+		</optgroup>
+		{#if more.length}
+			<optgroup label={t('ai.modelsForKey')}>
+				{#each more as m (m)}
+					<option value={m}>{m}</option>
+				{/each}
+			</optgroup>
+		{/if}
 		<option value={OTHER}>{t('ai.modelOther')}</option>
 	</select>
 	{#if custom}

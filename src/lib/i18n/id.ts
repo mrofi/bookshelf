@@ -47,6 +47,8 @@ export const id: Dictionary = {
 		keyPlaceholder: 'Kunci API',
 		keyFor: 'Kunci API untuk {provider}',
 		modelFor: 'Model untuk {provider}',
+		modelsSuggested: 'Disarankan',
+		modelsForKey: 'Model lain untuk kunci kamu',
 		modelDefault: 'Bawaan ({model})',
 		modelOther: 'Lainnya… (ketik nama model)',
 		modelsLoading: 'Memuat model yang bisa dipakai kunci ini…',

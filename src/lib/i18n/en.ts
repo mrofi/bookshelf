@@ -45,6 +45,8 @@ export const en = {
 		keyPlaceholder: 'API key',
 		keyFor: 'API key for {provider}',
 		modelFor: 'Model for {provider}',
+		modelsSuggested: 'Recommended',
+		modelsForKey: 'More models for your key',
 		modelDefault: 'Default ({model})',
 		modelOther: 'Other… (type a model name)',
 		modelsLoading: 'Loading the models this key can use…',
