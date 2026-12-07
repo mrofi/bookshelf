@@ -1,0 +1,15 @@
+{
+	// Copy to wrangler.jsonc (git-ignored) and fill in your own names. See README → Deploy.
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "my-bookshelf",
+	"compatibility_date": "2026-12-01",
+	// Optional: serve from your own domain (the zone must be on the same Cloudflare account).
+	// Remove this to use only <name>.<your-subdomain>.workers.dev.
+	"routes": [{ "pattern": "books.example.com", "custom_domain": true }],
+	// Static SPA: no Worker script, only the built files. Unknown paths (deep links like
+	// /book/<id>) get index.html so the client router handles them.
+	"assets": {
+		"directory": "./build",
+		"not_found_handling": "single-page-application"
+	}
+}

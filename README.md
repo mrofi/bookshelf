@@ -86,12 +86,21 @@ glyph.
 
 ## Deploy
 
-The app is served from Cloudflare Workers as static assets (`wrangler.jsonc`):
-https://gaharu-bookshelf.pagebase.my.id
+The app is a static SPA, so it deploys to Cloudflare Workers as static assets (no server code).
+Your deployment's settings live in `wrangler.jsonc`, which is git-ignored so each person keeps
+their own.
 
-```sh
-pnpm run deploy   # builds (without the .env.local Google key) and runs wrangler deploy
-```
+1. Log in to Cloudflare: `pnpm exec wrangler login`.
+2. Create your config: `cp wrangler.example.jsonc wrangler.jsonc`, then set `name` (it becomes
+   `<name>.<your-subdomain>.workers.dev`).
+3. Optional, your own domain: add it to the same Cloudflare account (dashboard → Add a domain,
+   or `cf zones create --name example.com --type full`), switch the domain's nameservers at
+   your registrar to the two Cloudflare gives you, and set `routes[0].pattern` to the hostname
+   you want (e.g. `books.example.com`). Remove `routes` to skip this. Cloudflare issues the
+   HTTPS certificate once the domain is active.
+4. Deploy: `pnpm run deploy` (not `pnpm deploy`, which is a different pnpm command). It builds
+   and runs `wrangler deploy`.
 
-The build leaves out `VITE_GOOGLE_BOOKS_API_KEY` so the key isn't published; enter it in
-Settings on the live site instead.
+The deploy build leaves out `VITE_GOOGLE_BOOKS_API_KEY` from `.env.local`, so your key isn't
+published inside the site. Enter it in Settings on the live site instead, and if the key is
+restricted to websites, add your live address (e.g. `https://books.example.com/*`) to it.
