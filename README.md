@@ -37,7 +37,9 @@ and the cover is saved on the device. Google Books is used without an API key, w
 shared daily quota: on busy days it may answer `429 Too Many Requests`. That is treated like a
 network error. If Open Library found the book, its data is used; otherwise the book stays
 "pending" and is retried later (when you come back online, when you return to the app, and every
-few minutes). Books that neither source knows (common for local Indonesian titles) get a
+few minutes). Google's `isbn:` search misses many editions (and sometimes returns nothing at
+all), so when it comes back empty the app asks Google's Dynamic Links endpoint for the book's
+Google Books ID and fetches that volume directly. Books that neither source knows (common for local Indonesian titles) get a
 **Search on Google** button on their detail page, so you can find the details and fill them in.
 
 #### Google Books API key

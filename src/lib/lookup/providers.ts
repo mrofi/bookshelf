@@ -1,4 +1,6 @@
 import type { Book } from '#lib/db/schema.js';
+import { isbn10to13, isValidIsbn10 } from '#lib/isbn.js';
+import { jsonp } from './jsonp.js';
 
 export type Meta = Partial<
 	Pick<
@@ -107,19 +109,9 @@ export async function fetchOpenLibrary(
 	});
 }
 
-export async function fetchGoogleBooks(
-	isbn13: string,
-	fetchFn: FetchFn = fetch,
-	apiKey?: string
-): Promise<Meta | null> {
-	const key = apiKey?.trim();
-	const keyParam = key ? `&key=${encodeURIComponent(key)}` : '';
-	const json = (await getJson(
-		`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}${keyParam}`,
-		fetchFn
-	)) as { items?: { volumeInfo?: Record<string, unknown> }[] } | null;
-	const v = json?.items?.[0]?.volumeInfo;
-	if (!v) return null;
+type VolumeInfo = Record<string, unknown>;
+
+function parseGoogleVolume(v: VolumeInfo): Meta {
 	const pages = v.pageCount;
 	const thumb = str((v.imageLinks as { thumbnail?: unknown } | undefined)?.thumbnail);
 	return compact({
@@ -134,6 +126,59 @@ export async function fetchGoogleBooks(
 		categories: names(v.categories),
 		coverUrl: thumb ? thumb.replace(/^http:/, 'https:') : undefined
 	});
+}
+
+/** True unless the volume lists ISBNs and none of them is `isbn13`. */
+function volumeMatches(v: VolumeInfo, isbn13: string): boolean {
+	const ids = Array.isArray(v.industryIdentifiers)
+		? (v.industryIdentifiers as { type?: unknown; identifier?: unknown }[])
+		: [];
+	const isbns = ids
+		.map((i) => str(i.identifier).replace(/-/g, '').toUpperCase())
+		.filter(Boolean)
+		.map((s) => (s.length === 10 && isValidIsbn10(s) ? isbn10to13(s) : s));
+	return isbns.length === 0 || isbns.includes(isbn13);
+}
+
+/**
+ * Google's Dynamic Links endpoint maps an ISBN to a Google Books volume id even when the
+ * Books API's `isbn:` search misses it (common for Indonesian editions, and the search has
+ * returned nothing at all for long stretches). It is JSONP-only.
+ */
+async function resolveGoogleVolumeId(isbn13: string): Promise<string | null> {
+	let data: unknown;
+	try {
+		data = await jsonp(`https://books.google.com/books?bibkeys=ISBN:${isbn13}&jscmd=viewapi`);
+	} catch (e) {
+		throw new NetworkError(e instanceof Error ? e.message : 'Dynamic Links failed');
+	}
+	const entry = (data as Record<string, { info_url?: unknown }> | null)?.[`ISBN:${isbn13}`];
+	const m = /[?&]id=([\w-]+)/.exec(str(entry?.info_url));
+	return m ? m[1] : null;
+}
+
+export async function fetchGoogleBooks(
+	isbn13: string,
+	fetchFn: FetchFn = fetch,
+	apiKey?: string
+): Promise<Meta | null> {
+	const key = apiKey?.trim();
+	const keyParam = key ? `key=${encodeURIComponent(key)}` : '';
+	const json = (await getJson(
+		`https://www.googleapis.com/books/v1/volumes?q=isbn:${isbn13}${keyParam && `&${keyParam}`}`,
+		fetchFn
+	)) as { items?: { volumeInfo?: VolumeInfo }[] } | null;
+	const hit = json?.items?.[0]?.volumeInfo;
+	if (hit) return parseGoogleVolume(hit);
+
+	const id = await resolveGoogleVolumeId(isbn13);
+	if (!id) return null;
+	const vol = (await getJson(
+		`https://www.googleapis.com/books/v1/volumes/${encodeURIComponent(id)}${keyParam && `?${keyParam}`}`,
+		fetchFn
+	)) as { volumeInfo?: VolumeInfo } | null;
+	const v = vol?.volumeInfo;
+	return v && volumeMatches(v, isbn13) ? parseGoogleVolume(v) : null;
 }
 
 /** A well-known ISBN used only to check that a Google Books key works. */

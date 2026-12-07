@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { jsonp } from './jsonp.js';
 import type { Book } from '#lib/db/schema.js';
 import { newBook } from '#lib/db/books.js';
 import {
@@ -15,6 +16,14 @@ import gbHit from './fixtures/gb-hit.json';
 import gbEmpty from './fixtures/gb-empty.json';
 
 const ISBN = '9780140328721';
+
+vi.mock('./jsonp.js', () => ({ jsonp: vi.fn() }));
+const jsonpMock = vi.mocked(jsonp);
+beforeEach(() => {
+	// By default Dynamic Links knows nothing, so the fallback finds nothing.
+	jsonpMock.mockReset();
+	jsonpMock.mockResolvedValue({});
+});
 
 function respond(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), { status });
@@ -211,5 +220,85 @@ describe('testGoogleBooksKey', () => {
 	it('reports an offline failure', async () => {
 		const r = await testGoogleBooksKey('k', fakeFetch(olEmpty, new TypeError('Failed to fetch')));
 		expect(r).toEqual({ ok: false, message: 'Failed to fetch' });
+	});
+});
+
+describe('Google Books fallback via Dynamic Links', () => {
+	const ID = 'gc62CwAAQBAJ';
+	const RUMI = '9786023850914';
+	const dynamicLinks = {
+		[`ISBN:${RUMI}`]: {
+			bib_key: `ISBN:${RUMI}`,
+			info_url: `https://books.google.com/books?id=${ID}&source=gbs_ViewAPI`
+		}
+	};
+	const volume = {
+		id: ID,
+		volumeInfo: {
+			title: 'Mereguk Cinta Rumi',
+			authors: ['Haidar Bagir'],
+			publisher: 'Noura Books',
+			industryIdentifiers: [
+				{ type: 'ISBN_10', identifier: '602385091X' },
+				{ type: 'ISBN_13', identifier: RUMI }
+			]
+		}
+	};
+
+	function routed(byVolume: unknown = volume) {
+		const urls: string[] = [];
+		const f = (async (input: RequestInfo | URL) => {
+			const url = String(input);
+			urls.push(url);
+			if (url.includes('openlibrary.org')) return respond({});
+			if (url.includes(`/volumes/${ID}`)) return respond(byVolume);
+			return respond({ totalItems: 0 }); // the broken isbn: search
+		}) as typeof fetch;
+		return { urls, f };
+	}
+
+	it('resolves the volume id when the isbn: search is empty', async () => {
+		jsonpMock.mockResolvedValue(dynamicLinks);
+		const { urls, f } = routed();
+		const m = await fetchGoogleBooks(RUMI, f, 'k');
+		expect(m).toMatchObject({ title: 'Mereguk Cinta Rumi', authors: ['Haidar Bagir'] });
+		expect(jsonpMock).toHaveBeenCalledWith(
+			`https://books.google.com/books?bibkeys=ISBN:${RUMI}&jscmd=viewapi`
+		);
+		expect(urls.find((u) => u.includes(`/volumes/${ID}`))).toContain('key=k');
+	});
+
+	it('is used by lookupIsbn so the book is found', async () => {
+		jsonpMock.mockResolvedValue(dynamicLinks);
+		const r = await lookupIsbn(RUMI, routed().f, 'k');
+		expect(r.status).toBe('found');
+		if (r.status === 'found') expect(r.meta.publisher).toBe('Noura Books');
+	});
+
+	it('returns null when Dynamic Links does not know the ISBN', async () => {
+		const { urls, f } = routed();
+		expect(await fetchGoogleBooks(RUMI, f)).toBeNull();
+		expect(urls.some((u) => u.includes('/volumes/'))).toBe(false);
+	});
+
+	it('rejects a volume whose ISBNs do not match', async () => {
+		jsonpMock.mockResolvedValue(dynamicLinks);
+		const other = {
+			volumeInfo: {
+				title: 'Other',
+				industryIdentifiers: [{ type: 'ISBN_13', identifier: '9780743273565' }]
+			}
+		};
+		expect(await fetchGoogleBooks(RUMI, routed(other).f)).toBeNull();
+	});
+
+	it('treats a failed Dynamic Links call as a network error (retried later)', async () => {
+		jsonpMock.mockRejectedValue(new Error('script error'));
+		await expect(fetchGoogleBooks(RUMI, routed().f)).rejects.toBeInstanceOf(NetworkError);
+	});
+
+	it('does not call Dynamic Links when the search already found the book', async () => {
+		await fetchGoogleBooks(ISBN, fakeFetch(olEmpty, gbHit));
+		expect(jsonpMock).not.toHaveBeenCalled();
 	});
 });
