@@ -311,6 +311,10 @@ export const id: Dictionary = {
 		googleKeySave: 'Simpan key',
 		googleKeySaved: 'API key disimpan. Mencari ulang buku yang tertunda.',
 		googleKeyCleared: 'API key dihapus.',
+		googleKeyTest: 'Uji',
+		googleKeyTesting: 'Menguji…',
+		googleKeyWorks: 'Key berfungsi. Google Books menjawab.',
+		googleKeyFailed: 'Google menolak permintaan: {message}',
 		about: 'Tentang',
 		version: 'Versi {version}',
 		backupError: {

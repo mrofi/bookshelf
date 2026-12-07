@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Book } from '#lib/db/schema.js';
 import { newBook } from '#lib/db/books.js';
-import { FETCH_TIMEOUT_MS, fetchGoogleBooks, fetchOpenLibrary, NetworkError } from './providers.js';
+import {
+	FETCH_TIMEOUT_MS,
+	fetchGoogleBooks,
+	fetchOpenLibrary,
+	NetworkError,
+	testGoogleBooksKey
+} from './providers.js';
 import { applyMeta, lookupIsbn, mergeMeta } from './merge.js';
 import olHit from './fixtures/ol-hit.json';
 import olEmpty from './fixtures/ol-empty.json';
@@ -181,5 +187,29 @@ describe('applyMeta', () => {
 		const patch = applyMeta(book, { title: 'API Title', authors: ['Someone'] });
 		expect(patch.authors).toEqual(['Someone']);
 		expect('title' in patch).toBe(false);
+	});
+});
+
+describe('testGoogleBooksKey', () => {
+	it('reports success with the matched title', async () => {
+		const r = await testGoogleBooksKey('k', fakeFetch(olEmpty, gbHit));
+		expect(r).toEqual({ ok: true, title: 'Fantastic Mr Fox' });
+	});
+
+	it('surfaces Google’s own error message', async () => {
+		const f = (async () =>
+			respond(
+				{ error: { code: 403, message: 'Requests from referer http://x/ are blocked.' } },
+				403
+			)) as typeof fetch;
+		expect(await testGoogleBooksKey('k', f)).toEqual({
+			ok: false,
+			message: 'HTTP 403: Requests from referer http://x/ are blocked.'
+		});
+	});
+
+	it('reports an offline failure', async () => {
+		const r = await testGoogleBooksKey('k', fakeFetch(olEmpty, new TypeError('Failed to fetch')));
+		expect(r).toEqual({ ok: false, message: 'Failed to fetch' });
 	});
 });

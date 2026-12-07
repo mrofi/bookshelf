@@ -43,7 +43,17 @@ async function getJson(url: string, fetchFn: FetchFn): Promise<unknown> {
 	} catch (e) {
 		throw new NetworkError(e instanceof Error ? e.message : 'fetch failed');
 	}
-	if (!res.ok) throw new NetworkError(`HTTP ${res.status}`);
+	if (!res.ok) {
+		// Google explains rejections (bad key, blocked referrer, API disabled) in error.message.
+		let detail = '';
+		try {
+			const body = (await res.json()) as { error?: { message?: unknown } } | null;
+			detail = str(body?.error?.message);
+		} catch {
+			/* not JSON */
+		}
+		throw new NetworkError(detail ? `HTTP ${res.status}: ${detail}` : `HTTP ${res.status}`);
+	}
 	try {
 		return await res.json();
 	} catch {
@@ -124,4 +134,22 @@ export async function fetchGoogleBooks(
 		categories: names(v.categories),
 		coverUrl: thumb ? thumb.replace(/^http:/, 'https:') : undefined
 	});
+}
+
+/** A well-known ISBN used only to check that a Google Books key works. */
+const KEY_TEST_ISBN = '9780140328721';
+
+export type KeyTestResult = { ok: true; title: string } | { ok: false; message: string };
+
+/** Calls Google Books once with `apiKey` and reports Google's own error text on failure. */
+export async function testGoogleBooksKey(
+	apiKey: string,
+	fetchFn: FetchFn = fetch
+): Promise<KeyTestResult> {
+	try {
+		const m = await fetchGoogleBooks(KEY_TEST_ISBN, fetchFn, apiKey);
+		return { ok: true, title: m?.title ?? '' };
+	} catch (e) {
+		return { ok: false, message: e instanceof Error ? e.message : String(e) };
+	}
 }

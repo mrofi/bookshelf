@@ -309,6 +309,10 @@ export const en = {
 		googleKeySave: 'Save key',
 		googleKeySaved: 'API key saved. Retrying pending books.',
 		googleKeyCleared: 'API key removed.',
+		googleKeyTest: 'Test',
+		googleKeyTesting: 'Testing…',
+		googleKeyWorks: 'The key works. Google Books answered.',
+		googleKeyFailed: 'Google rejected the request: {message}',
 		about: 'About',
 		version: 'Version {version}',
 		backupError: {

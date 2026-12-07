@@ -19,6 +19,7 @@
 	import { formatDate, i18n, setLocale, t, type Locale } from '#lib/i18n/index.svelte.js';
 	import { requestPersist, storageInfo } from '#lib/storage.js';
 	import { retryPending } from '#lib/lookup/queue.js';
+	import { testGoogleBooksKey, type KeyTestResult } from '#lib/lookup/providers.js';
 
 	const DAY = 24 * 60 * 60 * 1000;
 	const STALE_AFTER = 30 * DAY;
@@ -37,6 +38,18 @@
 	onMount(async () => {
 		savedApiKey = apiKey = await getSetting<string>('googleBooksApiKey', '');
 	});
+	let testingKey = $state(false);
+	let keyTest = $state<KeyTestResult | null>(null);
+	async function testApiKey() {
+		if (testingKey || !apiKey.trim()) return;
+		testingKey = true;
+		keyTest = null;
+		try {
+			keyTest = await testGoogleBooksKey(apiKey.trim());
+		} finally {
+			testingKey = false;
+		}
+	}
 	async function saveApiKey() {
 		if (savingKey) return;
 		savingKey = true;
@@ -249,7 +262,29 @@
 				>
 					{t('settings.googleKeySave')}
 				</Button>
+				<Button
+					type="button"
+					variant="ghost"
+					onclick={testApiKey}
+					disabled={testingKey || !apiKey.trim()}
+					aria-busy={testingKey}
+				>
+					{testingKey ? t('settings.googleKeyTesting') : t('settings.googleKeyTest')}
+				</Button>
 			</div>
+			{#if keyTest}
+				<p
+					role="status"
+					class={[
+						'text-sm break-words',
+						keyTest.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive'
+					]}
+				>
+					{keyTest.ok
+						? t('settings.googleKeyWorks')
+						: t('settings.googleKeyFailed', { message: keyTest.message })}
+				</p>
+			{/if}
 			<p class="text-xs text-muted-foreground">
 				{t('settings.googleKeyHint')}
 				<a
