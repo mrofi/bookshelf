@@ -29,6 +29,7 @@
 	import { live } from '#lib/db/live.svelte.js';
 	import { recordLibraryReady } from '#lib/start-timing.js';
 	import { diag } from '#lib/diagnostics.js';
+	import { currentTransactionInfo, rawGet } from '#lib/db/raw-read.js';
 	import { isPossibleDuplicate } from '#lib/duplicates.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
 	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
@@ -49,14 +50,22 @@
 	let direct = $state.raw<{ id: string; result: { book: Book | null } } | null>(null);
 	$effect(() => {
 		const bookId = id;
-		openedAt = performance.now();
+		const opened = (openedAt = performance.now());
+		const zone = currentTransactionInfo();
+		const ms = () => Math.round(performance.now() - opened);
 		db.books
 			.get(bookId)
 			.then((b) => {
-				diag(`book page: direct read ${Math.round(performance.now() - openedAt)} ms`);
-				direct = { id: bookId, result: asResult(b) };
+				diag(`book page: dexie read ${ms()} ms (${zone})`);
+				if (direct?.id !== bookId) direct = { id: bookId, result: asResult(b) };
 			})
-			.catch((e) => diag(`book page: direct read failed: ${String(e)}`));
+			.catch((e) => diag(`book page: dexie read failed: ${String(e)}`));
+		rawGet<Book>('books', bookId)
+			.then((b) => {
+				diag(`book page: raw read ${ms()} ms`);
+				if (direct?.id !== bookId) direct = { id: bookId, result: asResult(b) };
+			})
+			.catch((e) => diag(`book page: raw read failed: ${String(e)}`));
 	});
 	$effect(() => {
 		if (result.value && liveLogged !== id) {

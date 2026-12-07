@@ -5,6 +5,7 @@ import { getGoogleBooksApiKey } from '#lib/db/settings.js';
 import { applyMeta, lookupIsbn, type LookupResult } from './merge.js';
 import { fetchOpenLibraryWork, type WorkInfo } from './providers.js';
 import { diag } from '#lib/diagnostics.js';
+import { currentTransactionInfo } from '#lib/db/raw-read.js';
 
 export interface QueueDeps {
 	lookup: (isbn13: string) => Promise<LookupResult>;
@@ -79,6 +80,7 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		const book = await db.books.get(id);
 		if (!needsWork(book)) return;
 		const isbn = book.isbn13;
+		diag(`work network (${currentTransactionInfo()})`);
 		const info = await deps.fetchWork(isbn); // throws when offline: try again later
 		await db.transaction('rw', db.books, async () => {
 			const fresh = await db.books.get(id);
@@ -101,7 +103,9 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 		}
 		let result: LookupResult = { status: 'network_error' };
 		for (let attempt = 0; ; attempt++) {
+			diag(`lookup network try ${attempt + 1} (${currentTransactionInfo()})`);
 			result = await deps.lookup(book.isbn13);
+			diag(`lookup network try ${attempt + 1}: ${result.status}`);
 			if (result.status !== 'network_error' || attempt >= deps.backoffMs.length) break;
 			await deps.sleep(deps.backoffMs[attempt]);
 		}
@@ -128,7 +132,7 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 			const job = waiting.shift()!;
 			active++;
 			const started = Date.now();
-			diag(`${job.kind} start`);
+			diag(`${job.kind} start (${currentTransactionInfo()})`);
 			(job.kind === 'lookup'
 				? processLookup(job.id)
 				: job.kind === 'cover'
