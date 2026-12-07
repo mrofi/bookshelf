@@ -3,7 +3,14 @@ import type { Dictionary } from './en.js';
 export const id: Dictionary = {
 	pwa: {
 		updateAvailable: 'Pembaruan tersedia',
-		reload: 'Muat ulang'
+		reload: 'Muat ulang',
+		install: 'Pasang aplikasi',
+		installTitle: 'Pasang aplikasi',
+		installHint:
+			'Tambahkan Bookshelf ke layar utama: terbuka seperti aplikasi, layar penuh, dan bisa dipakai offline.',
+		iosIntro: 'Di iPhone dan iPad, pasang dari Safari:',
+		iosStep1: 'Ketuk tombol Bagikan di bilah alat.',
+		iosStep2: 'Pilih “Tambah ke Layar Utama”, lalu Tambah.'
 	},
 	common: {
 		comingSoon: 'Segera hadir',

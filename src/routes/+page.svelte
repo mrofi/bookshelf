@@ -1,4 +1,5 @@
 <script lang="ts">
+	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { goto } from '$app/navigation';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
@@ -102,9 +103,13 @@
 
 <div class="flex flex-col gap-5 pb-40 md:pb-0">
 	<header class="flex flex-col gap-1">
-		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
-			{t('library.title')}
-		</h1>
+		<div class="flex items-center justify-between gap-3">
+			<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
+				{t('library.title')}
+			</h1>
+			<!-- Mobile only; on desktop the option lives in Settings. -->
+			<InstallButton class="md:hidden" />
+		</div>
 		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ''}</p>
 	</header>
 

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import InstallButton from '#lib/components/InstallButton.svelte';
+	import { installer } from '#lib/install.svelte.js';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { setMode, userPrefersMode } from 'mode-watcher';
@@ -298,6 +300,14 @@
 			</p>
 		</form>
 	</section>
+
+	{#if installer.available}
+		<section class="flex flex-col gap-3">
+			<h2 class="font-display text-xl font-semibold">{t('pwa.installTitle')}</h2>
+			<p class="text-sm text-muted-foreground">{t('pwa.installHint')}</p>
+			<div><InstallButton /></div>
+		</section>
+	{/if}
 
 	<section class="flex flex-col gap-3">
 		<h2 class="font-display text-xl font-semibold">{t('settings.storage')}</h2>

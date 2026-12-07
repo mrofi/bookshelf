@@ -1,7 +1,14 @@
 export const en = {
 	pwa: {
 		updateAvailable: 'Update available',
-		reload: 'Reload'
+		reload: 'Reload',
+		install: 'Install app',
+		installTitle: 'Install the app',
+		installHint:
+			'Add Bookshelf to your home screen: it opens like an app, full screen, and works offline.',
+		iosIntro: 'On iPhone and iPad, install from Safari:',
+		iosStep1: 'Tap the Share button in the toolbar.',
+		iosStep2: 'Choose “Add to Home Screen”, then Add.'
 	},
 	common: {
 		comingSoon: 'Coming soon',
