@@ -38,14 +38,20 @@
 
 	async function save() {
 		if (!config) return;
+		// A plain copy: IndexedDB can't store Svelte's reactive proxies.
+		const c = $state.snapshot(config) as AiConfig;
 		const clean: AiConfig = {
-			order: config.order,
-			keys: Object.fromEntries(Object.entries(config.keys).map(([k, v]) => [k, (v ?? '').trim()])),
-			models: Object.fromEntries(
-				Object.entries(config.models).map(([k, v]) => [k, (v ?? '').trim()])
-			)
+			order: [...c.order],
+			keys: Object.fromEntries(Object.entries(c.keys).map(([k, v]) => [k, (v ?? '').trim()])),
+			models: Object.fromEntries(Object.entries(c.models).map(([k, v]) => [k, (v ?? '').trim()]))
 		};
-		await setAiConfig(clean);
+		try {
+			await setAiConfig(clean);
+		} catch (e) {
+			console.error('saving AI settings failed', e);
+			toast.error(t('labels.saveFailed'));
+			return;
+		}
 		config = clean;
 		saved = JSON.stringify(clean);
 		toast.success(t('ai.saved'));
