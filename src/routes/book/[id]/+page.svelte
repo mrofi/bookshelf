@@ -8,6 +8,8 @@
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Search from '@lucide/svelte/icons/search';
 	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
+	import ImageIcon from '@lucide/svelte/icons/image';
+	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
 	import {
 		downloadImage,
 		fromDataTransfer,
@@ -43,6 +45,7 @@
 
 	// ---- paste a cover found on another site ----
 	let pasting = $state(false);
+	let coverSearchOpen = $state(false);
 	async function applyPastedCover(p: PastedCover) {
 		if (!book || pasting) return;
 		if (p.kind === 'none') return void toast.info(t('book.coverNoImage'));
@@ -216,6 +219,10 @@
 				>
 					<ClipboardPaste />{t('book.pasteCover')}
 				</Button>
+				<Button size="xs" variant="outline" onclick={() => (coverSearchOpen = true)}>
+					<ImageIcon />{t('book.findCover')}
+				</Button>
+				<CoverSearchDialog {book} bind:open={coverSearchOpen} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-1.5">
 				<h1 class="font-display text-2xl leading-tight font-semibold">

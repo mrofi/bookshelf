@@ -141,6 +141,15 @@ export const id: Dictionary = {
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
 		searchGoogle: 'Cari di Google',
+		findCover: 'Cari sampul',
+		coverSearch: {
+			title: 'Pilih sampul',
+			body: 'Sampul yang ditemukan untuk ISBN dan judul ini. Ketuk salah satu untuk memakainya.',
+			use: 'Pakai sampul ini',
+			none: 'Tidak ada sampul yang ditemukan di sini.',
+			web: 'Tidak ada? Cari di web, salin gambar sampulnya (klik kanan → Salin gambar), lalu kembali dan tekan Ctrl+V atau Tempel sampul.',
+			webButton: 'Cari gambar di Google'
+		},
 		pasteCover: 'Tempel sampul',
 		pasteCoverHint: 'Salin gambar sampul dari situs mana pun, lalu tekan di sini atau Ctrl+V',
 		coverSaved: 'Sampul diperbarui.',

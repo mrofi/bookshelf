@@ -139,6 +139,15 @@ export const en = {
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
 		searchGoogle: 'Search on Google',
+		findCover: 'Find cover',
+		coverSearch: {
+			title: 'Choose a cover',
+			body: 'Covers found for this ISBN and title. Tap one to use it.',
+			use: 'Use this cover',
+			none: 'No covers found here.',
+			web: 'Not here? Search the web, copy the cover image (right-click → Copy image), then come back and press Ctrl+V or Paste cover.',
+			webButton: 'Search images on Google'
+		},
 		pasteCover: 'Paste cover',
 		pasteCoverHint: 'Copy a cover image from any website, then press here or Ctrl+V',
 		coverSaved: 'Cover updated.',
