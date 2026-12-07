@@ -26,6 +26,11 @@ const DETECT_INTERVAL_MS = 70;
 const FULL_FRAME_EVERY = 4;
 /** ISBN barcodes are EAN-13 starting 978/979. Manual input covers everything else. */
 const FORMATS = ['ean_13'] as const;
+/**
+ * Thin EAN-13 bars need pixels; only the box around the viewfinder is read, so a sharper
+ * frame costs little. The browser picks the nearest size it can.
+ */
+const VIDEO_SIZE = { width: { ideal: 1920 }, height: { ideal: 1080 } };
 
 interface Detector {
 	detect(source: HTMLVideoElement | HTMLCanvasElement): Promise<{ rawValue: string }[]>;
@@ -144,10 +149,7 @@ export async function startScanner(
 		stream = await navigator.mediaDevices.getUserMedia({
 			video: {
 				facingMode: 'environment',
-				// Thin EAN-13 bars need pixels; only the box around the viewfinder is read,
-				// so a sharper frame costs little. The browser picks the nearest it can.
-				width: { ideal: 1920 },
-				height: { ideal: 1080 }
+				...VIDEO_SIZE
 			},
 			audio: false
 		});
@@ -182,11 +184,18 @@ export async function startScanner(
 	// Keep refocusing as the book moves closer (Chrome on Android; ignored elsewhere).
 	const focusModes = (track?.getCapabilities?.() as { focusMode?: string[] } | undefined)
 		?.focusMode;
-	if (focusModes?.includes('continuous')) {
-		track
-			?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] })
-			.catch(() => {});
-	}
+	const continuousFocus = !!focusModes?.includes('continuous');
+	/** null until the torch button is used; then sent every time (leaving it out may not turn it off). */
+	let torchOn: boolean | null = null;
+	// applyConstraints replaces every constraint set before it, so always send all of them.
+	const constraints = (): MediaTrackConstraints => ({
+		...VIDEO_SIZE,
+		advanced: [
+			...(continuousFocus ? [{ focusMode: 'continuous' } as MediaTrackConstraintSet] : []),
+			...(torchOn === null ? [] : [{ torch: torchOn } as MediaTrackConstraintSet])
+		]
+	});
+	if (continuousFocus) track?.applyConstraints(constraints()).catch(() => {});
 
 	const canvas = document.createElement('canvas');
 	const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -245,7 +254,14 @@ export async function startScanner(
 	if (caps.torch) {
 		handle.torch = async (on: boolean) => {
 			if (stopped || !track) return;
-			await track.applyConstraints({ advanced: [{ torch: on } as MediaTrackConstraintSet] });
+			const before = torchOn;
+			torchOn = on;
+			try {
+				await track.applyConstraints(constraints());
+			} catch (e) {
+				torchOn = before;
+				throw e;
+			}
 		};
 	}
 	return handle;
