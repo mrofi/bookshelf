@@ -140,6 +140,16 @@ export const id: Dictionary = {
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
 		searchGoogle: 'Cari di Google',
+		pasteCover: 'Tempel sampul',
+		pasteCoverHint: 'Salin gambar sampul dari situs mana pun, lalu tekan di sini atau Ctrl+V',
+		coverSaved: 'Sampul diperbarui.',
+		coverNoImage:
+			'Tidak ada gambar di clipboard. Salin gambar sampul dulu (klik kanan → Salin gambar).',
+		coverPasteUnsupported:
+			'Browser tidak mengizinkan membaca clipboard. Tekan Ctrl+V di halaman ini (atau tekan lama → Tempel).',
+		coverDownloadFailed:
+			'Situs itu tidak mengizinkan gambarnya diunduh. Salin gambarnya, bukan alamatnya.',
+		coverSaveFailed: 'Gagal menyimpan sampul.',
 		dup: {
 			title: 'Kemungkinan duplikat',
 			body: 'Buku ini mirip dengan "{title}" yang sudah ada di perpustakaanmu.',

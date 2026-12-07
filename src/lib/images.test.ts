@@ -11,7 +11,7 @@ vi.mock('#lib/images.js', async (orig) => {
 });
 
 import { fitWithin, resizeImage, useObjectUrl } from '#lib/images.js';
-import { addPhoto, removePhoto } from '#lib/db/photos.js';
+import { addPhoto, removePhoto, setCover } from '#lib/db/photos.js';
 import { createBook } from '#lib/db/books.js';
 import { db } from '#lib/db/schema.js';
 
@@ -72,5 +72,28 @@ describe('addPhoto / removePhoto', () => {
 	it('addPhoto on a missing book writes nothing', async () => {
 		await expect(addPhoto('nope', new Blob(['x']))).rejects.toThrow();
 		expect(await db.photos.count()).toBe(0);
+	});
+});
+
+describe('setCover', () => {
+	beforeEach(async () => {
+		await Promise.all([db.books.clear(), db.photos.clear()]);
+	});
+
+	it('stores a resized cover and links it without touching photoIds', async () => {
+		const book = await createBook({ title: 'T' });
+		const c = await setCover(book.id, new Blob(['raw']));
+		expect(c.kind).toBe('cover');
+		const after = (await db.books.get(book.id))!;
+		expect(after.coverBlobId).toBe(c.id);
+		expect(after.photoIds).toEqual([]);
+	});
+
+	it('soft-deletes the previous cover', async () => {
+		const book = await createBook({ title: 'T' });
+		const first = await setCover(book.id, new Blob(['a']));
+		const second = await setCover(book.id, new Blob(['b']));
+		expect((await db.photos.get(first.id))!.deletedAt).not.toBeNull();
+		expect((await db.books.get(book.id))!.coverBlobId).toBe(second.id);
 	});
 });

@@ -138,6 +138,15 @@ export const en = {
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
 		searchGoogle: 'Search on Google',
+		pasteCover: 'Paste cover',
+		pasteCoverHint: 'Copy a cover image from any website, then press here or Ctrl+V',
+		coverSaved: 'Cover updated.',
+		coverNoImage: 'No image on the clipboard. Copy a cover image first (right-click → Copy image).',
+		coverPasteUnsupported:
+			'The browser didn’t allow reading the clipboard. Press Ctrl+V on this page (or long-press → Paste) instead.',
+		coverDownloadFailed:
+			'That site doesn’t let the app download its image. Copy the image itself instead of its address.',
+		coverSaveFailed: 'Couldn’t save the cover.',
 		dup: {
 			title: 'Possible duplicate',
 			body: 'This looks like "{title}", which is already in your library.',

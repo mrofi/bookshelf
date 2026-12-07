@@ -40,3 +40,35 @@ export async function removePhoto(bookId: string, photoId: string): Promise<void
 		await updateBook(bookId, { photoIds: book.photoIds.filter((id) => id !== photoId) });
 	});
 }
+
+/**
+ * Saves `file` as the book's cover, replacing (soft-deleting) any previous cover image.
+ * Used for covers the user supplies, e.g. pasted from another site.
+ */
+export async function setCover(bookId: string, file: Blob): Promise<Photo> {
+	const [blob, thumbBlob] = await Promise.all([
+		resizeImage(file, PHOTO_MAX),
+		resizeImage(file, THUMB_MAX)
+	]);
+	const now = Date.now();
+	const photo: Photo = {
+		id: crypto.randomUUID(),
+		bookId,
+		kind: 'cover',
+		blob,
+		thumbBlob,
+		createdAt: now,
+		updatedAt: now,
+		deletedAt: null
+	};
+	await db.transaction('rw', db.books, db.photos, async () => {
+		const book = await db.books.get(bookId);
+		if (!book) throw new Error(`Book not found: ${bookId}`);
+		if (book.coverBlobId) {
+			await db.photos.update(book.coverBlobId, { deletedAt: now, updatedAt: now });
+		}
+		await db.photos.add(photo);
+		await updateBook(bookId, { coverBlobId: photo.id });
+	});
+	return photo;
+}

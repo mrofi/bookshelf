@@ -380,6 +380,18 @@ describe('cacheCover', () => {
 		await cacheCover(b.id, 'https://x/c.jpg', f as unknown as typeof fetch);
 		expect(f.mock.calls[0]![1]?.signal).toBeInstanceOf(AbortSignal);
 	});
+	it('discards a 1x1 GIF placeholder and forgets its URL', async () => {
+		const b = await mk();
+		await db.books.update(b.id, { coverUrl: 'https://amazon/x.jpg' });
+		const gif = (async () => ({
+			ok: true,
+			blob: async () => new Blob([new Uint8Array(43)], { type: 'image/gif' })
+		})) as unknown as typeof fetch;
+		expect(await cacheCover(b.id, 'https://amazon/x.jpg', gif)).toBeNull();
+		expect(await db.photos.count()).toBe(0);
+		expect((await db.books.get(b.id))?.coverUrl).toBeNull();
+	});
+
 	it('returns null on 404 and on throw without side effects', async () => {
 		const b = await mk();
 		expect(

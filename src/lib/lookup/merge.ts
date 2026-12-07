@@ -1,5 +1,11 @@
 import type { Book } from '#lib/db/schema.js';
-import { fetchGoogleBooks, fetchOpenLibrary, type FetchFn, type Meta } from './providers.js';
+import {
+	amazonCoverUrl,
+	fetchGoogleBooks,
+	fetchOpenLibrary,
+	type FetchFn,
+	type Meta
+} from './providers.js';
 
 export type LookupResult =
 	{ status: 'found'; meta: Meta } | { status: 'not_found' } | { status: 'network_error' };
@@ -48,7 +54,12 @@ export async function lookupIsbn(
 			? { status: 'network_error' }
 			: { status: 'not_found' };
 	}
-	return { status: 'found', meta: mergeMeta(a, b) };
+	const meta = mergeMeta(a, b);
+	if (!meta.coverUrl) {
+		const fallback = amazonCoverUrl(isbn13);
+		if (fallback) meta.coverUrl = fallback;
+	}
+	return { status: 'found', meta };
 }
 
 export function applyMeta(book: Book, meta: Meta): Partial<Book> {

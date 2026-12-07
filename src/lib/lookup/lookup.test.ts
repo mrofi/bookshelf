@@ -10,6 +10,7 @@ import {
 	testGoogleBooksKey
 } from './providers.js';
 import { applyMeta, lookupIsbn, mergeMeta } from './merge.js';
+import { amazonCoverUrl } from './providers.js';
 import olHit from './fixtures/ol-hit.json';
 import olEmpty from './fixtures/ol-empty.json';
 import gbHit from './fixtures/gb-hit.json';
@@ -309,5 +310,22 @@ describe('Google Books fallback via Dynamic Links', () => {
 	it('does not call Dynamic Links when the search already found the book', async () => {
 		await fetchGoogleBooks(ISBN, fakeFetch(olEmpty, gbHit));
 		expect(jsonpMock).not.toHaveBeenCalled();
+	});
+});
+
+describe('Amazon cover fallback', () => {
+	it('builds the ISBN-10 image URL, and none for 979 ISBNs', () => {
+		expect(amazonCoverUrl('9780140328721')).toBe(
+			'https://images-na.ssl-images-amazon.com/images/P/0140328726.01.LZZZZZZZ.jpg'
+		);
+		expect(amazonCoverUrl('9791032305690')).toBeNull();
+	});
+
+	it('is used only when neither provider has a cover', async () => {
+		const olNoCover = { [`ISBN:${ISBN}`]: { title: 'Fantastic Mr. Fox' } };
+		const r = await lookupIsbn(ISBN, fakeFetch(olNoCover, gbEmpty));
+		expect(r.status === 'found' && r.meta.coverUrl).toBe(amazonCoverUrl(ISBN));
+		const withCover = await lookupIsbn(ISBN, fakeFetch(olHit, gbEmpty));
+		expect(withCover.status === 'found' && withCover.meta.coverUrl).toContain('openlibrary');
 	});
 });

@@ -7,6 +7,14 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
 	import Search from '@lucide/svelte/icons/search';
+	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
+	import {
+		downloadImage,
+		fromDataTransfer,
+		readClipboardCover,
+		type PastedCover
+	} from '#lib/clipboard-image.js';
+	import { setCover } from '#lib/db/photos.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
@@ -32,6 +40,34 @@
 		() => id
 	);
 	const book = $derived(result.value?.book ?? null);
+
+	// ---- paste a cover found on another site ----
+	let pasting = $state(false);
+	async function applyPastedCover(p: PastedCover) {
+		if (!book || pasting) return;
+		if (p.kind === 'none') return void toast.info(t('book.coverNoImage'));
+		if (p.kind === 'unsupported') return void toast.info(t('book.coverPasteUnsupported'));
+		pasting = true;
+		try {
+			const blob = p.kind === 'image' ? p.blob : await downloadImage(p.url);
+			if (!blob) return void toast.error(t('book.coverDownloadFailed'));
+			await setCover(book.id, blob);
+			toast.success(t('book.coverSaved'));
+		} catch (e) {
+			console.error(e);
+			toast.error(t('book.coverSaveFailed'));
+		} finally {
+			pasting = false;
+		}
+	}
+	function onWindowPaste(e: ClipboardEvent) {
+		const el = e.target as HTMLElement | null;
+		if (el?.closest('input, textarea, [contenteditable="true"]')) return;
+		const p = fromDataTransfer(e.clipboardData);
+		if (p.kind === 'none') return; // not for us
+		e.preventDefault();
+		void applyPastedCover(p);
+	}
 
 	const allBooks = live<Book[]>(() => listBooks(), []);
 	const labels = live<Label[]>(() => listLabels(), []);
@@ -123,6 +159,8 @@
 	);
 </script>
 
+<svelte:window onpaste={onWindowPaste} />
+
 <div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
 	{#if result.value === null}
 		<p class="py-16 text-center text-muted-foreground" role="status">{t('book.loading')}</p>
@@ -166,7 +204,19 @@
 		{/if}
 
 		<div class="flex gap-4">
-			<BookCover {book} size="full" class="w-32 shrink-0 sm:w-44" />
+			<div class="flex w-32 shrink-0 flex-col gap-2 sm:w-44">
+				<BookCover {book} size="full" />
+				<Button
+					size="xs"
+					variant="outline"
+					title={t('book.pasteCoverHint')}
+					disabled={pasting}
+					aria-busy={pasting}
+					onclick={async () => applyPastedCover(await readClipboardCover())}
+				>
+					<ClipboardPaste />{t('book.pasteCover')}
+				</Button>
+			</div>
 			<div class="flex min-w-0 flex-col gap-1.5">
 				<h1 class="font-display text-2xl leading-tight font-semibold">
 					{book.title || t('book.untitled')}

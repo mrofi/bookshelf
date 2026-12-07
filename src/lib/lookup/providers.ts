@@ -1,5 +1,5 @@
 import type { Book } from '#lib/db/schema.js';
-import { isbn10to13, isValidIsbn10 } from '#lib/isbn.js';
+import { isbn10to13, isbn13to10, isValidIsbn10 } from '#lib/isbn.js';
 import { htmlToText } from '#lib/html-text.js';
 import { jsonp } from './jsonp.js';
 
@@ -33,6 +33,18 @@ export class NetworkError extends Error {
 		super(message);
 		this.name = 'NetworkError';
 	}
+}
+
+/**
+ * Amazon's image server, keyed by ISBN-10 (so only 978- ISBNs). Unofficial and undocumented:
+ * a last resort when neither provider has a cover. A miss returns a 1x1 GIF, which
+ * cacheCover recognises and discards.
+ */
+export function amazonCoverUrl(isbn13: string): string | null {
+	const isbn10 = isbn13to10(isbn13);
+	return isbn10
+		? `https://images-na.ssl-images-amazon.com/images/P/${isbn10}.01.LZZZZZZZ.jpg`
+		: null;
 }
 
 export function openLibraryCoverUrl(isbn13: string): string {
