@@ -1,0 +1,11 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "gaharu-bookshelf",
+	"compatibility_date": "2026-12-01",
+	// Static SPA: no Worker script, only the built files. Unknown paths (deep links like
+	// /book/<id>) get index.html so the client router handles them.
+	"assets": {
+		"directory": "./build",
+		"not_found_handling": "single-page-application"
+	}
+}

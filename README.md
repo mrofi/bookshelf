@@ -83,3 +83,15 @@ with two requirements:
 `scripts/generate-icons.mjs` (uses `sharp`, intentionally not a project dependency; see the header
 of the script for the one-line invocation). The outputs are committed; re-run only to change the
 glyph.
+
+## Deploy
+
+The app is served from Cloudflare Workers as static assets (`wrangler.jsonc`):
+https://gaharu-bookshelf.mokh-rofiudin.workers.dev
+
+```sh
+pnpm run deploy   # builds (without the .env.local Google key) and runs wrangler deploy
+```
+
+The build leaves out `VITE_GOOGLE_BOOKS_API_KEY` so the key isn't published; enter it in
+Settings on the live site instead.
