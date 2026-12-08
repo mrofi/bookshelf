@@ -1,14 +1,15 @@
 /**
- * Reads reviews from review sites' own book pages. Runs on the server (the Worker in
+ * Reads reviews from review sites' own book pages, and Goodreads' reader rating from the
+ * JSON its own search box uses. Runs on the server (the Worker in
  * worker/index.ts, and the dev server), because browsers may not read other sites' pages.
  * No imports: the Worker bundles this file on its own.
  *
  * Only sites that serve their pages to ordinary requests and whose robots.txt allows
- * book pages. Goodreads and Amazon answer automated requests with a bot challenge, so
- * they are not here.
+ * book pages. Goodreads' book pages answer automated requests with a bot challenge, so
+ * only its search-box JSON is used; Amazon is not here.
  */
 
-export type SourceId = 'booktrust' | 'commonsense';
+export type SourceId = 'goodreads' | 'booktrust' | 'commonsense';
 
 export interface SourceReview {
 	source: SourceId;
@@ -275,10 +276,68 @@ async function fromSite<T extends SourceReview & { authors: string; isbns?: stri
 	return null;
 }
 
+export const GOODREADS = 'https://www.goodreads.com';
+
+interface GoodreadsHit {
+	title?: unknown;
+	bookTitleBare?: unknown;
+	bookUrl?: unknown;
+	avgRating?: unknown;
+	ratingsCount?: unknown;
+	author?: { name?: unknown };
+}
+
+/**
+ * Goodreads' reader rating (all editions of the work). Asks by ISBN first, which Goodreads
+ * matches exactly, then by title and author, keeping only a hit that is this book.
+ */
+export async function fromGoodreads(q: ReviewQuery, get: Fetcher): Promise<SourceReview | null> {
+	const ask = async (text: string): Promise<GoodreadsHit[]> => {
+		try {
+			const res = await get(
+				`${GOODREADS}/book/auto_complete?format=json&q=${encodeURIComponent(text)}`
+			);
+			if (res.status !== 200) return [];
+			const data = JSON.parse(await res.text()) as unknown;
+			return Array.isArray(data) ? (data as GoodreadsHit[]) : [];
+		} catch {
+			return [];
+		}
+	};
+	const title = (h: GoodreadsHit) => str(h.bookTitleBare) || bareTitle(str(h.title));
+	let hit: GoodreadsHit | undefined;
+	if (q.isbn.length === 13 || q.isbn.length === 10) hit = (await ask(q.isbn))[0];
+	if (!hit) {
+		const hits = await ask([bareTitle(q.title), q.author].filter(Boolean).join(' '));
+		const ok = hits.filter((h) => sameBook(q, { title: title(h), authors: str(h.author?.name) }));
+		// "Laskar Pelangi" over "Laskar Pelangi Song Book", whatever order Goodreads gives.
+		const want = fold(bareTitle(q.title));
+		hit = ok.find((h) => fold(title(h)) === want) ?? ok[0];
+	}
+	const path = str(hit?.bookUrl);
+	// Goodreads shows two decimals (4.46); keep them so the numbers agree.
+	const raw = parseFloat(str(hit?.avgRating));
+	const avg = raw > 0 && raw <= 5 ? Math.round(raw * 100) / 100 : null;
+	if (!hit || !path.startsWith('/book/show/') || avg === null) return null;
+	return {
+		source: 'goodreads',
+		site: 'Goodreads',
+		url: GOODREADS + path,
+		title: title(hit),
+		rating: null,
+		userRating: avg,
+		userRatingCount: count(hit.ratingsCount),
+		age: '',
+		verdict: '',
+		excerpt: ''
+	};
+}
+
 /** Reviews from every source that has this book, asked at the same time. */
 export async function findReviews(q: ReviewQuery, get: Fetcher): Promise<SourceReview[]> {
 	if (!bareTitle(q.title)) return [];
 	const found = await Promise.all([
+		fromGoodreads(q, get),
 		fromSite(q, COMMONSENSE_BASE, '', parseCommonSense, get),
 		fromSite(q, BOOKTRUST_BASE, '/', parseBookTrust, get)
 	]);

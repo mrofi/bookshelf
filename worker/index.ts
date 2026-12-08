@@ -2,8 +2,8 @@
  * The Worker in front of the app's files. It only runs for /api/* (see run_worker_first in
  * wrangler.jsonc); everything else is served straight from the built files.
  *
- * /api/reviews?title=&author=&isbn= reads the book's review pages on BookTrust and Common
- * Sense Media (browsers may not read other sites' pages) and answers with short excerpts.
+ * /api/reviews?title=&author=&isbn= reads the book's Goodreads rating and its review pages on
+ * BookTrust and Common Sense Media (browsers may not read other sites' pages) and answers with short excerpts.
  * Answers are cached for a week, so each book's pages are fetched rarely.
  */
 import { FETCH_HEADERS, handleReviewsRequest } from '../src/lib/review-sources.js';

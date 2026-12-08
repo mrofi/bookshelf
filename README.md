@@ -64,8 +64,8 @@ you choose it, so work in progress is never interrupted.
 
 Build output is `build/`: static files plus `index.html`, which every route falls back to
 (single-page app). The only server code is `worker/index.ts`, the `/api/reviews` endpoint
-behind **See reviews**: browsers may not read BookTrust's and Common Sense Media's pages, so the
-Worker reads them and returns short excerpts (cached for a week). On another host the app still
+behind **See reviews**: browsers may not read Goodreads', BookTrust's and Common Sense Media's data, so
+the Worker reads it and returns ratings and short excerpts (cached for a week). On another host the app still
 works; that panel then shows no site reviews, only the AI summary, ratings and links.
 
 ### Hosting

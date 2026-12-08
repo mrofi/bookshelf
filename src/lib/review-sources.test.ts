@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	excerpt,
 	findReviews,
+	fromGoodreads,
 	handleReviewsRequest,
 	htmlText,
 	parseBookTrust,
@@ -147,5 +148,59 @@ describe('findReviews', () => {
 			return get(url);
 		};
 		expect((await findReviews(q, flaky)).map((r) => r.site)).toEqual(['BookTrust']);
+	});
+});
+
+describe('fromGoodreads', () => {
+	const hit = (title: string, author: string, extra: object = {}) => ({
+		title,
+		bookTitleBare: title,
+		bookUrl: '/book/show/1-x',
+		avgRating: '4.24',
+		ratingsCount: 30482,
+		author: { name: author },
+		...extra
+	});
+	const answering =
+		(byQuery: Record<string, unknown[]>): Fetcher =>
+		async (url) => {
+			const q = new URL(url).searchParams.get('q') ?? '';
+			return { status: 200, text: async () => JSON.stringify(byQuery[q] ?? []) };
+		};
+
+	it('takes the ISBN match as is', async () => {
+		const r = await fromGoodreads(
+			{ title: 'Laskar Pelangi', author: '', isbn: '9789793062792' },
+			answering({ '9789793062792': [hit('Laskar Pelangi', 'Andrea Hirata')] })
+		);
+		expect(r).toMatchObject({
+			site: 'Goodreads',
+			url: 'https://www.goodreads.com/book/show/1-x',
+			userRating: 4.24,
+			userRatingCount: 30482,
+			rating: null
+		});
+	});
+	it('falls back to title and author, skipping other books', async () => {
+		const r = await fromGoodreads(
+			{ title: 'Laskar Pelangi', author: 'Andrea Hirata', isbn: '9780000000002' },
+			answering({
+				'Laskar Pelangi Andrea Hirata': [
+					hit('Laskar Pelangi Song Book', 'Andrea Hirata', { bookUrl: '/book/show/2-song' }),
+					hit('Laskar Pelangi', 'Andrea Hirata')
+				]
+			})
+		);
+		expect(r?.url).toBe('https://www.goodreads.com/book/show/1-x');
+	});
+	it('is null when nothing matches or the reply is odd', async () => {
+		const q = { title: 'Unknown Book', author: 'Nobody', isbn: '' };
+		expect(await fromGoodreads(q, answering({}))).toBeNull();
+		const broken: Fetcher = async () => ({ status: 200, text: async () => '<html>' });
+		expect(await fromGoodreads(q, broken)).toBeNull();
+		const offsite = answering({
+			'Unknown Book Nobody': [hit('Unknown Book', 'Nobody', { bookUrl: 'https://evil.example' })]
+		});
+		expect(await fromGoodreads(q, offsite)).toBeNull();
 	});
 });

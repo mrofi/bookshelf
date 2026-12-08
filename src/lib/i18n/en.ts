@@ -183,11 +183,12 @@ export const en = {
 		}
 	},
 	reviews: {
+		goodreadsHint: 'Average of readers’ ratings, all editions.',
+		seeOn: 'See reviews on {site}',
 		fromSites: 'From review sites',
-		loadingSites: 'Looking for reviews on BookTrust and Common Sense Media…',
+		loadingSites: 'Looking for reviews on Goodreads, Common Sense Media and BookTrust…',
 		sitesFailed: 'Could not reach the review sites. Try again later.',
-		noneOnSites:
-			'BookTrust and Common Sense Media have no review of this book. They mostly review children’s books in English.',
+		noneOnSites: 'Goodreads, Common Sense Media and BookTrust have nothing on this book yet.',
 		offline: 'Connect to the internet to see reviews.',
 		age: 'Age {age}',
 		readersSay: 'Parents and readers:',

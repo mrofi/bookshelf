@@ -259,7 +259,7 @@ export function saveReviews(key: string, r: ReviewSummary): void {
 
 export type { SourceReview };
 
-const SITE_PREFIX = 'bookshelf:siteReviews:';
+const SITE_PREFIX = 'bookshelf:siteReviews2:';
 /** Kept on the device this long before asking again. */
 const SITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -272,6 +272,8 @@ export async function fetchSiteReviews(
 	fetchFn: typeof fetch = fetch
 ): Promise<SourceReview[]> {
 	const params = new URLSearchParams({
+		// Bumped when the answer changes shape or gains a source, so cached answers renew.
+		v: '2',
 		title: b.title,
 		author: b.authors[0] ?? '',
 		isbn: b.isbn13 ?? ''

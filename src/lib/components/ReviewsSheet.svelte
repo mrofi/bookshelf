@@ -91,7 +91,7 @@
 	}
 
 	const fmtRating = (n: number) =>
-		n.toLocaleString(i18n.locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+		n.toLocaleString(i18n.locale, { minimumFractionDigits: 1, maximumFractionDigits: 2 });
 </script>
 
 {#snippet stars(value: number, count: number | null)}
@@ -128,9 +128,15 @@
 							<li class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
 								<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
 									<span class="text-sm font-semibold">{r.site}</span>
-									{#if r.rating !== null}{@render stars(r.rating, null)}{/if}
+									{#if r.rating !== null}
+										{@render stars(r.rating, null)}
+									{:else if r.source === 'goodreads' && r.userRating !== null}
+										{@render stars(r.userRating, r.userRatingCount)}
+									{/if}
 								</div>
-								{#if r.age || r.userRating !== null}
+								{#if r.source === 'goodreads'}
+									<p class="text-xs text-muted-foreground">{t('reviews.goodreadsHint')}</p>
+								{:else if r.age || r.userRating !== null}
 									<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
 										{#if r.age}<span>{t('reviews.age', { age: r.age })}</span>{/if}
 										{#if r.userRating !== null}
@@ -151,7 +157,9 @@
 									rel="noopener noreferrer"
 									class="inline-flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
 								>
-									{t('reviews.readFull', { site: r.site })}<ExternalLink class="size-3.5" />
+									{r.excerpt
+										? t('reviews.readFull', { site: r.site })
+										: t('reviews.seeOn', { site: r.site })}<ExternalLink class="size-3.5" />
 								</a>
 							</li>
 						{/each}

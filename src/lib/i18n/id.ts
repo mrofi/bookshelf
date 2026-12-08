@@ -185,11 +185,13 @@ export const id: Dictionary = {
 		}
 	},
 	reviews: {
+		goodreadsHint: 'Rata-rata penilaian pembaca, semua edisi.',
+		seeOn: 'Lihat ulasan di {site}',
 		fromSites: 'Dari situs ulasan',
-		loadingSites: 'Mencari ulasan di BookTrust dan Common Sense Media…',
+		loadingSites: 'Mencari ulasan di Goodreads, Common Sense Media dan BookTrust…',
 		sitesFailed: 'Situs ulasan tidak bisa dihubungi. Coba lagi nanti.',
 		noneOnSites:
-			'BookTrust dan Common Sense Media tidak punya ulasan buku ini. Keduanya kebanyakan mengulas buku anak berbahasa Inggris.',
+			'Goodreads, Common Sense Media dan BookTrust belum punya apa pun tentang buku ini.',
 		offline: 'Sambungkan ke internet untuk melihat ulasan.',
 		age: 'Usia {age}',
 		readersSay: 'Orang tua dan pembaca:',
