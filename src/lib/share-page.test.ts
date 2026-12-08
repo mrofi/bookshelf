@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { escapeHtml, handleShareRequest, parseShareInput, type ShareStore } from './share-page';
+import {
+	escapeHtml,
+	handleShareRequest,
+	parseCovers,
+	parseShareInput,
+	sha256Hex,
+	type ShareStore
+} from './share-page';
 
-function memoryStore() {
+function memoryStore(failPuts?: (key: string) => Error | null) {
 	const m = new Map<string, string | ArrayBuffer>();
 	const store: ShareStore = {
 		getText: async (k) => {
@@ -12,14 +19,21 @@ function memoryStore() {
 			const v = m.get(k);
 			return v instanceof ArrayBuffer ? v : null;
 		},
-		put: async (k, v) => void m.set(k, v),
-		delete: async (k) => void m.delete(k)
+		put: async (k, v) => {
+			const err = failPuts?.(k);
+			if (err) throw err;
+			m.set(k, v);
+		},
+		delete: async (k) => void m.delete(k),
+		list: async (prefix) => [...m.keys()].filter((k) => k.startsWith(prefix))
 	};
 	return { m, store };
 }
 
 // A tiny "JPEG": only the first bytes are checked.
-const jpeg = (n: number) => btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, n));
+const jpegBytes = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, 0xe0, n]);
+const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+const hashOf = (b: Uint8Array) => sha256Hex(b, 32);
 const ORIGIN = 'https://shelf.test';
 
 const req = (path: string, init: RequestInit & { json?: unknown } = {}) =>
@@ -27,10 +41,11 @@ const req = (path: string, init: RequestInit & { json?: unknown } = {}) =>
 		...init,
 		body: init.json !== undefined ? JSON.stringify(init.json) : init.body
 	});
+const coversIn = (m: Map<string, unknown>) => [...m.keys()].filter((k) => k.includes(':c:'));
 
 describe('parseShareInput', () => {
-	it('keeps only what the page shows, trimmed', async () => {
-		const p = await parseShareInput({
+	it('keeps only what the page shows, trimmed', () => {
+		const p = parseShareInput({
 			name: '  Kids  ',
 			locale: 'id',
 			books: [
@@ -39,16 +54,18 @@ describe('parseShareInput', () => {
 					authors: ['Julia Donaldson', ''],
 					isbn: '9781509804757',
 					pages: 32,
+					description: 'A <b>bold</b><br>tale',
 					coverUrl: 'http://insecure.example/c.jpg',
 					price: 99000,
 					note: 'secret'
 				},
-				{ title: '   ' }
+				{ title: '   ' },
+				{ title: 'B', coverHash: 'not-a-hash', coverUrl: 'https://ok.example/b.jpg' }
 			]
 		});
 		expect(p.name).toBe('Kids');
 		expect(p.locale).toBe('id');
-		expect(p.books).toHaveLength(1);
+		expect(p.books).toHaveLength(2);
 		expect(p.books[0]).toEqual({
 			title: 'Gruffalo',
 			subtitle: '',
@@ -57,43 +74,53 @@ describe('parseShareInput', () => {
 			year: '',
 			pages: 32,
 			isbn: '9781509804757',
-			description: '',
+			description: 'A bold tale',
 			cover: null
 		});
+		expect(p.books[1]!.cover).toBe('https://ok.example/b.jpg');
 		expect(JSON.stringify(p)).not.toContain('secret');
-		const d = await parseShareInput({
-			name: 'x',
-			books: [{ title: 'a', description: 'A <b>bold</b><br>tale' }]
-		});
-		expect(d.books[0]!.description).toBe('A bold tale');
+		expect(() => parseShareInput({ name: '', books: [] })).toThrow(/name/);
 	});
+});
 
-	it('names uploaded covers by their content and refuses non-images', async () => {
-		const p = await parseShareInput({ name: 'x', books: [{ title: 'a', cover: jpeg(1) }] });
-		expect(p.books[0]!.cover).toMatch(/^k:[0-9a-f]{32}$/);
-		expect(p.covers.size).toBe(1);
-		await expect(
-			parseShareInput({ name: 'x', books: [{ title: 'a', cover: btoa('<svg>') }] })
-		).rejects.toThrow(/not an image/);
-		await expect(parseShareInput({ name: '', books: [] })).rejects.toThrow(/name/);
+describe('parseCovers', () => {
+	it('accepts images named by their hash only', async () => {
+		const img = jpegBytes(1);
+		const h = await hashOf(img);
+		expect((await parseCovers({ covers: { [h]: b64(img) } })).get(h)).toEqual(img);
+		await expect(parseCovers({ covers: { [h]: b64(jpegBytes(2)) } })).rejects.toThrow(/match/);
+		const svg = new TextEncoder().encode('<svg>');
+		await expect(parseCovers({ covers: { [await hashOf(svg)]: b64(svg) } })).rejects.toThrow(
+			/not an image/
+		);
 	});
 });
 
 describe('handleShareRequest', () => {
-	it('creates, shows, updates and removes a shared page', async () => {
+	it('creates a page, takes its covers in batches, updates and removes it', async () => {
 		const { m, store } = memoryStore();
+		const a = jpegBytes(1);
+		const b = jpegBytes(2);
+		const [ha, hb] = [await hashOf(a), await hashOf(b)];
+
 		const created = await handleShareRequest(
 			req('/api/share', {
 				method: 'POST',
-				json: { name: 'Kids <b>', books: [{ title: 'A <script>', cover: jpeg(1) }] }
+				json: { name: 'Kids <b>', books: [{ title: 'A <script>', coverHash: ha }] }
 			}),
 			store
 		);
 		expect(created!.status).toBe(201);
-		const { id, token, url } = (await created!.json()) as Record<string, string>;
+		const { id, token, url, missing } = (await created!.json()) as {
+			id: string;
+			token: string;
+			url: string;
+			missing: string[];
+		};
 		expect(url).toBe(`${ORIGIN}/s/${id}`);
-		expect([...m.keys()].filter((k) => k.includes(':c:'))).toHaveLength(1);
+		expect(missing).toEqual([ha]);
 
+		// The page is up before its covers: the cover answers 404 until uploaded.
 		const page = await handleShareRequest(req(`/s/${id}`), store);
 		expect(page!.status).toBe(200);
 		expect(page!.headers.get('content-security-policy')).toContain("default-src 'none'");
@@ -101,39 +128,38 @@ describe('handleShareRequest', () => {
 		expect(html).toContain('Kids &lt;b&gt;');
 		expect(html).toContain('A &lt;script&gt;');
 		expect(html).not.toContain('<script');
-		const coverPath = /\/s\/\w+\/c\/[0-9a-f]{32}/.exec(html)![0];
-		const cover = await handleShareRequest(req(coverPath), store);
+		expect((await handleShareRequest(req(`/s/${id}/c/${ha}`), store))!.status).toBe(404);
+
+		const auth = { authorization: `Bearer ${token}` };
+		const upload = (covers: Record<string, string>, headers: Record<string, string> = auth) =>
+			handleShareRequest(
+				req(`/api/share/${id}/covers`, { method: 'POST', headers, json: { covers } }),
+				store
+			);
+		expect((await upload({ [ha]: b64(a) }, {}))!.status).toBe(403);
+		// Only covers the page uses are taken.
+		expect((await upload({ [hb]: b64(b) }))!.status).toBe(400);
+		expect((await upload({ [ha]: b64(a) }))!.status).toBe(200);
+		const cover = await handleShareRequest(req(`/s/${id}/c/${ha}`), store);
 		expect(cover!.headers.get('content-type')).toBe('image/jpeg');
 
-		// Without the token nothing changes.
-		const denied = await handleShareRequest(
-			req(`/api/share/${id}`, { method: 'PUT', json: { name: 'x', books: [] } }),
-			store
-		);
-		expect(denied!.status).toBe(403);
-		const wrong = await handleShareRequest(
-			req(`/api/share/${id}`, {
-				method: 'DELETE',
-				headers: { authorization: 'Bearer nope' }
-			}),
-			store
-		);
-		expect(wrong!.status).toBe(403);
-
-		// Updating swaps the covers: the old one is dropped.
-		const auth = { authorization: `Bearer ${token}` };
+		// Updating asks only for new covers and drops unused ones.
 		const updated = await handleShareRequest(
 			req(`/api/share/${id}`, {
 				method: 'PUT',
 				headers: auth,
-				json: { name: 'Kids', books: [{ title: 'B', cover: jpeg(2) }] }
+				json: { name: 'Kids', books: [{ title: 'B', coverHash: hb }] }
 			}),
 			store
 		);
-		expect(updated!.status).toBe(200);
-		expect([...m.keys()].filter((k) => k.includes(':c:'))).toHaveLength(1);
-		expect(await (await handleShareRequest(req(coverPath), store))!.status).toBe(404);
+		expect(((await updated!.json()) as { missing: string[] }).missing).toEqual([hb]);
+		expect(coversIn(m)).toHaveLength(0);
 
+		const wrong = await handleShareRequest(
+			req(`/api/share/${id}`, { method: 'DELETE', headers: { authorization: 'Bearer nope' } }),
+			store
+		);
+		expect(wrong!.status).toBe(403);
 		const gone = await handleShareRequest(
 			req(`/api/share/${id}`, { method: 'DELETE', headers: auth }),
 			store
@@ -141,6 +167,16 @@ describe('handleShareRequest', () => {
 		expect(gone!.status).toBe(200);
 		expect(m.size).toBe(0);
 		expect((await handleShareRequest(req(`/s/${id}`), store))!.status).toBe(404);
+	});
+
+	it('says when the day’s writes are used up', async () => {
+		const { store } = memoryStore(() => new Error('KV put() limit exceeded for the day.'));
+		const res = await handleShareRequest(
+			req('/api/share', { method: 'POST', json: { name: 'x', books: [{ title: 'a' }] } }),
+			store
+		);
+		expect(res!.status).toBe(429);
+		expect(((await res!.json()) as { error: string }).error).toBe('daily-limit');
 	});
 
 	it('leaves other paths alone', async () => {

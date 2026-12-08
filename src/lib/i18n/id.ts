@@ -105,6 +105,13 @@ export const id: Dictionary = {
 		update: 'Perbarui halaman',
 		updating: 'Memperbarui…',
 		updated: 'Halaman diperbarui.',
+		uploading: 'Mengunggah sampul: {done} dari {total}…',
+		pending:
+			'{count} sampul belum terunggah; halaman menampilkan gambar pengganti. Ketuk “Selesaikan unggahan” untuk mengirimnya.',
+		finish: 'Selesaikan unggahan',
+		dailyLimit:
+			'Jatah berbagi hari ini sudah habis (paket gratis Cloudflare). Yang sudah terkirim tetap tersimpan; coba lagi setelah pukul {time}.',
+		slowDown: 'Terlalu banyak perubahan sekaligus. Tunggu sebentar, lalu coba lagi.',
 		stop: 'Berhenti berbagi',
 		stopping: 'Menghentikan…',
 		stopConfirm: 'Tautan tidak akan berfungsi lagi untuk siapa pun.',

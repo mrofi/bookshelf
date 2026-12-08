@@ -17,10 +17,16 @@ interface KV {
 	get(key: string, type: 'arrayBuffer'): Promise<ArrayBuffer | null>;
 	put(key: string, value: string | ArrayBuffer): Promise<void>;
 	delete(key: string): Promise<void>;
+	list(opts: { prefix: string; limit?: number }): Promise<{ keys: { name: string }[] }>;
+}
+interface RateLimit {
+	limit(opts: { key: string }): Promise<{ success: boolean }>;
 }
 interface Env {
 	ASSETS: { fetch: (req: Request) => Promise<Response> };
 	SHARES?: KV;
+	/** Changes to shared pages per visitor address (see wrangler.jsonc). */
+	SHARE_LIMITER?: RateLimit;
 }
 interface Ctx {
 	waitUntil: (p: Promise<unknown>) => void;
@@ -32,7 +38,8 @@ function kvStore(kv: KV): ShareStore {
 		getText: (k) => kv.get(k, 'text'),
 		getBytes: (k) => kv.get(k, 'arrayBuffer'),
 		put: (k, v) => kv.put(k, v),
-		delete: (k) => kv.delete(k)
+		delete: (k) => kv.delete(k),
+		list: async (prefix) => (await kv.list({ prefix, limit: 1000 })).keys.map((k) => k.name)
 	};
 }
 
@@ -69,6 +76,16 @@ export default {
 
 		if (path === '/api/share' || path.startsWith('/api/share/') || path.startsWith('/s/')) {
 			if (!env.SHARES) return new Response('Sharing is not set up', { status: 503 });
+			// Anything but reading uses the day's KV writes: a burst from one address is refused.
+			if (req.method !== 'GET' && req.method !== 'HEAD' && env.SHARE_LIMITER) {
+				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+				const { success } = await env.SHARE_LIMITER.limit({ key: ip });
+				if (!success)
+					return new Response(JSON.stringify({ error: 'slow-down' }), {
+						status: 429,
+						headers: { 'content-type': 'application/json', 'retry-after': '60' }
+					});
+			}
 			const store = kvStore(env.SHARES);
 			// Covers are named by their content, so the edge may keep them for good. Pages
 			// change when the owner updates them, so they are not kept here.

@@ -103,6 +103,13 @@ export const en = {
 		update: 'Update page',
 		updating: 'Updating…',
 		updated: 'Page updated.',
+		uploading: 'Uploading covers: {done} of {total}…',
+		pending:
+			'{count} covers are not uploaded yet; the page shows placeholders for them. Tap “Finish upload” to send them.',
+		finish: 'Finish upload',
+		dailyLimit:
+			'Today’s sharing allowance is used up (Cloudflare free plan). What was sent is kept; try again after {time}.',
+		slowDown: 'Too many changes at once. Wait a minute, then try again.',
 		stop: 'Stop sharing',
 		stopping: 'Stopping…',
 		stopConfirm: 'The link will stop working for everyone.',

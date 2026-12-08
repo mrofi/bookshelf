@@ -6,6 +6,7 @@
 	import type { Collection } from '#lib/collections.js';
 	import {
 		collectionBooks,
+		nextLimitReset,
 		publishCollection,
 		ShareFailed,
 		unpublishCollection
@@ -37,22 +38,36 @@
 	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 
 	function failure(e: unknown): string {
-		return e instanceof ShareFailed && e.message === 'offline'
-			? t('share.offline')
-			: t('share.failed');
+		const code = e instanceof ShareFailed ? e.code : '';
+		if (code === 'offline') return t('share.offline');
+		if (code === 'daily-limit')
+			return t('share.dailyLimit', {
+				time: nextLimitReset().toLocaleTimeString(i18n.locale, {
+					hour: '2-digit',
+					minute: '2-digit'
+				})
+			});
+		if (code === 'slow-down' || code === 'busy') return t('share.slowDown');
+		return t('share.failed');
 	}
+
+	/** Covers uploaded so far, while publishing. */
+	let progress = $state<{ done: number; total: number } | null>(null);
 
 	async function publish() {
 		if (!collection || busy) return;
 		busy = 'publish';
 		try {
 			const wasShared = !!collection.share;
-			await publishCollection(collection, books, i18n.locale);
+			await publishCollection(collection, books, i18n.locale, (done, total) => {
+				progress = total > 0 ? { done, total } : null;
+			});
 			toast.success(wasShared ? t('share.updated') : t('share.created'));
 		} catch (e) {
-			toast.error(failure(e));
+			toast.error(failure(e), { duration: 10_000 });
 		} finally {
 			busy = null;
+			progress = null;
 		}
 	}
 
@@ -130,6 +145,13 @@
 							</span>
 						{/if}
 					</p>
+					{#if progress}
+						<p class="text-xs text-muted-foreground" role="status">
+							{t('share.uploading', { done: progress.done, total: progress.total })}
+						</p>
+					{:else if share.pending}
+						<p class="text-xs font-medium">{t('share.pending', { count: share.pending })}</p>
+					{/if}
 					{#if unsaved}
 						<p class="text-xs text-muted-foreground">{t('share.unsaved')}</p>
 					{/if}
@@ -156,7 +178,11 @@
 						</Button>
 						<Button variant="outline" disabled={!!busy} onclick={publish}>
 							<RefreshCw class={busy === 'publish' ? 'animate-spin' : ''} />
-							{busy === 'publish' ? t('share.updating') : t('share.update')}
+							{busy === 'publish'
+								? t('share.updating')
+								: share.pending
+									? t('share.finish')
+									: t('share.update')}
 						</Button>
 					{/if}
 				</Dialog.Footer>

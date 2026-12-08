@@ -34,7 +34,8 @@ export default defineConfig({
 						return v instanceof ArrayBuffer ? v : null;
 					},
 					put: async (k: string, v: string | ArrayBuffer) => void shares.set(k, v),
-					delete: async (k: string) => void shares.delete(k)
+					delete: async (k: string) => void shares.delete(k),
+					list: async (prefix: string) => [...shares.keys()].filter((k) => k.startsWith(prefix))
 				};
 				server.middlewares.use(async (req, res, next) => {
 					const path = (req.url ?? '').split('?')[0]!;

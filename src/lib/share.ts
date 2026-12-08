@@ -3,7 +3,7 @@ import { db } from '#lib/db/schema.js';
 import { filterBooks, sortBooks } from '#lib/library.js';
 import { resizeImage } from '#lib/images.js';
 import { setCollectionShare, type Collection, type CollectionShare } from '#lib/collections.js';
-import { SHARE_LIMITS, type ShareBookInput, type ShareInput } from '#lib/share-page.js';
+import { SHARE_LIMITS, sha256Hex, type ShareBookInput, type ShareInput } from '#lib/share-page.js';
 
 /** The books a collection's saved view matches, in its order. */
 export function collectionBooks(c: Collection, books: Book[]): Book[] {
@@ -36,13 +36,23 @@ async function localCover(b: Book): Promise<Blob | null> {
 	return null;
 }
 
-async function shareBook(b: Book): Promise<ShareBookInput> {
-	let cover: string | null = null;
+interface Prepared {
+	input: ShareInput;
+	/** Images to upload, by hash. */
+	covers: Map<string, string>;
+}
+
+async function shareBook(b: Book, covers: Map<string, string>): Promise<ShareBookInput> {
+	let coverHash: string | null = null;
 	try {
 		const blob = await localCover(b);
 		if (blob) {
 			const small = await resizeImage(blob, COVER_MAX, 0.75);
-			if (small.size <= SHARE_LIMITS.cover) cover = await toBase64(small);
+			if (small.size <= SHARE_LIMITS.cover) {
+				const bytes = new Uint8Array(await small.arrayBuffer());
+				coverHash = await sha256Hex(bytes, 32);
+				covers.set(coverHash, await toBase64(small));
+			}
 		}
 	} catch {
 		// no picture rather than no page
@@ -56,8 +66,8 @@ async function shareBook(b: Book): Promise<ShareBookInput> {
 		pages: b.pageCount,
 		isbn: b.isbn13 ?? b.isbn10,
 		description: b.description,
-		cover,
-		coverUrl: cover ? null : b.coverUrl
+		coverHash,
+		coverUrl: coverHash ? null : b.coverUrl
 	};
 }
 
@@ -65,50 +75,107 @@ async function shareBook(b: Book): Promise<ShareBookInput> {
  * What the public page shows: titles, authors, publishing details, descriptions and covers.
  * Never prices, purchase dates, notes, tags, labels, reading progress or other photos.
  */
-export async function buildShareInput(
+export async function prepareShare(
 	c: Collection,
 	books: Book[],
 	locale: string
-): Promise<ShareInput> {
-	const list = collectionBooks(c, books).filter((b) => b.title.trim());
+): Promise<Prepared> {
+	const list = collectionBooks(c, books)
+		.filter((b) => b.title.trim())
+		.slice(0, SHARE_LIMITS.books);
+	const covers = new Map<string, string>();
 	const out: ShareBookInput[] = [];
 	// A few at a time: each cover is decoded and re-encoded.
-	for (let i = 0; i < Math.min(list.length, SHARE_LIMITS.books); i += 8) {
-		out.push(...(await Promise.all(list.slice(i, i + 8).map(shareBook))));
+	for (let i = 0; i < list.length; i += 8) {
+		out.push(...(await Promise.all(list.slice(i, i + 8).map((b) => shareBook(b, covers)))));
 	}
-	return { name: c.name, locale: locale === 'id' ? 'id' : 'en', books: out };
+	return { input: { name: c.name, locale: locale === 'id' ? 'id' : 'en', books: out }, covers };
 }
 
-export class ShareFailed extends Error {}
+/**
+ * Why sharing failed, for the message: offline, daily-limit (the free plan's writes for the
+ * day are used up), slow-down, not-found, or another server answer.
+ */
+export class ShareFailed extends Error {
+	constructor(readonly code: string) {
+		super(code);
+	}
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function call(url: string, init: RequestInit): Promise<Record<string, unknown>> {
-	let res: Response;
-	try {
-		res = await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) });
-	} catch (e) {
-		throw new ShareFailed(navigator.onLine === false ? 'offline' : String(e));
+	// "Too many at once" answers are waited out a few times; anything else is final.
+	for (let attempt = 0; ; attempt++) {
+		let res: Response;
+		try {
+			res = await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) });
+		} catch {
+			throw new ShareFailed(navigator.onLine === false ? 'offline' : 'network');
+		}
+		const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+		if (res.ok) return data;
+		const code = String(data.error ?? `http-${res.status}`);
+		if ((code === 'slow-down' || code === 'busy') && attempt < 4) {
+			await sleep(code === 'busy' ? 1500 : 20_000);
+			continue;
+		}
+		throw new ShareFailed(code);
 	}
-	const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-	if (!res.ok) throw new ShareFailed(String(data.error ?? `HTTP ${res.status}`));
-	return data;
 }
 
-/** Publishes the collection's page, or replaces it with what the collection holds now. */
+/** Sends the covers the server lacks, a batch at a time, counting down `share.pending`. */
+async function uploadCovers(
+	share: CollectionShare,
+	missing: string[],
+	covers: Map<string, string>,
+	onProgress?: (done: number, total: number) => void
+): Promise<void> {
+	const todo = missing.filter((h) => covers.has(h));
+	for (let i = 0; i < todo.length; i += SHARE_LIMITS.batch) {
+		onProgress?.(i, todo.length);
+		const batch = Object.fromEntries(
+			todo.slice(i, i + SHARE_LIMITS.batch).map((h) => [h, covers.get(h)!])
+		);
+		await call(`/api/share/${share.id}/covers`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', authorization: `Bearer ${share.token}` },
+			body: JSON.stringify({ covers: batch })
+		});
+		share.pending = Math.max(0, todo.length - i - SHARE_LIMITS.batch);
+	}
+	onProgress?.(todo.length, todo.length);
+}
+
+/**
+ * Publishes the collection's page, or replaces it with what the collection holds now. Only
+ * covers the server lacks are sent, so this also finishes a share cut short. When covers
+ * fail to upload, the page is still saved (with placeholders) and `pending` says how many.
+ */
 export async function publishCollection(
 	c: Collection,
 	books: Book[],
-	locale: string
+	locale: string,
+	onProgress?: (done: number, total: number) => void
 ): Promise<CollectionShare> {
-	const input = await buildShareInput(c, books, locale);
+	const { input, covers } = await prepareShare(c, books, locale);
 	const body = JSON.stringify(input);
-	const headers: Record<string, string> = { 'content-type': 'application/json' };
 	let share: CollectionShare;
+	let missing: string[];
 	if (c.share) {
-		headers.authorization = `Bearer ${c.share.token}`;
-		const r = await call(`/api/share/${c.share.id}`, { method: 'PUT', headers, body });
+		const r = await call(`/api/share/${c.share.id}`, {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json', authorization: `Bearer ${c.share.token}` },
+			body
+		});
 		share = { ...c.share, updatedAt: Number(r.updatedAt), count: input.books.length };
+		missing = (r.missing as string[]) ?? [];
 	} else {
-		const r = await call('/api/share', { method: 'POST', headers, body });
+		const r = await call('/api/share', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body
+		});
 		share = {
 			id: String(r.id),
 			token: String(r.token),
@@ -116,8 +183,16 @@ export async function publishCollection(
 			updatedAt: Number(r.updatedAt),
 			count: input.books.length
 		};
+		missing = (r.missing as string[]) ?? [];
 	}
+	share.pending = missing.length;
+	// Kept before the covers go up: the token must survive a failed upload.
 	await setCollectionShare(c.id, share);
+	try {
+		await uploadCovers(share, missing, covers, onProgress);
+	} finally {
+		await setCollectionShare(c.id, { ...share });
+	}
 	return share;
 }
 
@@ -131,7 +206,12 @@ export async function unpublishCollection(c: Collection): Promise<void> {
 		});
 	} catch (e) {
 		// Already gone on the server: forget it here too.
-		if (!(e instanceof ShareFailed && e.message === 'not found')) throw e;
+		if (!(e instanceof ShareFailed && e.code === 'not-found')) throw e;
 	}
 	await setCollectionShare(c.id, null);
+}
+
+/** When the free plan's daily allowance comes back: 00:00 UTC, in local time. */
+export function nextLimitReset(now = new Date()): Date {
+	return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
 }

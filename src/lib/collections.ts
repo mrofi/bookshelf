@@ -29,6 +29,8 @@ export interface CollectionShare {
 	updatedAt: number;
 	/** How many books the page shows. */
 	count: number;
+	/** Covers not uploaded yet (the day's limit was reached, or the connection dropped). */
+	pending?: number;
 }
 
 /** Kept with the library's settings, so backups carry them. */

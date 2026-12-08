@@ -1,11 +1,16 @@
 /**
  * Shared collections: a view-only page anyone with the link can open.
  *
- * The app sends a snapshot of a collection (titles, authors and small cover images; never
- * prices, notes, labels or other photos) to POST /api/share. The server keeps it and
- * answers with an id and a secret token; the page is then at /s/<id>. The token, kept on
- * the device that shared, is needed to replace the snapshot (PUT /api/share/<id>) or take
- * it down (DELETE /api/share/<id>).
+ * The app shares in two steps, so no single request does much work (the free Workers plan
+ * gives each request about 10 ms of CPU) and a share cut short can be finished later:
+ *
+ * 1. POST /api/share (or PUT /api/share/<id> to replace it) with the page's text: names,
+ *    authors, descriptions, and for covers either a web address or the SHA-256 of an image
+ *    the app will upload. The answer lists the images the server does not have yet.
+ * 2. POST /api/share/<id>/covers with up to 12 of those images at a time (about 6 ms of CPU).
+ *
+ * The page is at /s/<id>; covers not uploaded yet show the placeholder. A secret token,
+ * kept on the device that shared, is needed for anything but reading.
  *
  * No imports: the Worker (worker/index.ts) and the dev server (vite.config.ts) both use it.
  */
@@ -16,9 +21,11 @@ export interface ShareStore {
 	getBytes(key: string): Promise<ArrayBuffer | null>;
 	put(key: string, value: string | ArrayBuffer): Promise<void>;
 	delete(key: string): Promise<void>;
+	/** Keys starting with `prefix` (up to 1000: one list operation). */
+	list(prefix: string): Promise<string[]>;
 }
 
-/** One book as the app sends it. `cover` is a base64 JPEG/PNG/WebP; `coverUrl` a web image. */
+/** One book as the app sends it. `coverHash` names an image sent in step 2. */
 export interface ShareBookInput {
 	title: string;
 	subtitle?: string;
@@ -28,7 +35,7 @@ export interface ShareBookInput {
 	pages?: number | null;
 	isbn?: string | null;
 	description?: string;
-	cover?: string | null;
+	coverHash?: string | null;
 	coverUrl?: string | null;
 }
 
@@ -66,24 +73,30 @@ export const SHARE_LIMITS = {
 	books: 1000,
 	/** Bytes of one uploaded cover. */
 	cover: 150_000,
-	/** Bytes of the whole request. */
-	body: 20_000_000,
+	/** Covers in one upload request. */
+	batch: 12,
+	/** Bytes of one request. */
+	body: 12_000_000,
 	text: 300,
 	description: 600,
 	authors: 10
 };
 
+/** `code` is what the app shows a message for. */
 export class ShareError extends Error {
 	constructor(
 		message: string,
-		readonly status = 400
+		readonly status = 400,
+		readonly code = 'invalid'
 	) {
 		super(message);
 	}
 }
 
 const metaKey = (id: string) => `share:${id}`;
-const coverKey = (id: string, hash: string) => `share:${id}:c:${hash}`;
+const coverPrefix = (id: string) => `share:${id}:c:`;
+const coverKey = (id: string, hash: string) => coverPrefix(id) + hash;
+const HASH = /^[0-9a-f]{32}$/;
 
 function clip(v: unknown, max: number): string {
 	if (typeof v !== 'string') return '';
@@ -102,10 +115,19 @@ function httpsUrl(v: unknown): string | null {
 }
 
 function fromBase64(s: string): Uint8Array {
-	const bin = atob(s.replace(/^data:[^,]*,/, ''));
+	const clean = s.replace(/^data:[^,]*,/, '');
+	// Native decoding where the runtime has it: far less CPU than a loop.
+	const native = (Uint8Array as unknown as { fromBase64?: (s: string) => Uint8Array }).fromBase64;
+	if (native) return native(clean);
+	const bin = atob(clean);
 	const out = new Uint8Array(bin.length);
 	for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
 	return out;
+}
+
+/** Runs `fn` over `items`, `n` at a time (KV calls are slow one by one, fine side by side). */
+async function inChunks<T>(items: T[], n: number, fn: (x: T) => Promise<unknown>): Promise<void> {
+	for (let i = 0; i < items.length; i += n) await Promise.all(items.slice(i, i + n).map(fn));
 }
 
 /** The image type from its first bytes; only JPEG, PNG and WebP are kept. */
@@ -126,7 +148,8 @@ export function imageType(b: Uint8Array): string | null {
 	return null;
 }
 
-async function sha256Hex(data: Uint8Array | string, chars = 64): Promise<string> {
+/** Hex SHA-256, shortened: covers are named by `sha256Hex(bytes, 32)` on both sides. */
+export async function sha256Hex(data: Uint8Array | string, chars = 64): Promise<string> {
 	const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data;
 	const d = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes as BufferSource));
 	return Array.from(d, (x) => x.toString(16).padStart(2, '0'))
@@ -144,12 +167,10 @@ export interface ParsedShare {
 	name: string;
 	locale: 'en' | 'id';
 	books: SharedBook[];
-	/** Uploaded covers by hash. */
-	covers: Map<string, Uint8Array>;
 }
 
-/** Checks and trims what the app sent. Throws ShareError when it cannot be used. */
-export async function parseShareInput(raw: unknown): Promise<ParsedShare> {
+/** Checks and trims the page's text. Throws ShareError when it cannot be used. */
+export function parseShareInput(raw: unknown): ParsedShare {
 	const input = raw as Partial<ShareInput> | null;
 	if (!input || typeof input !== 'object') throw new ShareError('expected a JSON object');
 	const name = clip(input.name, 80);
@@ -157,28 +178,14 @@ export async function parseShareInput(raw: unknown): Promise<ParsedShare> {
 	if (!Array.isArray(input.books)) throw new ShareError('books must be a list');
 	if (input.books.length > SHARE_LIMITS.books)
 		throw new ShareError(`at most ${SHARE_LIMITS.books} books`);
-	const covers = new Map<string, Uint8Array>();
 	const books: SharedBook[] = [];
 	for (const b of input.books as ShareBookInput[]) {
 		const title = clip(b?.title, SHARE_LIMITS.text);
 		if (!title) continue;
-		let cover: string | null = null;
-		if (typeof b.cover === 'string' && b.cover) {
-			let bytes: Uint8Array;
-			try {
-				bytes = fromBase64(b.cover);
-			} catch {
-				throw new ShareError(`the cover of “${title}” is not base64`);
-			}
-			if (bytes.length > SHARE_LIMITS.cover)
-				throw new ShareError(`the cover of “${title}” is too large`);
-			if (!imageType(bytes)) throw new ShareError(`the cover of “${title}” is not an image`);
-			const hash = await sha256Hex(bytes, 32);
-			covers.set(hash, bytes);
-			cover = `k:${hash}`;
-		} else {
-			cover = httpsUrl(b.coverUrl);
-		}
+		const cover =
+			typeof b.coverHash === 'string' && HASH.test(b.coverHash)
+				? `k:${b.coverHash}`
+				: httpsUrl(b.coverUrl);
 		const pages = typeof b.pages === 'number' && b.pages > 0 ? Math.round(b.pages) : null;
 		books.push({
 			title,
@@ -199,7 +206,32 @@ export async function parseShareInput(raw: unknown): Promise<ParsedShare> {
 			cover
 		});
 	}
-	return { name, locale: input.locale === 'id' ? 'id' : 'en', books, covers };
+	return { name, locale: input.locale === 'id' ? 'id' : 'en', books };
+}
+
+/** Checks one batch of covers: each must be an image whose hash is its name. */
+export async function parseCovers(raw: unknown): Promise<Map<string, Uint8Array>> {
+	const covers = (raw as { covers?: unknown } | null)?.covers;
+	if (!covers || typeof covers !== 'object') throw new ShareError('expected covers');
+	const entries = Object.entries(covers as Record<string, unknown>);
+	if (entries.length > SHARE_LIMITS.batch)
+		throw new ShareError(`at most ${SHARE_LIMITS.batch} covers at a time`);
+	const out = new Map<string, Uint8Array>();
+	for (const [hash, data] of entries) {
+		if (!HASH.test(hash) || typeof data !== 'string') throw new ShareError('bad cover');
+		let bytes: Uint8Array;
+		try {
+			bytes = fromBase64(data);
+		} catch {
+			throw new ShareError('a cover is not base64');
+		}
+		if (bytes.length > SHARE_LIMITS.cover) throw new ShareError('a cover is too large');
+		if (!imageType(bytes)) throw new ShareError('a cover is not an image');
+		if ((await sha256Hex(bytes, 32)) !== hash)
+			throw new ShareError('a cover does not match its name');
+		out.set(hash, bytes);
+	}
+	return out;
 }
 
 function json(data: unknown, status = 200): Response {
@@ -232,39 +264,28 @@ async function loadShare(store: ShareStore, id: string): Promise<StoredShare | n
 	}
 }
 
-const coverHashes = (s: StoredShare | null) =>
-	new Set((s?.books ?? []).flatMap((b) => (b.cover?.startsWith('k:') ? [b.cover.slice(2)] : [])));
+const coverHashes = (books: SharedBook[]) =>
+	new Set(books.flatMap((b) => (b.cover?.startsWith('k:') ? [b.cover.slice(2)] : [])));
+
+async function storedCovers(store: ShareStore, id: string): Promise<Set<string>> {
+	const prefix = coverPrefix(id);
+	return new Set((await store.list(prefix)).map((k) => k.slice(prefix.length)));
+}
 
 async function authorized(req: Request, s: StoredShare): Promise<boolean> {
 	const m = /^Bearer\s+(\S+)$/.exec(req.headers.get('authorization') ?? '');
 	return !!m && (await sha256Hex(m[1]!)) === s.tokenHash;
 }
 
-/** Writes the snapshot: new covers first, then the page, then drops covers no longer used. */
-async function save(
-	store: ShareStore,
-	id: string,
-	p: ParsedShare,
-	prev: StoredShare | null,
-	tokenHash: string,
-	now: number
-): Promise<StoredShare> {
-	const had = coverHashes(prev);
-	for (const [hash, bytes] of p.covers) {
-		if (!had.has(hash)) await store.put(coverKey(id, hash), bytes.slice().buffer);
-	}
-	const s: StoredShare = {
-		v: 1,
-		name: p.name,
-		locale: p.locale,
-		books: p.books,
-		createdAt: prev?.createdAt ?? now,
-		updatedAt: now,
-		tokenHash
-	};
-	await store.put(metaKey(id), JSON.stringify(s));
-	for (const hash of had) if (!p.covers.has(hash)) await store.delete(coverKey(id, hash));
-	return s;
+/**
+ * Turns storage errors into answers the app can explain. Free Workers KV allows 1,000
+ * writes and 1,000 deletes a day (reset at 00:00 UTC) and one write a second to a key.
+ */
+function storageError(e: unknown): ShareError {
+	const msg = e instanceof Error ? e.message : String(e);
+	if (/429|too many/i.test(msg) && !/day|daily/i.test(msg)) return new ShareError(msg, 429, 'busy');
+	if (/limit|quota|exceeded|429/i.test(msg)) return new ShareError(msg, 429, 'daily-limit');
+	return new ShareError(msg, 503, 'storage');
 }
 
 /**
@@ -278,71 +299,126 @@ export async function handleShareRequest(
 	const url = new URL(req.url);
 	const path = url.pathname;
 	try {
-		if (path === '/api/share') {
-			if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
-			const p = await parseShareInput(await readBody(req));
-			const id = randomString(10);
-			const token = randomString(32);
-			await save(store, id, p, null, await sha256Hex(token), now);
-			return json({ id, token, url: `${url.origin}/s/${id}`, updatedAt: now }, 201);
+		try {
+			return await route(req, url, path, store, now);
+		} catch (e) {
+			throw e instanceof ShareError ? e : storageError(e);
 		}
-		const api = /^\/api\/share\/([A-Za-z0-9]+)$/.exec(path);
-		if (api) {
-			const id = api[1]!;
-			const prev = await loadShare(store, id);
-			if (!prev) return json({ error: 'not found' }, 404);
-			if (!(await authorized(req, prev))) return json({ error: 'forbidden' }, 403);
-			if (req.method === 'PUT') {
-				const p = await parseShareInput(await readBody(req));
-				await save(store, id, p, prev, prev.tokenHash, now);
-				return json({ id, url: `${url.origin}/s/${id}`, updatedAt: now });
-			}
-			if (req.method === 'DELETE') {
-				await store.delete(metaKey(id));
-				for (const hash of coverHashes(prev)) await store.delete(coverKey(id, hash));
-				return json({ ok: true });
-			}
-			return json({ error: 'method not allowed' }, 405);
-		}
-		const cover = /^\/s\/([A-Za-z0-9]+)\/c\/([0-9a-f]{32})$/.exec(path);
-		if (cover) {
-			if (req.method !== 'GET' && req.method !== 'HEAD')
-				return new Response('Method not allowed', { status: 405 });
-			const bytes = await store.getBytes(coverKey(cover[1]!, cover[2]!));
-			if (!bytes) return new Response('Not found', { status: 404 });
-			return new Response(bytes, {
-				headers: {
-					'content-type': imageType(new Uint8Array(bytes)) ?? 'application/octet-stream',
-					// Named by their content, so they never change.
-					'cache-control': 'public, max-age=31536000, immutable',
-					'x-content-type-options': 'nosniff'
-				}
-			});
-		}
-		const page = /^\/s\/([A-Za-z0-9]+)\/?$/.exec(path);
-		if (page) {
-			if (req.method !== 'GET' && req.method !== 'HEAD')
-				return new Response('Method not allowed', { status: 405 });
-			const s = await loadShare(store, page[1]!);
-			return new Response(s ? renderSharePage(s, page[1]!, url.origin) : renderMissingPage(), {
-				status: s ? 200 : 404,
-				headers: {
-					'content-type': 'text/html; charset=utf-8',
-					'cache-control': s ? 'public, max-age=60' : 'no-store',
-					'content-security-policy':
-						"default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-					'referrer-policy': 'no-referrer',
-					'x-robots-tag': 'noindex',
-					'x-content-type-options': 'nosniff'
-				}
-			});
-		}
-		if (path.startsWith('/s/')) return new Response('Not found', { status: 404 });
-		return null;
 	} catch (e) {
-		if (e instanceof ShareError) return json({ error: e.message }, e.status);
-		throw e;
+		const err = e as ShareError;
+		return json({ error: err.code, detail: err.message }, err.status);
 	}
+}
+
+async function route(
+	req: Request,
+	url: URL,
+	path: string,
+	store: ShareStore,
+	now: number
+): Promise<Response | null> {
+	if (path === '/api/share') {
+		if (req.method !== 'POST') return json({ error: 'method' }, 405);
+		const p = parseShareInput(await readBody(req));
+		const id = randomString(10);
+		const token = randomString(32);
+		const s: StoredShare = {
+			v: 1,
+			...p,
+			createdAt: now,
+			updatedAt: now,
+			tokenHash: await sha256Hex(token)
+		};
+		await store.put(metaKey(id), JSON.stringify(s));
+		return json(
+			{
+				id,
+				token,
+				url: `${url.origin}/s/${id}`,
+				updatedAt: now,
+				missing: [...coverHashes(p.books)]
+			},
+			201
+		);
+	}
+	const api = /^\/api\/share\/([A-Za-z0-9]+)(\/covers)?$/.exec(path);
+	if (api) {
+		const id = api[1]!;
+		const prev = await loadShare(store, id);
+		if (!prev) return json({ error: 'not-found' }, 404);
+		if (!(await authorized(req, prev))) return json({ error: 'forbidden' }, 403);
+		if (api[2]) {
+			if (req.method !== 'POST') return json({ error: 'method' }, 405);
+			const covers = await parseCovers(await readBody(req));
+			const wanted = coverHashes(prev.books);
+			for (const hash of covers.keys())
+				if (!wanted.has(hash)) throw new ShareError('a cover is not on the page');
+			await inChunks([...covers], 20, ([hash, bytes]) =>
+				store.put(coverKey(id, hash), bytes.slice().buffer)
+			);
+			return json({ stored: covers.size });
+		}
+		if (req.method === 'PUT') {
+			const p = parseShareInput(await readBody(req));
+			const have = await storedCovers(store, id);
+			const wanted = coverHashes(p.books);
+			const s: StoredShare = { ...prev, ...p, updatedAt: now };
+			await store.put(metaKey(id), JSON.stringify(s));
+			await inChunks(
+				[...have].filter((h) => !wanted.has(h)),
+				25,
+				(h) => store.delete(coverKey(id, h))
+			);
+			return json({
+				id,
+				url: `${url.origin}/s/${id}`,
+				updatedAt: now,
+				missing: [...wanted].filter((h) => !have.has(h))
+			});
+		}
+		if (req.method === 'DELETE') {
+			const have = await storedCovers(store, id);
+			await store.delete(metaKey(id));
+			await inChunks([...have], 25, (h) => store.delete(coverKey(id, h)));
+			return json({ ok: true });
+		}
+		return json({ error: 'method' }, 405);
+	}
+	const cover = /^\/s\/([A-Za-z0-9]+)\/c\/([0-9a-f]{32})$/.exec(path);
+	if (cover) {
+		if (req.method !== 'GET' && req.method !== 'HEAD')
+			return new Response('Method not allowed', { status: 405 });
+		const bytes = await store.getBytes(coverKey(cover[1]!, cover[2]!));
+		if (!bytes) return new Response('Not found', { status: 404 });
+		return new Response(bytes, {
+			headers: {
+				'content-type': imageType(new Uint8Array(bytes)) ?? 'application/octet-stream',
+				// Named by their content, so they never change.
+				'cache-control': 'public, max-age=31536000, immutable',
+				'x-content-type-options': 'nosniff'
+			}
+		});
+	}
+	const page = /^\/s\/([A-Za-z0-9]+)\/?$/.exec(path);
+	if (page) {
+		if (req.method !== 'GET' && req.method !== 'HEAD')
+			return new Response('Method not allowed', { status: 405 });
+		const s = await loadShare(store, page[1]!);
+		return new Response(s ? renderSharePage(s, page[1]!, url.origin) : renderMissingPage(), {
+			status: s ? 200 : 404,
+			headers: {
+				'content-type': 'text/html; charset=utf-8',
+				'cache-control': s ? 'public, max-age=60' : 'no-store',
+				'content-security-policy':
+					"default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+				'referrer-policy': 'no-referrer',
+				'x-robots-tag': 'noindex',
+				'x-content-type-options': 'nosniff'
+			}
+		});
+	}
+	if (path.startsWith('/s/')) return new Response('Not found', { status: 404 });
+	return null;
 }
 
 // ---- the page ----
