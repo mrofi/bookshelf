@@ -124,9 +124,9 @@ export const id: Dictionary = {
 	},
 	identify: {
 		title: 'Cek buku',
-		button: 'Cek buku dari sampulnya',
+		button: 'Cek atau tambah buku dari foto',
 		intro:
-			'Foto sampul buku, atau pilih tangkapan layar dari toko online, untuk melihat apakah kamu sudah punya buku itu atau yang mirip. Fotonya dikirim ke penyedia AI-mu.',
+			'Foto sampul buku, atau pilih tangkapan layar dari toko online, untuk melihat apakah kamu sudah punya buku itu atau yang mirip. Tambahkan foto halaman hak cipta untuk membaca ISBN, penerbit, tahun, jumlah halaman, dan harga juga. Fotonya dikirim ke penyedia AI-mu.',
 		take: 'Ambil foto',
 		choose: 'Pilih gambar',
 		reading: 'Membaca sampul…',
@@ -143,7 +143,16 @@ export const id: Dictionary = {
 		addFailed: 'Gagal menambahkan buku.',
 		notABook: 'Tidak ada buku yang terbaca di foto ini. Coba foto sampul depan yang lebih jelas.',
 		failed: 'Gagal membaca sampul: {message}',
-		badImage: 'File itu tidak bisa dibuka sebagai gambar.'
+		badImage: 'File itu tidak bisa dibuka sebagai gambar.',
+		photos: 'Foto',
+		removePhoto: 'Hapus foto ini',
+		takeMore: 'Foto halaman lain',
+		morePhotos:
+			'Tambahkan sampul belakang atau halaman hak cipta (berisi ISBN, penerbit, dan tahun) untuk detail lebih lengkap.',
+		pages: '{count} halaman',
+		lookup: 'Cari juga ISBN ini secara online',
+		lookupHint:
+			'Hanya mengisi kolom yang masih kosong. Matikan untuk buku terbitan pribadi atau internal, atau jika ISBN-nya milik buku lain.'
 	},
 	scan: {
 		title: 'Pindai',
@@ -265,6 +274,7 @@ export const id: Dictionary = {
 		photoAddGallery: 'Tambah dari galeri',
 		photoRemove: 'Hapus foto',
 		form: {
+			isbnLookup: 'Cari ISBN ini secara online dan isi detailnya',
 			scan: 'Pindai',
 			scanIsbn: 'Pindai barcode ISBN',
 			title: 'Ubah buku',

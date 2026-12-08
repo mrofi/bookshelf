@@ -23,6 +23,7 @@
 	import { findExactDuplicates } from '#lib/duplicates.js';
 	import { parseIsbn } from '#lib/isbn.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
 	const id = $derived(page.params.id ?? '');
@@ -101,6 +102,16 @@
 
 	let isbnError = $state(false);
 	let scanning = $state(false);
+	/** null: not chosen yet, so the default below applies. */
+	let lookupChoice = $state<boolean | null>(null);
+	/** A new, valid ISBN: ask whether to fetch its details online. */
+	const newIsbn = $derived.by(() => {
+		if (!draft || !original) return false;
+		const parsed = parseIsbn(draft.isbn.trim());
+		return !!parsed && parsed.isbn13 !== original.isbn;
+	});
+	// An empty book wants the details; a filled-in one may be private or have a wrong ISBN.
+	const lookupIsbn = $derived(lookupChoice ?? !(book?.title || book?.publisher));
 
 	function onScanned(isbn13: string) {
 		if (!draft) return;
@@ -155,8 +166,15 @@
 				} else if (parsed.isbn13 !== o.isbn) {
 					patch.isbn13 = parsed.isbn13;
 					patch.isbn10 = parsed.isbn10;
-					patch.lookupStatus = 'pending';
-					enqueue = true;
+					if (lookupIsbn) {
+						patch.lookupStatus = 'pending';
+						enqueue = true;
+					} else {
+						// Only the number: no catalogue details or topics for it.
+						patch.lookupStatus = 'manual';
+						patch.workCheckedAt = Date.now();
+					}
+					lookupChoice = null;
 				}
 			}
 		}
@@ -269,6 +287,19 @@
 						<ScanBarcode class="size-4" />{t('book.form.scan')}
 					</Button>
 				</div>
+				{#if newIsbn}
+					<label class="flex items-start gap-3 text-sm">
+						<Checkbox
+							class="mt-0.5"
+							checked={lookupIsbn}
+							onCheckedChange={(v) => (lookupChoice = v === true)}
+						/>
+						<span class="flex flex-col gap-0.5">
+							{t('book.form.isbnLookup')}
+							<span class="text-xs text-muted-foreground">{t('identify.lookupHint')}</span>
+						</span>
+					</label>
+				{/if}
 				<div id="isbn-msg" aria-live="polite">
 					{#if isbnError}
 						<p class="text-sm text-destructive">{t('book.form.isbnInvalid')}</p>

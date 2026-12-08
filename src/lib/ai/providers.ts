@@ -58,8 +58,8 @@ type FetchFn = typeof fetch;
 export interface AskOptions {
 	/** Let the model search the web (costs more; needed for "Check similar"). */
 	search: boolean;
-	/** A picture sent along with the prompt (base64 without the data: prefix). */
-	image?: AskImage;
+	/** Pictures sent along with the prompt (base64 without the data: prefix). */
+	images?: AskImage[];
 	fetchFn?: FetchFn;
 }
 
@@ -122,7 +122,7 @@ async function askGemini(key: string, model: string, prompt: string, o: AskOptio
 				{
 					role: 'user',
 					parts: [
-						...(o.image ? [{ inline_data: { mime_type: o.image.mime, data: o.image.data } }] : []),
+						...(o.images ?? []).map((i) => ({ inline_data: { mime_type: i.mime, data: i.data } })),
 						{ text: prompt }
 					]
 				}
@@ -141,12 +141,12 @@ async function askOpenAI(key: string, model: string, prompt: string, o: AskOptio
 		{ Authorization: `Bearer ${key}` },
 		{
 			model,
-			input: o.image
+			input: o.images?.length
 				? [
 						{
 							role: 'user',
 							content: [
-								{ type: 'input_image', image_url: dataUrl(o.image) },
+								...o.images.map((i) => ({ type: 'input_image', image_url: dataUrl(i) })),
 								{ type: 'input_text', text: prompt }
 							]
 						}
@@ -173,9 +173,9 @@ async function askOpenRouter(key: string, model: string, prompt: string, o: AskO
 			messages: [
 				{
 					role: 'user',
-					content: o.image
+					content: o.images?.length
 						? [
-								{ type: 'image_url', image_url: { url: dataUrl(o.image) } },
+								...o.images.map((i) => ({ type: 'image_url', image_url: { url: dataUrl(i) } })),
 								{ type: 'text', text: prompt }
 							]
 						: prompt
@@ -205,16 +205,16 @@ async function askClaude(key: string, model: string, prompt: string, o: AskOptio
 	const messages: Anthropic.Beta.BetaMessageParam[] = [
 		{
 			role: 'user',
-			content: o.image
+			content: o.images?.length
 				? [
-						{
-							type: 'image',
+						...o.images.map((i) => ({
+							type: 'image' as const,
 							source: {
-								type: 'base64',
-								media_type: o.image.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
-								data: o.image.data
+								type: 'base64' as const,
+								media_type: i.mime as 'image/jpeg' | 'image/png' | 'image/webp' | 'image/gif',
+								data: i.data
 							}
-						},
+						})),
 						{ type: 'text', text: prompt }
 					]
 				: prompt

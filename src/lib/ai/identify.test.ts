@@ -12,13 +12,18 @@ import {
 } from './identify.js';
 import { AiError } from './providers.js';
 
-const image = { mime: 'image/jpeg', data: 'QUJD' };
+const images = [{ mime: 'image/jpeg', data: 'QUJD' }];
 
 const reply = JSON.stringify({
 	title: 'Atomic Habits',
 	subtitle: 'An Easy & Proven Way to Build Good Habits',
 	authors: ['James Clear', 'James Clear'],
 	isbn: '978-0-7352-1129-2',
+	publisher: 'Avery',
+	publishedDate: '2018',
+	pageCount: '320',
+	price: 89000,
+	currency: 'idr',
 	language: 'EN',
 	originalTitle: '',
 	summary: 'Small habits compound.',
@@ -34,6 +39,11 @@ const found = (over: Partial<Identified> = {}): Identified => ({
 	subtitle: '',
 	authors: ['James Clear'],
 	isbn13: null,
+	publisher: '',
+	publishedDate: '',
+	pageCount: null,
+	price: null,
+	currency: '',
 	language: 'en',
 	originalTitle: '',
 	summary: '',
@@ -48,6 +58,11 @@ describe('parseIdentified', () => {
 			subtitle: 'An Easy & Proven Way to Build Good Habits',
 			authors: ['James Clear'],
 			isbn13: '9780735211292',
+			publisher: 'Avery',
+			publishedDate: '2018',
+			pageCount: 320,
+			price: 89000,
+			currency: 'IDR',
 			language: 'en',
 			originalTitle: '',
 			summary: 'Small habits compound.',
@@ -57,6 +72,13 @@ describe('parseIdentified', () => {
 
 	it('drops an invalid ISBN rather than trusting it', () => {
 		expect(parseIdentified('{"title":"X","isbn":"9780000000001"}').isbn13).toBeNull();
+	});
+
+	it('ignores a price without a known currency and an unclear date or page count', () => {
+		const r = parseIdentified(
+			'{"title":"X","price":50000,"currency":"rupiah","publishedDate":"Maret 2020","pageCount":"xii+280"}'
+		);
+		expect([r.price, r.currency, r.publishedDate, r.pageCount]).toEqual([null, '', '', null]);
 	});
 
 	it('an empty title means no book was found', () => {
@@ -76,23 +98,23 @@ describe('buildIdentifyPrompt', () => {
 
 describe('identifyBook', () => {
 	it('needs a key', async () => {
-		await expect(identifyBook(image, [], { ask: vi.fn(), config: cfg({}) })).rejects.toThrow(
+		await expect(identifyBook(images, [], { ask: vi.fn(), config: cfg({}) })).rejects.toThrow(
 			NoAiProviderError
 		);
 	});
 
 	it('sends the picture without web search and falls through failing providers', async () => {
 		const ask = vi.fn().mockRejectedValueOnce(new AiError('HTTP 429')).mockResolvedValueOnce(reply);
-		const r = await identifyBook(image, [], { ask, config: cfg({ gemini: 'g', openai: 'o' }) });
+		const r = await identifyBook(images, [], { ask, config: cfg({ gemini: 'g', openai: 'o' }) });
 		expect(r.provider).toBe('openai');
 		expect(r.book.title).toBe('Atomic Habits');
-		expect(ask.mock.calls[0][4]).toEqual({ search: false, image });
+		expect(ask.mock.calls[0][4]).toEqual({ search: false, images });
 	});
 
 	it('stops at "no book" instead of asking every provider', async () => {
 		const ask = vi.fn().mockResolvedValue('{"title": ""}');
 		await expect(
-			identifyBook(image, [], { ask, config: cfg({ gemini: 'g', openai: 'o' }) })
+			identifyBook(images, [], { ask, config: cfg({ gemini: 'g', openai: 'o' }) })
 		).rejects.toThrow(NotABookError);
 		expect(ask).toHaveBeenCalledTimes(1);
 	});
@@ -100,7 +122,7 @@ describe('identifyBook', () => {
 	it('lists every failure', async () => {
 		const ask = vi.fn().mockRejectedValue(new AiError('down'));
 		await expect(
-			identifyBook(image, [], { ask, config: cfg({ gemini: 'g', claude: 'c' }) })
+			identifyBook(images, [], { ask, config: cfg({ gemini: 'g', claude: 'c' }) })
 		).rejects.toThrow('Google Gemini: down · Claude (Anthropic): down');
 	});
 });

@@ -19,41 +19,70 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import BookCover from '#lib/components/BookCover.svelte';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import X from '@lucide/svelte/icons/x';
+	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
 
-	/** Big enough to read small print on a cover, small enough to upload quickly. */
-	const SEND_MAX = 1280;
+	/** Big enough to read small print on a copyright page, small enough to upload quickly. */
+	const SEND_MAX = 1600;
+	/** Cover, back, copyright page and one more; more only slows the reply. */
+	const MAX_PHOTOS = 4;
 	/** Kept for this tab, so opening a matching book and coming back shows the result again. */
 	const SESSION_KEY = 'bookshelf:coverCheck';
 
 	interface Checked {
-		image: string; // data: URL of the resized photo
 		provider: ProviderId;
 		book: Identified;
 	}
 
 	let takeInput = $state<HTMLInputElement>();
 	let chooseInput = $state<HTMLInputElement>();
-	let preview = $state<string | null>(null);
+	/** data: URLs of the resized photos, in the order they were added. */
+	let photos = $state.raw<string[]>([]);
 	let reading = $state(false);
 	let checked = $state.raw<Checked | null>(null);
 	let shelf = $state.raw<Book[]>([]);
 	let adding = $state(false);
+	/** Fill empty fields from the online catalogues. Off when the photos had the details. */
+	let lookup = $state(true);
 
 	const match = $derived(checked ? matchShelf(checked.book, shelf) : null);
+	const details = $derived.by(() => {
+		const b = checked?.book;
+		if (!b) return [];
+		return [
+			b.publisher,
+			b.publishedDate,
+			b.pageCount !== null ? t('identify.pages', { count: b.pageCount }) : '',
+			b.price !== null ? formatPrice(b.price, b.currency) : ''
+		].filter(Boolean);
+	});
+
+	function remember() {
+		try {
+			sessionStorage.setItem(SESSION_KEY, JSON.stringify({ photos, checked }));
+		} catch {
+			// too big for this tab's storage: the result just won't survive navigation
+		}
+	}
 
 	onMount(() => {
 		void listBooks().then((b) => (shelf = b));
 		try {
 			const saved = sessionStorage.getItem(SESSION_KEY);
 			if (saved) {
-				checked = JSON.parse(saved) as Checked;
-				preview = checked.image;
+				const s = JSON.parse(saved) as { photos?: string[]; checked?: Checked | null };
+				photos = s.photos ?? [];
+				checked = s.checked ?? null;
+				if (checked) lookup = defaultLookup(checked.book);
 			}
 		} catch {
 			// nothing saved, or storage unavailable
 		}
 	});
+
+	/** A copyright page is better than any catalogue, which may hold another book's ISBN. */
+	const defaultLookup = (b: Identified) => !(b.publisher || b.pageCount !== null);
 
 	const toDataUrl = (blob: Blob) =>
 		new Promise<string>((resolve, reject) => {
@@ -63,33 +92,42 @@
 			r.readAsDataURL(blob);
 		});
 
+	function asImage(url: string) {
+		const [, mime, data] = /^data:([^;]+);base64,(.*)$/.exec(url) ?? [];
+		return { mime: mime!, data: data! };
+	}
+
 	async function onFile(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
+		const files = [...(input.files ?? [])];
 		input.value = ''; // picking the same file again still fires change
-		if (!file || reading) return;
+		if (files.length === 0 || reading) return;
 
-		let image: string;
-		try {
-			image = await toDataUrl(await resizeImage(file, SEND_MAX, 0.85));
-		} catch {
-			toast.error(t('identify.badImage'));
-			return;
+		const added: string[] = [];
+		for (const file of files.slice(0, MAX_PHOTOS)) {
+			try {
+				added.push(await toDataUrl(await resizeImage(file, SEND_MAX, 0.85)));
+			} catch {
+				toast.error(t('identify.badImage'));
+			}
 		}
-		checked = null;
-		preview = image;
+		if (added.length === 0) return;
+		// Photos of one book are read together; the newest replace the oldest past the limit.
+		const before = photos;
+		photos = [...photos, ...added].slice(-MAX_PHOTOS);
+		await read(before);
+	}
+
+	async function read(fallback: string[]) {
 		reading = true;
 		try {
 			shelf = await listBooks();
-			const [, mime, data] = /^data:([^;]+);base64,(.*)$/.exec(image) ?? [];
-			const r = await identifyBook({ mime: mime!, data: data! }, shelf);
-			checked = { image, provider: r.provider, book: r.book };
-			try {
-				sessionStorage.setItem(SESSION_KEY, JSON.stringify(checked));
-			} catch {
-				// too big for this tab's storage: the result just won't survive navigation
-			}
+			const r = await identifyBook(photos.map(asImage), shelf);
+			checked = { provider: r.provider, book: r.book };
+			lookup = defaultLookup(r.book);
+			remember();
 		} catch (err) {
+			photos = fallback; // keep the last good result rather than a photo that failed
 			if (err instanceof NoAiProviderError) {
 				toast.info(t('related.noKey'), {
 					action: { label: t('related.openSettings'), onClick: () => goto('/settings#ai') }
@@ -106,9 +144,17 @@
 		}
 	}
 
+	function removePhoto(i: number) {
+		if (reading) return;
+		const before = photos;
+		photos = photos.filter((_, j) => j !== i);
+		if (photos.length) void read(before);
+		else reset();
+	}
+
 	function reset() {
 		checked = null;
-		preview = null;
+		photos = [];
 		try {
 			sessionStorage.removeItem(SESSION_KEY);
 		} catch {
@@ -119,30 +165,38 @@
 	async function add() {
 		if (!checked || adding) return;
 		adding = true;
-		const { book: f, provider, image } = checked;
+		const { book: f, provider } = checked;
+		const online = lookup && f.isbn13 !== null;
+		const ai = f.summary || f.topics.length;
 		try {
 			const book = await createBook({
 				title: f.title,
 				subtitle: f.subtitle,
 				authors: f.authors,
 				isbn13: f.isbn13,
+				publisher: f.publisher,
+				publishedDate: f.publishedDate,
+				pageCount: f.pageCount,
+				...(f.price !== null ? { price: f.price, currency: f.currency } : {}),
 				language: f.language,
 				originalTitle: f.originalTitle,
 				aiSummary: f.summary,
 				aiTopics: f.topics,
-				aiProvider: f.summary || f.topics.length ? provider : '',
-				aiCheckedAt: f.summary || f.topics.length ? Date.now() : null,
-				lookupStatus: f.isbn13 ? 'pending' : 'manual'
+				aiProvider: ai ? provider : '',
+				aiCheckedAt: ai ? Date.now() : null,
+				lookupStatus: online ? 'pending' : 'manual',
+				// Without the lookup, don't fetch topics for an ISBN that may be another book's.
+				...(f.isbn13 && !online ? { workCheckedAt: Date.now() } : {})
 			});
 			requestPersist().catch(() => {});
-			if (f.isbn13) {
-				// The catalogue fills in the rest, including a proper cover.
+			if (online) {
+				// The catalogue fills only the fields still empty, including a proper cover.
 				enqueueLookup(book.id);
 			} else {
-				await setCover(book.id, await (await fetch(image)).blob()).catch(() => {});
+				await setCover(book.id, await (await fetch(photos[0]!)).blob()).catch(() => {});
 			}
 			toast.success(t('identify.added', { title: f.title }));
-			await goto(f.isbn13 ? `/book/${book.id}` : `/book/${book.id}/edit`);
+			await goto(online ? `/book/${book.id}` : `/book/${book.id}/edit`);
 			reset(); // after leaving, so the page doesn't flash empty first
 		} catch {
 			toast.error(t('identify.addFailed'));
@@ -185,7 +239,7 @@
 		<h1 class="font-display text-2xl font-semibold">{t('identify.title')}</h1>
 	</div>
 
-	{#if !checked && !reading}
+	{#if !photos.length}
 		<p class="text-sm text-muted-foreground">{t('identify.intro')}</p>
 	{/if}
 
@@ -198,44 +252,68 @@
 		class="hidden"
 		onchange={onFile}
 	/>
-	<input bind:this={chooseInput} type="file" accept="image/*" class="hidden" onchange={onFile} />
+	<input
+		bind:this={chooseInput}
+		type="file"
+		accept="image/*"
+		multiple
+		class="hidden"
+		onchange={onFile}
+	/>
 
-	{#if preview}
-		<div class="flex gap-3">
-			<img
-				src={preview}
-				alt=""
-				class="h-40 w-auto max-w-[45%] shrink-0 rounded-md border border-border object-contain"
-				class:animate-pulse={reading}
-			/>
-			<div class="flex min-w-0 flex-col gap-1" aria-live="polite">
-				{#if reading}
-					<p class="text-sm text-muted-foreground">{t('identify.reading')}</p>
-				{:else if checked}
-					<p class="font-display text-lg leading-tight font-semibold">{checked.book.title}</p>
-					{#if checked.book.subtitle}
-						<p class="text-sm text-muted-foreground">{checked.book.subtitle}</p>
-					{/if}
-					{#if checked.book.authors.length}
-						<p class="text-sm">{checked.book.authors.join(', ')}</p>
-					{/if}
-					{#if checked.book.isbn13}
-						<p class="text-xs text-muted-foreground">
-							{t('identify.isbn', { isbn: checked.book.isbn13 })}
-						</p>
-					{/if}
-					<p class="text-xs text-muted-foreground">
-						{t('identify.by', { provider: PROVIDER_LABELS[checked.provider] })}
-					</p>
-				{/if}
-			</div>
-		</div>
-		{#if checked?.book.summary}
-			<p class="text-sm text-muted-foreground">{checked.book.summary}</p>
-		{/if}
+	{#if photos.length}
+		<ul class="flex gap-2 overflow-x-auto" aria-label={t('identify.photos')}>
+			{#each photos as src, i (src)}
+				<li class="relative shrink-0">
+					<img
+						{src}
+						alt=""
+						class="h-28 w-auto rounded-md border border-border object-contain"
+						class:animate-pulse={reading}
+					/>
+					<button
+						type="button"
+						class="absolute top-1 right-1 flex size-6 items-center justify-center rounded-full bg-background/90 text-foreground shadow disabled:opacity-50"
+						aria-label={t('identify.removePhoto')}
+						disabled={reading}
+						onclick={() => removePhoto(i)}
+					>
+						<X class="size-3.5" />
+					</button>
+				</li>
+			{/each}
+		</ul>
 	{/if}
 
-	{#if checked && match}
+	<div class="flex flex-col gap-1" aria-live="polite">
+		{#if reading}
+			<p class="text-sm text-muted-foreground">{t('identify.reading')}</p>
+		{:else if checked}
+			<p class="font-display text-lg leading-tight font-semibold">{checked.book.title}</p>
+			{#if checked.book.subtitle}
+				<p class="text-sm text-muted-foreground">{checked.book.subtitle}</p>
+			{/if}
+			{#if checked.book.authors.length}
+				<p class="text-sm">{checked.book.authors.join(', ')}</p>
+			{/if}
+			{#if details.length}
+				<p class="text-sm text-muted-foreground">{details.join(' · ')}</p>
+			{/if}
+			{#if checked.book.isbn13}
+				<p class="text-xs text-muted-foreground">
+					{t('identify.isbn', { isbn: checked.book.isbn13 })}
+				</p>
+			{/if}
+			<p class="text-xs text-muted-foreground">
+				{t('identify.by', { provider: PROVIDER_LABELS[checked.provider] })}
+			</p>
+			{#if checked.book.summary}
+				<p class="mt-1 text-sm text-muted-foreground">{checked.book.summary}</p>
+			{/if}
+		{/if}
+	</div>
+
+	{#if checked && match && !reading}
 		<section class="flex flex-col gap-2">
 			<h2 class="flex items-center gap-1.5 text-sm font-medium">
 				{#if match.owned.length}<CircleCheck class="size-4 text-primary" />{/if}
@@ -261,19 +339,37 @@
 			{/if}
 		</section>
 
-		<Button variant={match.owned.length ? 'outline' : 'default'} onclick={add} disabled={adding}>
-			<Plus class="size-4" />{adding ? t('identify.adding') : t('identify.add')}
-		</Button>
+		<section class="flex flex-col gap-2 rounded-lg border border-border p-3">
+			{#if checked.book.isbn13}
+				<label class="flex items-start gap-3 text-sm">
+					<Checkbox
+						class="mt-0.5"
+						checked={lookup}
+						onCheckedChange={(v) => (lookup = v === true)}
+					/>
+					<span class="flex flex-col gap-0.5">
+						{t('identify.lookup')}
+						<span class="text-xs text-muted-foreground">{t('identify.lookupHint')}</span>
+					</span>
+				</label>
+			{/if}
+			<Button variant={match.owned.length ? 'outline' : 'default'} onclick={add} disabled={adding}>
+				<Plus class="size-4" />{adding ? t('identify.adding') : t('identify.add')}
+			</Button>
+		</section>
 	{/if}
 
+	{#if photos.length && photos.length < MAX_PHOTOS}
+		<p class="text-sm text-muted-foreground">{t('identify.morePhotos')}</p>
+	{/if}
 	<div class="flex flex-wrap gap-2">
 		<Button
 			class="flex-1"
-			variant={checked ? 'outline' : 'default'}
+			variant={photos.length ? 'outline' : 'default'}
 			disabled={reading}
 			onclick={() => takeInput?.click()}
 		>
-			<Camera class="size-4" />{checked ? t('identify.again') : t('identify.take')}
+			<Camera class="size-4" />{photos.length ? t('identify.takeMore') : t('identify.take')}
 		</Button>
 		<Button
 			class="flex-1"
@@ -284,4 +380,7 @@
 			<ImageIcon class="size-4" />{t('identify.choose')}
 		</Button>
 	</div>
+	{#if photos.length}
+		<Button variant="ghost" disabled={reading} onclick={reset}>{t('identify.again')}</Button>
+	{/if}
 </div>

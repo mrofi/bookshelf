@@ -122,9 +122,9 @@ export const en = {
 	},
 	identify: {
 		title: 'Check a book',
-		button: 'Check a book by its cover',
+		button: 'Check or add a book from photos',
 		intro:
-			'Take a photo of a cover, or pick a screenshot from an online shop, to see whether you already own it or something similar. The photo is sent to your AI provider.',
+			'Take a photo of the cover, or pick a screenshot from an online shop, to see whether you already own it or something similar. Add a photo of the copyright page to read the ISBN, publisher, year, pages and price too. Photos are sent to your AI provider.',
 		take: 'Take a photo',
 		choose: 'Choose an image',
 		reading: 'Reading the cover…',
@@ -141,7 +141,16 @@ export const en = {
 		addFailed: 'Could not add the book.',
 		notABook: 'No book could be read in this photo. Try a sharper photo of the front cover.',
 		failed: 'Couldn’t read the cover: {message}',
-		badImage: 'That file could not be opened as an image.'
+		badImage: 'That file could not be opened as an image.',
+		photos: 'Photos',
+		removePhoto: 'Remove this photo',
+		takeMore: 'Photo of another page',
+		morePhotos:
+			'Add the back cover or the copyright page (with the ISBN, publisher and year) for more details.',
+		pages: '{count} pages',
+		lookup: 'Also look up this ISBN online',
+		lookupHint:
+			'Fills only the fields still empty. Leave it off for private or internal books, or when the ISBN belongs to another book.'
 	},
 	scan: {
 		title: 'Scan',
@@ -262,6 +271,7 @@ export const en = {
 		photoAddGallery: 'Add from gallery',
 		photoRemove: 'Remove photo',
 		form: {
+			isbnLookup: 'Look up this ISBN online and fill in the details',
 			scan: 'Scan',
 			scanIsbn: 'Scan the ISBN barcode',
 			title: 'Edit book',

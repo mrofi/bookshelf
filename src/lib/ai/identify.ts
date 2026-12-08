@@ -1,5 +1,6 @@
 import type { Book } from '#lib/db/schema.js';
 import { authorKey, similarity, titleKey } from '#lib/duplicates.js';
+import { CURRENCIES } from '#lib/currencies.js';
 import { parseIsbn } from '#lib/isbn.js';
 import { findRelated, type Related } from '#lib/related.js';
 import {
@@ -11,13 +12,20 @@ import {
 } from './analyze.js';
 import { AiError, ask, PROVIDER_LABELS, type AskImage, type ProviderId } from './providers.js';
 
-/** What the AI read from a photo of a book. */
+/** What the AI read from photos of a book. */
 export interface Identified {
 	title: string;
 	subtitle: string;
 	authors: string[];
-	/** Only when the ISBN is printed in the photo; models guess ISBNs wrongly from memory. */
+	/** Only when the ISBN is printed in a photo; models guess ISBNs wrongly from memory. */
 	isbn13: string | null;
+	/** Publisher, date, pages and price: only as printed (a copyright page has them). */
+	publisher: string;
+	publishedDate: string;
+	pageCount: number | null;
+	price: number | null;
+	/** ISO 4217, set only with a price. */
+	currency: string;
 	language: string;
 	originalTitle: string;
 	summary: string;
@@ -25,19 +33,21 @@ export interface Identified {
 }
 
 export function buildIdentifyPrompt(vocabulary: string[]): string {
-	return `This is a photo of a book (usually its front cover; it may be the back, the spine or a screenshot from an online shop). Someone wants to know whether they already own it, or something similar, before buying it.
+	return `These are photos of one book: the front or back cover, the spine, the copyright or catalogue page (for example "Katalog Dalam Terbitan"), or a screenshot from an online shop. Someone is cataloguing the book, or checking whether they already own it before buying it. It may be privately published or for internal use, so it may not exist online: read what is printed.
 
-Identify the book. Reply with only a JSON object, nothing else:
-{"title": "", "subtitle": "", "authors": [], "isbn": "", "language": "", "originalTitle": "", "summary": "", "topics": []}
+Reply with only a JSON object, nothing else:
+{"title": "", "subtitle": "", "authors": [], "isbn": "", "publisher": "", "publishedDate": "", "pageCount": null, "price": null, "currency": "", "language": "", "originalTitle": "", "summary": "", "topics": []}
 
 Rules:
-- title, subtitle, authors: exactly as printed, in the book's own language and spelling. Authors are people's names only, not "foreword by" or the publisher.
-- isbn: only if an ISBN or an EAN barcode number starting with 978 or 979 is readable in the photo; otherwise "". Never guess one.
+- title, subtitle, authors: exactly as printed, in the book's own language and spelling. Authors are people's names only (writers, or editors when there is no writer), not "foreword by", translators or the publisher.
+- isbn: only if an ISBN or an EAN barcode number starting with 978 or 979 is readable in a photo; otherwise "". Never guess one. If photos disagree, prefer the copyright page.
+- publisher, publishedDate, pageCount: only as printed in the photos, otherwise "" or null. publishedDate as YYYY, YYYY-MM or YYYY-MM-DD (the latest printing's year is fine). pageCount: the number of numbered pages as a whole number (for "xii + 280 hlm." give 280).
+- price and currency: only if a price is printed in a photo (for example "Harga Rp 89.000" or "$24.99"): the amount as a plain number (89000, 24.99) and the ISO 4217 code ("IDR", "USD"); otherwise null and "".
 - language: the book's language as an ISO 639-1 code, for example "en" or "id".
 - originalTitle: if this edition is a translation and you know the original work, its title in the original language; otherwise "".
 - summary: 1-2 sentences in English on what the book is about, from what you know of it; "" if you don't know the book.
 - topics: 3 to 8 short English phrases in lowercase, 1-3 words each, about the subject matter (for example "habits", "parenting", "islamic history"). No genre or marketing labels such as "fiction" or "bestseller". [] if you can't tell.
-- If the photo shows no book or the title can't be read, reply {"title": ""}.${
+- If the photos show no book or the title can't be read, reply {"title": ""}.${
 		vocabulary.length
 			? `\n- These topics are already used on the shelf. Reuse them, spelled exactly the same, whenever they fit: ${vocabulary.join(', ')}`
 			: ''
@@ -67,11 +77,25 @@ export function parseIdentified(text: string): Identified {
 	const title = str(data.title);
 	if (!title) throw new NotABookError();
 	const list = (v: unknown) => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
+	const num = (v: unknown) => {
+		const n = typeof v === 'number' ? v : typeof v === 'string' ? Number(v.trim()) : NaN;
+		return Number.isFinite(n) && n > 0 ? n : null;
+	};
+	const pages = num(data.pageCount);
+	const price = num(data.price);
+	const currency = str(data.currency).toUpperCase();
+	const date = str(data.publishedDate);
 	return {
 		title,
 		subtitle: str(data.subtitle),
 		authors: list(data.authors).filter((a, i, all) => all.indexOf(a) === i),
 		isbn13: parseIsbn(str(data.isbn))?.isbn13 ?? null,
+		publisher: str(data.publisher),
+		publishedDate: /^\d{4}(-\d{2}(-\d{2})?)?$/.test(date) ? date : '',
+		pageCount: pages !== null && Number.isInteger(pages) && pages < 100_000 ? pages : null,
+		...(price !== null && CURRENCIES.includes(currency)
+			? { price, currency }
+			: { price: null, currency: '' }),
 		language: str(data.language).toLowerCase().slice(0, 8),
 		originalTitle: str(data.originalTitle),
 		summary: str(data.summary),
@@ -91,12 +115,12 @@ export interface IdentifyDeps {
 const defaultDeps: IdentifyDeps = { ask, config: getAiConfig };
 
 /**
- * Asks the first working provider (in the user's order) which book the photo shows. No web
- * search: it answers in seconds and the cover is usually enough. Throws NoAiProviderError
+ * Asks the first working provider (in the user's order) which book the photos show. No web
+ * search: it answers in seconds and reads what is printed. Throws NoAiProviderError
  * without a key, NotABookError when no provider found a book, or AiError with each failure.
  */
 export async function identifyBook(
-	image: AskImage,
+	images: AskImage[],
 	shelf: Pick<Book, 'aiTopics' | 'deletedAt'>[],
 	deps: IdentifyDeps = defaultDeps
 ): Promise<{ provider: ProviderId; book: Identified }> {
@@ -113,7 +137,7 @@ export async function identifyBook(
 				config.keys[p]!.trim(),
 				(config.models[p] ?? '').trim(),
 				prompt,
-				{ search: false, image }
+				{ search: false, images }
 			);
 			return { provider: p, book: parseIdentified(text) };
 		} catch (e) {
