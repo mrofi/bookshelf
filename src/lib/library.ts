@@ -10,6 +10,124 @@ export interface LibraryQuery {
 	labelValueIds: string[];
 	tags: string[];
 	incomplete: boolean;
+	/** Any of these (a book matches one of its authors). */
+	authors: string[];
+	/** Any of these. */
+	publishers: string[];
+	/** Any of these language codes. */
+	languages: string[];
+	/** Inclusive; set bounds leave out books without a price. */
+	priceMin: number | null;
+	priceMax: number | null;
+	/** Published year, inclusive; set bounds leave out books without a year. */
+	yearMin: number | null;
+	yearMax: number | null;
+	/** Books lacking every one of these. */
+	missing: MissingField[];
+}
+
+export const MISSING_FIELDS = [
+	'isbn',
+	'author',
+	'publisher',
+	'year',
+	'pages',
+	'price',
+	'purchaseDate',
+	'cover',
+	'labels',
+	'tags'
+] as const;
+export type MissingField = (typeof MISSING_FIELDS)[number];
+
+/** An empty query for the given sort, for callers and tests. */
+export const NO_FILTERS = {
+	text: '',
+	labelValueIds: [],
+	tags: [],
+	incomplete: false,
+	authors: [],
+	publishers: [],
+	languages: [],
+	priceMin: null,
+	priceMax: null,
+	yearMin: null,
+	yearMax: null,
+	missing: []
+} satisfies Omit<LibraryQuery, 'sort' | 'dir'>;
+
+/** How many filters are on (not counting the search text). */
+export function filterCount(q: LibraryQuery): number {
+	return (
+		q.labelValueIds.length +
+		q.tags.length +
+		(q.incomplete ? 1 : 0) +
+		q.authors.length +
+		q.publishers.length +
+		q.languages.length +
+		(q.priceMin !== null || q.priceMax !== null ? 1 : 0) +
+		(q.yearMin !== null || q.yearMax !== null ? 1 : 0) +
+		q.missing.length
+	);
+}
+
+export function publishedYear(b: Pick<Book, 'publishedDate'>): number | null {
+	const m = /\b(\d{4})\b/.exec(b.publishedDate);
+	return m ? Number(m[1]) : null;
+}
+
+const LACKS: Record<MissingField, (b: Book) => boolean> = {
+	isbn: (b) => !b.isbn13 && !b.isbn10,
+	author: (b) => b.authors.length === 0,
+	publisher: (b) => !b.publisher.trim(),
+	year: (b) => publishedYear(b) === null,
+	pages: (b) => b.pageCount == null,
+	price: (b) => b.price == null,
+	purchaseDate: (b) => !b.purchaseDate,
+	cover: (b) => !b.coverBlobId && !b.coverUrl,
+	labels: (b) => Object.values(b.labels).every((v) => v.length === 0),
+	tags: (b) => b.tags.length === 0
+};
+
+export interface Facet {
+	/** Folded key used for matching. */
+	key: string;
+	/** The most common spelling. */
+	name: string;
+	count: number;
+}
+
+function facet(values: string[][]): Facet[] {
+	const by = new Map<string, { names: Map<string, number>; count: number }>();
+	for (const list of values) {
+		const seen = new Set<string>();
+		for (const raw of list) {
+			const name = raw.trim();
+			const key = fold(name);
+			if (!key || seen.has(key)) continue;
+			seen.add(key);
+			const e = by.get(key) ?? { names: new Map(), count: 0 };
+			e.count++;
+			e.names.set(name, (e.names.get(name) ?? 0) + 1);
+			by.set(key, e);
+		}
+	}
+	return [...by.entries()]
+		.map(([key, e]) => ({
+			key,
+			name: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0]![0],
+			count: e.count
+		}))
+		.sort((a, b) => b.count - a.count || collator.compare(a.name, b.name));
+}
+
+/** The values books on the shelf have, for the filter lists. */
+export function libraryFacets(books: Book[]) {
+	return {
+		authors: facet(books.map((b) => b.authors)),
+		publishers: facet(books.map((b) => [b.publisher])),
+		languages: facet(books.map((b) => [b.language]))
+	};
 }
 
 function fold(s: string): string {
@@ -33,6 +151,10 @@ export function filterBooks(books: Book[], q: LibraryQuery): Book[] {
 	// An ISBN typed in either form (dashes allowed) also matches the other form.
 	const parsed = needle ? parseIsbn(q.text) : null;
 	const isbnAlts = parsed ? [parsed.isbn13, parsed.isbn10].filter((x): x is string => !!x) : [];
+	const keys = (list: string[]) => new Set(list.map((x) => fold(x.trim())));
+	const authors = keys(q.authors);
+	const publishers = keys(q.publishers);
+	const languages = keys(q.languages);
 	return books.filter((b) => {
 		if (needle && !matchesText(b, needle, isbnAlts)) return false;
 		if (q.labelValueIds.length) {
@@ -44,6 +166,21 @@ export function filterBooks(books: Book[], q: LibraryQuery): Book[] {
 			if (!q.tags.every((t) => have.has(t.toLowerCase()))) return false;
 		}
 		if (q.incomplete && !isIncomplete(b)) return false;
+		if (authors.size && !b.authors.some((a) => authors.has(fold(a.trim())))) return false;
+		if (publishers.size && !publishers.has(fold(b.publisher.trim()))) return false;
+		if (languages.size && !languages.has(fold(b.language.trim()))) return false;
+		if (q.priceMin !== null || q.priceMax !== null) {
+			if (b.price == null) return false;
+			if (q.priceMin !== null && b.price < q.priceMin) return false;
+			if (q.priceMax !== null && b.price > q.priceMax) return false;
+		}
+		if (q.yearMin !== null || q.yearMax !== null) {
+			const y = publishedYear(b);
+			if (y === null) return false;
+			if (q.yearMin !== null && y < q.yearMin) return false;
+			if (q.yearMax !== null && y > q.yearMax) return false;
+		}
+		if (q.missing.some((f) => !LACKS[f](b))) return false;
 		return true;
 	});
 }

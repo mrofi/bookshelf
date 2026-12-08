@@ -2,64 +2,155 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import { Badge } from '#lib/components/ui/badge/index.js';
-	import { t } from '#lib/i18n/index.svelte.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import { parsePrice } from '#lib/currencies.js';
+	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import type { Label, LabelValue } from '#lib/db/schema.js';
+	import {
+		filterCount,
+		MISSING_FIELDS,
+		NO_FILTERS,
+		type Facet,
+		type LibraryQuery
+	} from '#lib/library.js';
+
+	export type Filters = Omit<LibraryQuery, 'text' | 'sort' | 'dir'>;
 
 	let {
 		labels,
 		values,
 		tags,
-		labelValueIds = $bindable(),
-		selectedTags = $bindable(),
-		incomplete = $bindable()
+		facets,
+		filters = $bindable()
 	}: {
 		labels: Label[];
 		values: LabelValue[];
 		tags: string[];
-		labelValueIds: string[];
-		selectedTags: string[];
-		incomplete: boolean;
+		facets: { authors: Facet[]; publishers: Facet[]; languages: Facet[] };
+		filters: Filters;
 	} = $props();
+
+	/** Longer lists start folded and get a search box. */
+	const SHOWN = 12;
 
 	function toggle(list: string[], item: string): string[] {
 		return list.includes(item) ? list.filter((x) => x !== item) : [...list, item];
 	}
+	function set<K extends keyof Filters>(key: K, value: Filters[K]) {
+		filters = { ...filters, [key]: value };
+	}
 
-	const active = $derived(labelValueIds.length > 0 || selectedTags.length > 0 || incomplete);
+	const active = $derived(filterCount({ ...filters, text: '', sort: 'added', dir: 'asc' }) > 0);
 	const groups = $derived(
 		labels
 			.map((l) => ({ label: l, values: values.filter((v) => v.labelId === l.id) }))
 			.filter((g) => g.values.length > 0)
 	);
 
+	// Range inputs keep their own text so half-typed numbers aren't rewritten.
+	const show = (n: number | null) => (n === null ? '' : String(n));
+	let priceMin = $state(show(filters.priceMin));
+	let priceMax = $state(show(filters.priceMax));
+	let yearMin = $state(show(filters.yearMin));
+	let yearMax = $state(show(filters.yearMax));
+	const price = (s: string) => (s.trim() ? parsePrice(s, i18n.locale) : null);
+	const year = (s: string) => (/^\d{4}$/.test(s.trim()) ? Number(s.trim()) : null);
+
+	let search = $state<Record<string, string>>({ authors: '', publishers: '' });
+	let expanded = $state<Record<string, boolean>>({});
+
 	function clear() {
-		labelValueIds = [];
-		selectedTags = [];
-		incomplete = false;
+		filters = { ...NO_FILTERS };
+		priceMin = priceMax = yearMin = yearMax = '';
 	}
 </script>
 
+{#snippet chip(on: boolean, text: string, onclick: () => void, count?: number)}
+	<button type="button" aria-pressed={on} {onclick}>
+		<Badge variant={on ? 'default' : 'outline'} class="h-7 px-3 text-sm">
+			{text}{#if count !== undefined}<span class="ml-1 opacity-60">{count}</span>{/if}
+		</Badge>
+	</button>
+{/snippet}
+
+{#snippet heading(text: string)}
+	<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{text}</h3>
+{/snippet}
+
+{#snippet facetList(key: 'authors' | 'publishers' | 'languages', list: Facet[], title: string)}
+	{#if list.length}
+		{@const q = (search[key] ?? '').trim().toLowerCase()}
+		{@const matching = q ? list.filter((f) => f.name.toLowerCase().includes(q)) : list}
+		{@const picked = filters[key]}
+		{@const visible = expanded[key] || q ? matching : matching.slice(0, SHOWN)}
+		<section class="flex flex-col gap-2">
+			{@render heading(title)}
+			{#if list.length > SHOWN && key !== 'languages'}
+				<Input
+					type="search"
+					class="h-8"
+					placeholder={t('library.filters.searchList')}
+					aria-label={`${title}: ${t('library.filters.searchList')}`}
+					bind:value={search[key]}
+				/>
+			{/if}
+			<div class="flex flex-wrap gap-2">
+				{#each visible as f (f.key)}
+					{@render chip(
+						picked.some((p) => p.toLowerCase() === f.name.toLowerCase()),
+						f.name,
+						() =>
+							set(
+								key,
+								picked.some((p) => p.toLowerCase() === f.name.toLowerCase())
+									? picked.filter((p) => p.toLowerCase() !== f.name.toLowerCase())
+									: [...picked, f.name]
+							),
+						f.count
+					)}
+				{/each}
+			</div>
+			{#if !q && matching.length > SHOWN}
+				<Button
+					variant="link"
+					size="sm"
+					class="self-start px-0"
+					onclick={() => (expanded[key] = !expanded[key])}
+				>
+					{expanded[key]
+						? t('library.filters.showLess')
+						: t('library.filters.showAll', { count: matching.length })}
+				</Button>
+			{/if}
+		</section>
+	{/if}
+{/snippet}
+
 <div class="flex flex-col gap-6 overflow-y-auto px-4 pb-4">
 	<label class="flex items-center gap-3 text-sm">
-		<Checkbox checked={incomplete} onCheckedChange={(v) => (incomplete = v === true)} />
+		<Checkbox checked={filters.incomplete} onCheckedChange={(v) => set('incomplete', v === true)} />
 		{t('library.filters.incomplete')}
 	</label>
 
+	<section class="flex flex-col gap-2">
+		{@render heading(t('library.filters.missing'))}
+		<div class="flex flex-wrap gap-2">
+			{#each MISSING_FIELDS as f (f)}
+				{@render chip(filters.missing.includes(f), t(`library.filters.field.${f}`), () =>
+					set('missing', toggle(filters.missing, f) as Filters['missing'])
+				)}
+			{/each}
+		</div>
+	</section>
+
 	{#each groups as g (g.label.id)}
 		<section class="flex flex-col gap-2">
-			<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-				{g.label.name}
-			</h3>
+			{@render heading(g.label.name)}
 			<div class="flex flex-wrap gap-2">
 				{#each g.values as v (v.id)}
-					{@const on = labelValueIds.includes(v.id)}
-					<button
-						type="button"
-						aria-pressed={on}
-						onclick={() => (labelValueIds = toggle(labelValueIds, v.id))}
-					>
-						<Badge variant={on ? 'default' : 'outline'} class="h-7 px-3 text-sm">{v.name}</Badge>
-					</button>
+					{@render chip(filters.labelValueIds.includes(v.id), v.name, () =>
+						set('labelValueIds', toggle(filters.labelValueIds, v.id))
+					)}
 				{/each}
 			</div>
 		</section>
@@ -67,23 +158,62 @@
 
 	{#if tags.length}
 		<section class="flex flex-col gap-2">
-			<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-				{t('library.filters.tags')}
-			</h3>
+			{@render heading(t('library.filters.tags'))}
 			<div class="flex flex-wrap gap-2">
 				{#each tags as tag (tag)}
-					{@const on = selectedTags.includes(tag)}
-					<button
-						type="button"
-						aria-pressed={on}
-						onclick={() => (selectedTags = toggle(selectedTags, tag))}
-					>
-						<Badge variant={on ? 'default' : 'outline'} class="h-7 px-3 text-sm">{tag}</Badge>
-					</button>
+					{@render chip(filters.tags.includes(tag), tag, () =>
+						set('tags', toggle(filters.tags, tag))
+					)}
 				{/each}
 			</div>
 		</section>
 	{/if}
+
+	{@render facetList('authors', facets.authors, t('library.filters.authors'))}
+	{@render facetList('publishers', facets.publishers, t('library.filters.publishers'))}
+	{@render facetList('languages', facets.languages, t('library.filters.languages'))}
+
+	<section class="flex flex-col gap-2">
+		{@render heading(t('library.filters.price'))}
+		<div class="flex items-center gap-2">
+			<Input
+				inputmode="decimal"
+				placeholder={t('library.filters.min')}
+				aria-label={`${t('library.filters.price')} ${t('library.filters.min')}`}
+				bind:value={priceMin}
+				oninput={() => set('priceMin', price(priceMin))}
+			/>
+			<span class="text-muted-foreground">–</span>
+			<Input
+				inputmode="decimal"
+				placeholder={t('library.filters.max')}
+				aria-label={`${t('library.filters.price')} ${t('library.filters.max')}`}
+				bind:value={priceMax}
+				oninput={() => set('priceMax', price(priceMax))}
+			/>
+		</div>
+	</section>
+
+	<section class="flex flex-col gap-2">
+		{@render heading(t('library.filters.year'))}
+		<div class="flex items-center gap-2">
+			<Input
+				inputmode="numeric"
+				placeholder={t('library.filters.from')}
+				aria-label={`${t('library.filters.year')} ${t('library.filters.from')}`}
+				bind:value={yearMin}
+				oninput={() => set('yearMin', year(yearMin))}
+			/>
+			<span class="text-muted-foreground">–</span>
+			<Input
+				inputmode="numeric"
+				placeholder={t('library.filters.to')}
+				aria-label={`${t('library.filters.year')} ${t('library.filters.to')}`}
+				bind:value={yearMax}
+				oninput={() => set('yearMax', year(yearMax))}
+			/>
+		</div>
+	</section>
 
 	<Button variant="outline" disabled={!active} onclick={clear}>{t('library.filters.clear')}</Button>
 </div>

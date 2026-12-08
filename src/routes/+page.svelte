@@ -17,11 +17,21 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import type { Book } from '#lib/db/schema.js';
 	import BookCard from '#lib/components/BookCard.svelte';
-	import LibraryFilters from '#lib/components/LibraryFilters.svelte';
+	import LibraryFilters, { type Filters } from '#lib/components/LibraryFilters.svelte';
+	import BulkEditSheet from '#lib/components/BulkEditSheet.svelte';
+	import ListChecks from '@lucide/svelte/icons/list-checks';
 	import { allTags, createBook, listBooks } from '#lib/db/books.js';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
-	import { filterBooks, sortBooks, totalsByCurrency, type SortKey } from '#lib/library.js';
+	import {
+		filterBooks,
+		filterCount as countFilters,
+		libraryFacets,
+		NO_FILTERS,
+		sortBooks,
+		totalsByCurrency,
+		type SortKey
+	} from '#lib/library.js';
 	import { requestPersist } from '#lib/storage.js';
 	import { recordLibraryReady } from '#lib/start-timing.js';
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
@@ -41,9 +51,10 @@
 	let text = $state('');
 	let sort = $state<SortKey>('added');
 	let dir = $state<'asc' | 'desc'>('desc');
-	let labelValueIds = $state<string[]>([]);
-	let selectedTags = $state<string[]>([]);
-	let incomplete = $state(false);
+	let filters = $state<Filters>({ ...NO_FILTERS });
+	/** null: not selecting. */
+	let selection = $state<Set<string> | null>(null);
+	let bulkOpen = $state(false);
 	let view = $state<'grid' | 'list'>('grid');
 	let filtersOpen = $state(false);
 	let adding = $state(false);
@@ -66,17 +77,29 @@
 		}
 	}
 
-	const query = $derived({ text, sort, dir, labelValueIds, tags: selectedTags, incomplete });
+	const query = $derived({ ...filters, text, sort, dir });
+	const facets = $derived(libraryFacets(bookList));
 	const shown = $derived(sortBooks(filterBooks(bookList, query), sort, dir));
 	const totals = $derived(Object.entries(totalsByCurrency(shown)));
-	const filterCount = $derived(labelValueIds.length + selectedTags.length + (incomplete ? 1 : 0));
+	const filterCount = $derived(countFilters(query));
+	const selectedBooks = $derived(selection ? bookList.filter((b) => selection!.has(b.id)) : []);
+
+	function toggleSelected(id: string) {
+		if (!selection) return;
+		const next = new Set(selection);
+		if (next.has(id)) next.delete(id);
+		else next.add(id);
+		selection = next;
+	}
+	// Selecting everything means everything shown: what the search and filters left.
+	const allShownSelected = $derived(
+		!!selection && shown.length > 0 && shown.every((b) => selection!.has(b.id))
+	);
 	const narrowed = $derived(text.trim() !== '' || filterCount > 0);
 
 	function resetAll() {
 		text = '';
-		labelValueIds = [];
-		selectedTags = [];
-		incomplete = false;
+		filters = { ...NO_FILTERS };
 	}
 
 	const countText = $derived(
@@ -190,6 +213,15 @@
 					{/if}
 				</Button>
 
+				<Button
+					variant={selection ? 'secondary' : 'outline'}
+					aria-pressed={!!selection}
+					onclick={() => (selection = selection ? null : new Set())}
+				>
+					<ListChecks class="size-4" />
+					{selection ? t('library.selectDone') : t('library.select')}
+				</Button>
+
 				<div class="ml-auto flex items-center rounded-md border border-input p-0.5">
 					<Button
 						variant={view === 'grid' ? 'secondary' : 'ghost'}
@@ -220,7 +252,14 @@
 					: 'flex flex-col gap-2'}
 			>
 				{#each shown as book (book.id)}
-					<li class="min-w-0"><BookCard {book} {view} /></li>
+					<li class="min-w-0">
+						<BookCard
+							{book}
+							{view}
+							selected={selection ? selection.has(book.id) : null}
+							ontoggle={() => toggleSelected(book.id)}
+						/>
+					</li>
 				{/each}
 			</ul>
 		{:else}
@@ -247,7 +286,33 @@
 	{/if}
 </div>
 
-{#if loaded && bookList.length > 0}
+{#if selection}
+	<!-- Sits above the mobile bottom tab bar (~4rem + safe-area inset). -->
+	<div
+		class="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-2 pl-4 shadow-lg md:right-10 md:bottom-8 md:left-auto"
+		role="toolbar"
+		aria-label={t('library.selected', { count: selection.size })}
+	>
+		<span class="text-sm font-medium tabular-nums">
+			{t('library.selected', { count: selection.size })}
+		</span>
+		<Button
+			variant="ghost"
+			size="sm"
+			onclick={() => (selection = allShownSelected ? new Set() : new Set(shown.map((b) => b.id)))}
+		>
+			{allShownSelected ? t('library.selectNone') : t('library.selectAll', { count: shown.length })}
+		</Button>
+		<Button
+			size="sm"
+			class="ml-auto"
+			disabled={selection.size === 0}
+			onclick={() => (bulkOpen = true)}
+		>
+			{t('library.bulk.button', { count: selection.size })}
+		</Button>
+	</div>
+{:else if loaded && bookList.length > 0}
 	<!-- Sits above the mobile bottom tab bar (~4rem + safe-area inset). -->
 	<div
 		class="fixed right-5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 flex flex-col items-end gap-2 md:right-10 md:bottom-8"
@@ -271,9 +336,17 @@
 			labels={labels.value}
 			values={labelValues.value}
 			tags={tags.value}
-			bind:labelValueIds
-			bind:selectedTags
-			bind:incomplete
+			{facets}
+			bind:filters
 		/>
 	</Sheet.Content>
 </Sheet.Root>
+
+<BulkEditSheet
+	bind:open={bulkOpen}
+	books={selectedBooks}
+	labels={labels.value}
+	values={labelValues.value}
+	tags={tags.value}
+	ondone={() => (selection = null)}
+/>

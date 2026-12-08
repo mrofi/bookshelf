@@ -1,20 +1,58 @@
 import { describe, expect, it } from 'vitest';
 import { newBook } from '#lib/db/books.js';
 import type { Book } from '#lib/db/schema.js';
-import { filterBooks, sortBooks, totalsByCurrency, type LibraryQuery } from '#lib/library.js';
+import {
+	filterBooks,
+	filterCount,
+	libraryFacets,
+	NO_FILTERS,
+	sortBooks,
+	totalsByCurrency,
+	type LibraryQuery
+} from '#lib/library.js';
 
-const base: LibraryQuery = {
-	text: '',
-	sort: 'title',
-	dir: 'asc',
-	labelValueIds: [],
-	tags: [],
-	incomplete: false
-};
+const base: LibraryQuery = { ...NO_FILTERS, sort: 'title', dir: 'asc' };
 const q = (p: Partial<LibraryQuery>): LibraryQuery => ({ ...base, ...p });
 const mk = (p: Partial<Book>): Book => newBook({ lookupStatus: 'found', price: 1, ...p });
 
 describe('filterBooks', () => {
+	it('authors, publishers and languages: any of the picked, ignoring case and accents', () => {
+		const a = mk({ title: 'A', authors: ['Pramoedya Ananta Toer', 'X'], publisher: 'Lentera' });
+		const b = mk({ title: 'B', authors: ['Andrea Hirata'], publisher: 'Bentang', language: 'id' });
+		const c = mk({ title: 'C', authors: [], publisher: '' });
+		const titles = (p: Partial<LibraryQuery>) => filterBooks([a, b, c], q(p)).map((x) => x.title);
+		expect(titles({ authors: ['pramoedya ananta toer', 'Andréa Hirata'] })).toEqual(['A', 'B']);
+		expect(titles({ publishers: ['bentang'] })).toEqual(['B']);
+		expect(titles({ languages: ['id'] })).toEqual(['B']);
+	});
+
+	it('price and year ranges leave out books without a value', () => {
+		const a = mk({ title: 'A', price: 50000, publishedDate: '2019-03' });
+		const b = mk({ title: 'B', price: 120000, publishedDate: 'Maret 2023' });
+		const c = mk({ title: 'C', price: null, publishedDate: '' });
+		const titles = (p: Partial<LibraryQuery>) => filterBooks([a, b, c], q(p)).map((x) => x.title);
+		expect(titles({ priceMin: 60000 })).toEqual(['B']);
+		expect(titles({ priceMax: 50000 })).toEqual(['A']);
+		expect(titles({ yearMin: 2020, yearMax: 2024 })).toEqual(['B']);
+	});
+
+	it('missing: books lacking every picked field', () => {
+		const a = mk({ title: 'A', publisher: '', tags: [] });
+		const b = mk({ title: 'B', publisher: '', tags: ['x'] });
+		const c = mk({ title: 'C', publisher: 'P', labels: { l: ['v'] } });
+		const titles = (p: Partial<LibraryQuery>) => filterBooks([a, b, c], q(p)).map((x) => x.title);
+		expect(titles({ missing: ['publisher'] })).toEqual(['A', 'B']);
+		expect(titles({ missing: ['publisher', 'tags'] })).toEqual(['A']);
+		expect(titles({ missing: ['labels'] })).toEqual(['A', 'B']);
+	});
+
+	it('counts the filters that are on', () => {
+		expect(filterCount(base)).toBe(0);
+		expect(
+			filterCount(q({ authors: ['a', 'b'], priceMin: 1, priceMax: 2, missing: ['isbn'] }))
+		).toBe(4);
+	});
+
 	it('returns everything for an empty query', () => {
 		expect(filterBooks([mk({ title: 'A' }), mk({ title: 'B' })], base)).toHaveLength(2);
 	});
@@ -97,5 +135,21 @@ describe('totalsByCurrency', () => {
 		];
 		// empty currency counts as IDR, matching how cards display it
 		expect(totalsByCurrency(books)).toEqual({ IDR: 250005, USD: 12.5 });
+	});
+});
+
+describe('libraryFacets', () => {
+	it('groups spellings, counts books and puts the most common first', () => {
+		const f = libraryFacets([
+			mk({ authors: ['Tere Liye'], publisher: 'Gramedia' }),
+			mk({ authors: ['tere liye', 'Tere Liye'], publisher: 'Gramedia' }),
+			mk({ authors: ['Dee'], publisher: 'Bentang' })
+		]);
+		expect(f.authors.map((a) => [a.name, a.count])).toEqual([
+			['Tere Liye', 2],
+			['Dee', 1]
+		]);
+		expect(f.publishers[0]).toMatchObject({ name: 'Gramedia', count: 2 });
+		expect(f.languages).toEqual([]);
 	});
 });

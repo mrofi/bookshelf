@@ -81,6 +81,28 @@ export const en = {
 		settings: 'Settings'
 	},
 	library: {
+		select: 'Select',
+		selectDone: 'Done',
+		selected: '{count} selected',
+		selectAll: 'Select all {count}',
+		selectNone: 'Clear',
+		bulk: {
+			button: 'Edit {count}',
+			title: 'Edit {count} books',
+			description:
+				'Fill in fields, labels and tags for all the selected books at once. Empty fields are left as they are.',
+			onlyEmpty: 'Only fill empty fields',
+			onlyEmptyHint: 'Books that already have a value keep it. Untick to overwrite.',
+			fields: 'Fields',
+			addLabels: 'Add labels',
+			addTags: 'Add tags',
+			remove: 'Remove (tap to mark)',
+			apply: 'Apply to {count}',
+			applying: 'Saving…',
+			cancel: 'Cancel',
+			done: 'Updated {count} books.',
+			failed: 'Could not update the books. {message}'
+		},
 		title: 'Library',
 		blurb: 'Your books, cover first.',
 		untitled: 'Untitled',
@@ -100,9 +122,35 @@ export const en = {
 			desc: 'Descending'
 		},
 		filters: {
+			missing: 'Missing',
+			field: {
+				isbn: 'ISBN',
+				author: 'Author',
+				publisher: 'Publisher',
+				year: 'Year',
+				pages: 'Pages',
+				price: 'Price',
+				purchaseDate: 'Purchase date',
+				cover: 'Cover',
+				labels: 'Labels',
+				tags: 'Tags'
+			},
+			authors: 'Authors',
+			publishers: 'Publishers',
+			languages: 'Languages',
+			price: 'Price',
+			year: 'Year published',
+			min: 'Min',
+			max: 'Max',
+			from: 'From',
+			to: 'To',
+			searchList: 'Search',
+			showAll: 'Show all {count}',
+			showLess: 'Show fewer',
 			button: 'Filters',
 			title: 'Filter books',
-			description: 'Show only books that match everything you pick.',
+			description:
+				'Books must match every section you use. For authors, publishers and languages, any one you pick is enough.',
 			incomplete: 'Incomplete (no price or details missing)',
 			tags: 'Tags',
 			clear: 'Clear filters'

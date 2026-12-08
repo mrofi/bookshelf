@@ -83,6 +83,28 @@ export const id: Dictionary = {
 		settings: 'Pengaturan'
 	},
 	library: {
+		select: 'Pilih',
+		selectDone: 'Selesai',
+		selected: '{count} dipilih',
+		selectAll: 'Pilih semua {count}',
+		selectNone: 'Hapus pilihan',
+		bulk: {
+			button: 'Ubah {count}',
+			title: 'Ubah {count} buku',
+			description:
+				'Isi kolom, label, dan tag untuk semua buku yang dipilih sekaligus. Kolom yang kosong dibiarkan apa adanya.',
+			onlyEmpty: 'Hanya isi kolom yang kosong',
+			onlyEmptyHint: 'Buku yang sudah punya nilai tetap memakainya. Matikan untuk menimpa.',
+			fields: 'Kolom',
+			addLabels: 'Tambah label',
+			addTags: 'Tambah tag',
+			remove: 'Hapus (ketuk untuk menandai)',
+			apply: 'Terapkan ke {count}',
+			applying: 'Menyimpan…',
+			cancel: 'Batal',
+			done: '{count} buku diperbarui.',
+			failed: 'Gagal memperbarui buku. {message}'
+		},
 		title: 'Koleksi',
 		blurb: 'Buku-bukumu, sampul di depan.',
 		untitled: 'Tanpa judul',
@@ -102,9 +124,35 @@ export const id: Dictionary = {
 			desc: 'Turun'
 		},
 		filters: {
+			missing: 'Belum diisi',
+			field: {
+				isbn: 'ISBN',
+				author: 'Penulis',
+				publisher: 'Penerbit',
+				year: 'Tahun',
+				pages: 'Halaman',
+				price: 'Harga',
+				purchaseDate: 'Tanggal beli',
+				cover: 'Sampul',
+				labels: 'Label',
+				tags: 'Tag'
+			},
+			authors: 'Penulis',
+			publishers: 'Penerbit',
+			languages: 'Bahasa',
+			price: 'Harga',
+			year: 'Tahun terbit',
+			min: 'Min',
+			max: 'Maks',
+			from: 'Dari',
+			to: 'Sampai',
+			searchList: 'Cari',
+			showAll: 'Tampilkan semua {count}',
+			showLess: 'Tampilkan lebih sedikit',
 			button: 'Filter',
 			title: 'Saring buku',
-			description: 'Tampilkan hanya buku yang cocok dengan semua pilihanmu.',
+			description:
+				'Buku harus cocok dengan setiap bagian yang kamu pakai. Untuk penulis, penerbit, dan bahasa, cukup cocok dengan salah satu pilihan.',
 			incomplete: 'Belum lengkap (tanpa harga atau data kurang)',
 			tags: 'Tag',
 			clear: 'Hapus filter'
