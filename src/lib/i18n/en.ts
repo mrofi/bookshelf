@@ -87,6 +87,13 @@ export const en = {
 		selectAll: 'Select all {count}',
 		selectNone: 'Clear',
 		bulk: {
+			delete: 'Delete {count}',
+			deleteTitle: 'Delete {count} books?',
+			deleteBody: 'They are removed from your library. You can undo it right after.',
+			deleted: 'Deleted {count} books.',
+			deleteFailed: 'Could not delete the books.',
+			undo: 'Undo',
+			undoFailed: 'Could not bring the books back.',
 			button: 'Edit {count}',
 			title: 'Edit {count} books',
 			description:
@@ -122,6 +129,10 @@ export const en = {
 			desc: 'Descending'
 		},
 		filters: {
+			incompleteShort: 'Incomplete',
+			language: 'Language',
+			active: 'Active filters',
+			remove: 'Remove filter {filter}',
 			missing: 'Missing',
 			field: {
 				isbn: 'ISBN',

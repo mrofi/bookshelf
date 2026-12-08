@@ -152,4 +152,29 @@ describe('libraryFacets', () => {
 		expect(f.publishers[0]).toMatchObject({ name: 'Gramedia', count: 2 });
 		expect(f.languages).toEqual([]);
 	});
+
+	it('each list narrows to the books the other filters leave, keeping picked values', () => {
+		const books = [
+			mk({
+				authors: ['Andrea Hirata'],
+				publisher: 'Bentang',
+				tags: ['novel'],
+				labels: { g: ['v1'] }
+			}),
+			mk({ authors: ['Andrea Hirata'], publisher: 'Mizan', tags: ['novel', 'anak'] }),
+			mk({ authors: ['Dee'], publisher: 'Gramedia', tags: ['puisi'], labels: { g: ['v2'] } })
+		];
+		const f = libraryFacets(books, q({ authors: ['Andrea Hirata'] }));
+		expect(f.publishers.map((p) => p.name)).toEqual(['Bentang', 'Mizan']);
+		// any-of: the other authors stay offered
+		expect(f.authors.map((a) => a.name)).toEqual(['Andrea Hirata', 'Dee']);
+		expect(f.tags.map((t) => [t.name, t.count])).toEqual([
+			['novel', 2],
+			['anak', 1]
+		]);
+		expect([...f.labelValues]).toEqual([['v1', 1]]);
+
+		const none = libraryFacets(books, q({ publishers: ['Gramedia'], tags: ['novel'] }));
+		expect(none.tags.map((t) => [t.name, t.count])).toEqual([['novel', 0]]);
+	});
 });

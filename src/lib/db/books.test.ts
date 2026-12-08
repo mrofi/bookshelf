@@ -11,7 +11,9 @@ import {
 	newBook,
 	normalizeTags,
 	renameTag,
+	restoreBooks,
 	softDeleteBook,
+	softDeleteBooks,
 	tagCounts,
 	updateBook
 } from '#lib/db/books.js';
@@ -147,5 +149,20 @@ describe('books', () => {
 		expect(await deleteTag('u')).toBe(1);
 		expect((await db.books.get(dead.id))?.tags).toEqual([]);
 		expect((await db.books.get(live.id))?.tags).toEqual([]);
+	});
+});
+
+describe('softDeleteBooks / restoreBooks', () => {
+	beforeEach(async () => {
+		await db.books.clear();
+	});
+
+	it('removes several books from the library and can bring them back', async () => {
+		const [a, b, c] = await Promise.all(['A', 'B', 'C'].map((title) => createBook({ title })));
+		await softDeleteBooks([a.id, b.id]);
+		expect((await listBooks()).map((x) => x.title)).toEqual(['C']);
+		await restoreBooks([a.id, b.id]);
+		expect((await listBooks()).map((x) => x.title).sort()).toEqual(['A', 'B', 'C']);
+		void c;
 	});
 });

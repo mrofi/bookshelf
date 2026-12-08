@@ -117,6 +117,21 @@ export async function softDeleteBook(id: string): Promise<void> {
 	await db.books.update(id, { deletedAt: now, updatedAt: now });
 }
 
+/** Soft-deletes several books at once; `restoreBooks` undoes it. */
+export async function softDeleteBooks(ids: string[]): Promise<void> {
+	const now = Date.now();
+	await db.transaction('rw', db.books, async () => {
+		for (const id of ids) await db.books.update(id, { deletedAt: now, updatedAt: now });
+	});
+}
+
+export async function restoreBooks(ids: string[]): Promise<void> {
+	const now = Date.now();
+	await db.transaction('rw', db.books, async () => {
+		for (const id of ids) await db.books.update(id, { deletedAt: null, updatedAt: now });
+	});
+}
+
 export async function findByIsbn13(isbn13: string): Promise<Book[]> {
 	const rows = await db.books.where('isbn13').equals(isbn13).toArray();
 	return rows.filter((b) => b.deletedAt === null);

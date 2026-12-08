@@ -89,6 +89,13 @@ export const id: Dictionary = {
 		selectAll: 'Pilih semua {count}',
 		selectNone: 'Hapus pilihan',
 		bulk: {
+			delete: 'Hapus {count}',
+			deleteTitle: 'Hapus {count} buku?',
+			deleteBody: 'Buku dihapus dari perpustakaanmu. Kamu bisa membatalkannya sesaat setelahnya.',
+			deleted: '{count} buku dihapus.',
+			deleteFailed: 'Gagal menghapus buku.',
+			undo: 'Batalkan',
+			undoFailed: 'Gagal mengembalikan buku.',
 			button: 'Ubah {count}',
 			title: 'Ubah {count} buku',
 			description:
@@ -124,6 +131,10 @@ export const id: Dictionary = {
 			desc: 'Turun'
 		},
 		filters: {
+			incompleteShort: 'Belum lengkap',
+			language: 'Bahasa',
+			active: 'Filter aktif',
+			remove: 'Hapus filter {filter}',
 			missing: 'Belum diisi',
 			field: {
 				isbn: 'ISBN',

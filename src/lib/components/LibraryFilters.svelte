@@ -11,6 +11,7 @@
 		MISSING_FIELDS,
 		NO_FILTERS,
 		type Facet,
+		type LibraryFacets,
 		type LibraryQuery
 	} from '#lib/library.js';
 
@@ -19,14 +20,12 @@
 	let {
 		labels,
 		values,
-		tags,
 		facets,
 		filters = $bindable()
 	}: {
 		labels: Label[];
 		values: LabelValue[];
-		tags: string[];
-		facets: { authors: Facet[]; publishers: Facet[]; languages: Facet[] };
+		facets: LibraryFacets;
 		filters: Filters;
 	} = $props();
 
@@ -43,7 +42,15 @@
 	const active = $derived(filterCount({ ...filters, text: '', sort: 'added', dir: 'asc' }) > 0);
 	const groups = $derived(
 		labels
-			.map((l) => ({ label: l, values: values.filter((v) => v.labelId === l.id) }))
+			.map((l) => ({
+				label: l,
+				// Only values some shown book has, plus picked ones (to unpick).
+				values: values.filter(
+					(v) =>
+						v.labelId === l.id &&
+						((facets.labelValues.get(v.id) ?? 0) > 0 || filters.labelValueIds.includes(v.id))
+				)
+			}))
 			.filter((g) => g.values.length > 0)
 	);
 
@@ -77,7 +84,11 @@
 	<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{text}</h3>
 {/snippet}
 
-{#snippet facetList(key: 'authors' | 'publishers' | 'languages', list: Facet[], title: string)}
+{#snippet facetList(
+	key: 'authors' | 'publishers' | 'languages' | 'tags',
+	list: Facet[],
+	title: string
+)}
 	{#if list.length}
 		{@const q = (search[key] ?? '').trim().toLowerCase()}
 		{@const matching = q ? list.filter((f) => f.name.toLowerCase().includes(q)) : list}
@@ -148,26 +159,18 @@
 			{@render heading(g.label.name)}
 			<div class="flex flex-wrap gap-2">
 				{#each g.values as v (v.id)}
-					{@render chip(filters.labelValueIds.includes(v.id), v.name, () =>
-						set('labelValueIds', toggle(filters.labelValueIds, v.id))
+					{@render chip(
+						filters.labelValueIds.includes(v.id),
+						v.name,
+						() => set('labelValueIds', toggle(filters.labelValueIds, v.id)),
+						facets.labelValues.get(v.id) ?? 0
 					)}
 				{/each}
 			</div>
 		</section>
 	{/each}
 
-	{#if tags.length}
-		<section class="flex flex-col gap-2">
-			{@render heading(t('library.filters.tags'))}
-			<div class="flex flex-wrap gap-2">
-				{#each tags as tag (tag)}
-					{@render chip(filters.tags.includes(tag), tag, () =>
-						set('tags', toggle(filters.tags, tag))
-					)}
-				{/each}
-			</div>
-		</section>
-	{/if}
+	{@render facetList('tags', facets.tags, t('library.filters.tags'))}
 
 	{@render facetList('authors', facets.authors, t('library.filters.authors'))}
 	{@render facetList('publishers', facets.publishers, t('library.filters.publishers'))}

@@ -20,7 +20,9 @@
 	import LibraryFilters, { type Filters } from '#lib/components/LibraryFilters.svelte';
 	import BulkEditSheet from '#lib/components/BulkEditSheet.svelte';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
-	import { allTags, createBook, listBooks } from '#lib/db/books.js';
+	import { allTags, createBook, listBooks, restoreBooks, softDeleteBooks } from '#lib/db/books.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
 	import {
@@ -55,6 +57,100 @@
 	/** null: not selecting. */
 	let selection = $state<Set<string> | null>(null);
 	let bulkOpen = $state(false);
+	let deleteOpen = $state(false);
+
+	async function deleteSelected() {
+		if (!selection || selection.size === 0) return;
+		const ids = [...selection];
+		try {
+			await softDeleteBooks(ids);
+			selection = null;
+			toast.success(t('library.bulk.deleted', { count: ids.length }), {
+				action: {
+					label: t('library.bulk.undo'),
+					onClick: () => {
+						restoreBooks(ids).catch(() => toast.error(t('library.bulk.undoFailed')));
+					}
+				},
+				duration: 10_000
+			});
+		} catch {
+			toast.error(t('library.bulk.deleteFailed'));
+		}
+	}
+
+	/** The filters that are on, each one removable on its own. */
+	const activeFilters = $derived.by(() => {
+		const out: { key: string; text: string; remove: () => void }[] = [];
+		const set =
+			<K extends keyof Filters>(k: K, v: Filters[K]) =>
+			() => {
+				filters = { ...filters, [k]: v };
+			};
+		const without = (list: string[], x: string) => list.filter((y) => y !== x);
+		const num = (n: number | null) => (n === null ? '…' : n.toLocaleString());
+		if (filters.incomplete)
+			out.push({
+				key: 'inc',
+				text: t('library.filters.incompleteShort'),
+				remove: set('incomplete', false)
+			});
+		for (const f of filters.missing)
+			out.push({
+				key: `m:${f}`,
+				text: `${t('library.filters.missing')}: ${t(`library.filters.field.${f}`)}`,
+				remove: set(
+					'missing',
+					filters.missing.filter((x) => x !== f)
+				)
+			});
+		for (const id of filters.labelValueIds) {
+			const v = labelValues.value.find((x) => x.id === id);
+			const l = labels.value.find((x) => x.id === v?.labelId);
+			out.push({
+				key: `l:${id}`,
+				text: `${l?.name ?? ''}: ${v?.name ?? '?'}`,
+				remove: set('labelValueIds', without(filters.labelValueIds, id))
+			});
+		}
+		for (const tag of filters.tags)
+			out.push({
+				key: `t:${tag}`,
+				text: `#${tag}`,
+				remove: set('tags', without(filters.tags, tag))
+			});
+		for (const name of filters.authors)
+			out.push({
+				key: `a:${name}`,
+				text: `${t('library.filters.field.author')}: ${name}`,
+				remove: set('authors', without(filters.authors, name))
+			});
+		for (const name of filters.publishers)
+			out.push({
+				key: `p:${name}`,
+				text: `${t('library.filters.field.publisher')}: ${name}`,
+				remove: set('publishers', without(filters.publishers, name))
+			});
+		for (const lang of filters.languages)
+			out.push({
+				key: `lang:${lang}`,
+				text: `${t('library.filters.language')}: ${lang}`,
+				remove: set('languages', without(filters.languages, lang))
+			});
+		if (filters.priceMin !== null || filters.priceMax !== null)
+			out.push({
+				key: 'price',
+				text: `${t('library.filters.price')}: ${num(filters.priceMin)} – ${num(filters.priceMax)}`,
+				remove: () => (filters = { ...filters, priceMin: null, priceMax: null })
+			});
+		if (filters.yearMin !== null || filters.yearMax !== null)
+			out.push({
+				key: 'year',
+				text: `${t('library.filters.year')}: ${filters.yearMin ?? '…'} – ${filters.yearMax ?? '…'}`,
+				remove: () => (filters = { ...filters, yearMin: null, yearMax: null })
+			});
+		return out;
+	});
 	let view = $state<'grid' | 'list'>('grid');
 	let filtersOpen = $state(false);
 	let adding = $state(false);
@@ -78,7 +174,7 @@
 	}
 
 	const query = $derived({ ...filters, text, sort, dir });
-	const facets = $derived(libraryFacets(bookList));
+	const facets = $derived(libraryFacets(bookList, query));
 	const shown = $derived(sortBooks(filterBooks(bookList, query), sort, dir));
 	const totals = $derived(Object.entries(totalsByCurrency(shown)));
 	const filterCount = $derived(countFilters(query));
@@ -178,7 +274,7 @@
 				{/if}
 			</div>
 
-			<div class="flex flex-wrap items-center gap-2">
+			<div class="flex items-center gap-2">
 				<div class="flex items-center gap-1">
 					<select
 						aria-label={t('library.sort.label')}
@@ -201,27 +297,6 @@
 					</Button>
 				</div>
 
-				<Button variant="outline" onclick={() => (filtersOpen = true)}>
-					<SlidersHorizontal class="size-4" />
-					{t('library.filters.button')}
-					{#if filterCount > 0}
-						<span
-							class="flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground"
-						>
-							{filterCount}
-						</span>
-					{/if}
-				</Button>
-
-				<Button
-					variant={selection ? 'secondary' : 'outline'}
-					aria-pressed={!!selection}
-					onclick={() => (selection = selection ? null : new Set())}
-				>
-					<ListChecks class="size-4" />
-					{selection ? t('library.selectDone') : t('library.select')}
-				</Button>
-
 				<div class="ml-auto flex items-center rounded-md border border-input p-0.5">
 					<Button
 						variant={view === 'grid' ? 'secondary' : 'ghost'}
@@ -243,6 +318,58 @@
 					</Button>
 				</div>
 			</div>
+
+			<div class="flex flex-wrap items-center gap-2">
+				<Button variant="outline" onclick={() => (filtersOpen = true)}>
+					<SlidersHorizontal class="size-4" />
+					{t('library.filters.button')}
+					{#if filterCount > 0}
+						<span
+							class="flex size-5 items-center justify-center rounded-full bg-primary text-xs text-primary-foreground"
+						>
+							{filterCount}
+						</span>
+					{/if}
+				</Button>
+
+				<Button
+					variant={selection ? 'secondary' : 'outline'}
+					aria-pressed={!!selection}
+					onclick={() => (selection = selection ? null : new Set())}
+				>
+					<ListChecks class="size-4" />
+					{selection ? t('library.selectDone') : t('library.select')}
+				</Button>
+			</div>
+
+			{#if activeFilters.length}
+				<ul class="flex flex-wrap gap-1.5" aria-label={t('library.filters.active')}>
+					{#each activeFilters as f (f.key)}
+						<li class="max-w-full">
+							<button
+								type="button"
+								class="flex h-7 max-w-full items-center gap-1 rounded-full border border-border bg-secondary pr-1.5 pl-3 text-xs text-secondary-foreground hover:bg-accent"
+								aria-label={t('library.filters.remove', { filter: f.text })}
+								onclick={f.remove}
+							>
+								<span class="truncate">{f.text}</span>
+								<X class="size-3.5 shrink-0 opacity-70" />
+							</button>
+						</li>
+					{/each}
+					{#if activeFilters.length > 1}
+						<li>
+							<button
+								type="button"
+								class="h-7 px-2 text-xs text-muted-foreground underline underline-offset-2"
+								onclick={() => (filters = { ...NO_FILTERS })}
+							>
+								{t('library.filters.clear')}
+							</button>
+						</li>
+					{/if}
+				</ul>
+			{/if}
 		</div>
 
 		{#if shown.length > 0}
@@ -304,11 +431,16 @@
 			{allShownSelected ? t('library.selectNone') : t('library.selectAll', { count: shown.length })}
 		</Button>
 		<Button
+			variant="ghost"
 			size="sm"
-			class="ml-auto"
+			class="ml-auto text-destructive hover:text-destructive"
 			disabled={selection.size === 0}
-			onclick={() => (bulkOpen = true)}
+			aria-label={t('library.bulk.delete', { count: selection.size })}
+			onclick={() => (deleteOpen = true)}
 		>
+			<Trash2 class="size-4" />
+		</Button>
+		<Button size="sm" disabled={selection.size === 0} onclick={() => (bulkOpen = true)}>
 			{t('library.bulk.button', { count: selection.size })}
 		</Button>
 	</div>
@@ -332,13 +464,7 @@
 			<Sheet.Title>{t('library.filters.title')}</Sheet.Title>
 			<Sheet.Description>{t('library.filters.description')}</Sheet.Description>
 		</Sheet.Header>
-		<LibraryFilters
-			labels={labels.value}
-			values={labelValues.value}
-			tags={tags.value}
-			{facets}
-			bind:filters
-		/>
+		<LibraryFilters labels={labels.value} values={labelValues.value} {facets} bind:filters />
 	</Sheet.Content>
 </Sheet.Root>
 
@@ -350,3 +476,20 @@
 	tags={tags.value}
 	ondone={() => (selection = null)}
 />
+
+<AlertDialog.Root bind:open={deleteOpen}>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>
+				{t('library.bulk.deleteTitle', { count: selection?.size ?? 0 })}
+			</AlertDialog.Title>
+			<AlertDialog.Description>{t('library.bulk.deleteBody')}</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{t('library.bulk.cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action onclick={deleteSelected}>
+				{t('library.bulk.delete', { count: selection?.size ?? 0 })}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

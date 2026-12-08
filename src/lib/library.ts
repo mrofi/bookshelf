@@ -121,14 +121,49 @@ function facet(values: string[][]): Facet[] {
 		.sort((a, b) => b.count - a.count || collator.compare(a.name, b.name));
 }
 
-/** The values books on the shelf have, for the filter lists. */
-export function libraryFacets(books: Book[]) {
+/**
+ * The values to offer in each filter list, counted over the books the other filters leave,
+ * so picking an author narrows the publishers to that author's. Authors, publishers and
+ * languages match any picked value, so their own picks don't narrow their own list; tags
+ * and labels must all match, so they are counted over the books shown. Picked values
+ * always stay listed, to be unpicked.
+ */
+export function libraryFacets(
+	books: Book[],
+	q: LibraryQuery = { ...NO_FILTERS, sort: 'added', dir: 'desc' }
+) {
+	const shown = filterBooks(books, q);
+	const keep = (list: Facet[], picked: string[]) => {
+		const have = new Set(list.map((f) => f.key));
+		const missing = picked
+			.filter((p) => !have.has(fold(p.trim())))
+			.map((p) => ({ key: fold(p.trim()), name: p, count: 0 }));
+		return [...list, ...missing];
+	};
+	const labelValues = new Map<string, number>();
+	for (const b of shown)
+		for (const v of new Set(Object.values(b.labels).flat()))
+			labelValues.set(v, (labelValues.get(v) ?? 0) + 1);
 	return {
-		authors: facet(books.map((b) => b.authors)),
-		publishers: facet(books.map((b) => [b.publisher])),
-		languages: facet(books.map((b) => [b.language]))
+		authors: keep(
+			facet(filterBooks(books, { ...q, authors: [] }).map((b) => b.authors)),
+			q.authors
+		),
+		publishers: keep(
+			facet(filterBooks(books, { ...q, publishers: [] }).map((b) => [b.publisher])),
+			q.publishers
+		),
+		languages: keep(
+			facet(filterBooks(books, { ...q, languages: [] }).map((b) => [b.language])),
+			q.languages
+		),
+		tags: keep(facet(shown.map((b) => b.tags)), q.tags),
+		/** label value id → books shown that have it. */
+		labelValues
 	};
 }
+
+export type LibraryFacets = ReturnType<typeof libraryFacets>;
 
 function fold(s: string): string {
 	return s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
