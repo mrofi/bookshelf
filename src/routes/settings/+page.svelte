@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Users from '@lucide/svelte/icons/users';
+	import { family } from '#lib/sync/family.svelte.js';
 	import AiSettings from '#lib/components/AiSettings.svelte';
 	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { installer } from '#lib/install.svelte.js';
@@ -222,6 +224,17 @@
 		</h1>
 		<p class="text-sm text-muted-foreground">{t('settings.blurb')}</p>
 	</header>
+
+	<section class="flex items-center gap-3 rounded-xl border bg-card p-4">
+		<Users class="size-6 shrink-0 text-primary" />
+		<div class="min-w-0 flex-1">
+			<h2 class="font-semibold">{t('family.title')}</h2>
+			<p class="text-sm text-muted-foreground">{t('family.settingsBlurb')}</p>
+		</div>
+		<Button variant="outline" href="/family">
+			{family.joined ? t('family.settingsManage') : t('family.settingsOpen')}
+		</Button>
+	</section>
 
 	<section class="flex flex-col gap-4">
 		<h2 class="font-display text-xl font-semibold">{t('settings.appearance')}</h2>

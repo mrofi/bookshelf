@@ -2,9 +2,9 @@
 	import type { LibraryView as View } from '#lib/collections.js';
 
 	/**
-	 * The library as last left: search, filters, open collection and scroll. Opening a book
-	 * and coming back (its Back button, or Save after editing) are new navigations, so
-	 * SvelteKit's snapshot does not cover them; this does, for this session.
+	 * The library as last left: search, filters, open collection and scroll, restored when
+	 * coming back from a book (its Back button, Save after editing, or the back gesture).
+	 * Kept for this session.
 	 */
 	let remembered: (View & { appliedId: string | null; scrollY: number }) | null = null;
 </script>
@@ -71,7 +71,6 @@
 		type Collection,
 		type LibraryView
 	} from '#lib/collections.js';
-	import type { Snapshot } from './$types';
 
 	const VIEW_KEY = 'library.view';
 
@@ -335,7 +334,6 @@
 		}
 	}
 
-	/** Coming back from a book keeps the search, filters, sort and open collection. */
 	beforeNavigate(({ to }) => {
 		if (to?.url.pathname === '/') return;
 		remembered = {
@@ -367,16 +365,6 @@
 		void tick().then(() => requestAnimationFrame(() => window.scrollTo({ top: y })));
 	});
 
-	export const snapshot: Snapshot<LibraryView & { appliedId: string | null }> = {
-		capture: () => ({ ...($state.snapshot(currentView) as LibraryView), appliedId }),
-		restore: (v) => {
-			text = v.text;
-			filters = { ...NO_FILTERS, ...v.filters };
-			sort = v.sort;
-			dir = v.dir;
-			appliedId = v.appliedId;
-		}
-	};
 	const facets = $derived(libraryFacets(bookList, query));
 	const shown = $derived(sortBooks(filterBooks(bookList, query), sort, dir));
 	const totals = $derived(Object.entries(totalsByCurrency(shown)));

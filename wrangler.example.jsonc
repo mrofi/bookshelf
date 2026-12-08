@@ -26,5 +26,14 @@
 	// At most 60 changes to shared pages a minute from one address (per Cloudflare location).
 	"ratelimits": [
 		{ "name": "SHARE_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }
+	],
+	// Family libraries (/api/family): the shared change feed. Tables: migrations/.
+	"d1_databases": [
+		{
+			"binding": "FAMILY_DB",
+			"database_name": "bookshelf-family",
+			"database_id": "<your D1 database id: wrangler d1 create bookshelf-family>",
+			"migrations_dir": "migrations"
+		}
 	]
 }

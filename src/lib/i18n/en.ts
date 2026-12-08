@@ -81,6 +81,68 @@ export const en = {
 		duplicates: 'Duplicates',
 		settings: 'Settings'
 	},
+	family: {
+		title: 'Family library',
+		back: 'Settings',
+		blurb:
+			'One library for the whole family: everyone sees and edits the same books on their own phone.',
+		howTitle: 'How it works',
+		how1: 'Each phone keeps the whole library, so it still works offline.',
+		how2: 'When online, changes go through this app’s server and reach the other phones within a minute or so.',
+		how3: 'If two people change the same book at once, the later change is kept.',
+		how4: 'Phone settings such as AI keys and the app language stay on each phone.',
+		create: 'Start a family library',
+		creating: 'Starting…',
+		created: 'Family library started. Send the invite link to your family.',
+		haveInvite: 'Have an invite link? Open it on this phone.',
+		joinTitle: 'Join this family library?',
+		joinBody:
+			'This phone’s {count} books will be added to the family library, and the family’s books will come to this phone. Anyone in the family can then change them.',
+		joinBodyOne:
+			'This phone’s 1 book will be added to the family library, and the family’s books will come to this phone. Anyone in the family can then change them.',
+		join: 'Join',
+		joining: 'Joining…',
+		joined: 'Joined. The family’s books are on their way.',
+		alreadyIn: 'This phone is already in a family library. Leave it first to join another.',
+		syncTitle: 'Syncing',
+		syncNow: 'Sync now',
+		pending: '{count} changes to send',
+		status: {
+			syncing: 'Syncing…',
+			synced: 'Up to date, last synced {date}.',
+			waiting: 'Not synced yet.',
+			offline: 'Offline: changes are kept and sent when you are online.',
+			limit: 'Today’s free allowance is used up; syncing continues after 07:00.',
+			error: 'Could not sync. It will try again.',
+			removed: 'This phone was removed: the invite link was changed.'
+		},
+		removedHelp:
+			'Ask your family for the new invite link and open it on this phone, or leave the family library.',
+		inviteTitle: 'Invite link',
+		inviteBody: 'Open this link on a family member’s phone (in Chrome) to add it.',
+		inviteText: 'Join our family library on Bookshelf',
+		inviteWarning:
+			'Anyone with this link can see and change your family library. Send it only to your family.',
+		send: 'Send invite link',
+		manageTitle: 'Manage',
+		rotate: 'Change invite link',
+		rotateTitle: 'Change the invite link?',
+		rotateBody:
+			'The old link stops working, and every other phone stops syncing until it opens the new link. Use this if a link reached the wrong person or a phone was lost.',
+		rotated: 'Invite link changed. Send the new one to your family.',
+		leave: 'Leave family library',
+		leaveTitle: 'Leave the family library?',
+		leaveBody:
+			'This phone stops syncing. Its books stay on this phone as they are now; the family keeps theirs.',
+		left: 'This phone left the family library.',
+		badInvite: 'This invite link does not work (it may have been changed).',
+		offline: 'You are offline. Try again when connected.',
+		limit: 'Today’s free allowance is used up. Try again after 07:00.',
+		failed: 'Something went wrong. Try again.',
+		settingsBlurb: 'Share one library with your family, each on their own phone.',
+		settingsOpen: 'Set up',
+		settingsManage: 'Manage'
+	},
 	share: {
 		agree: 'By creating a link you agree to the',
 		terms: 'sharing terms',

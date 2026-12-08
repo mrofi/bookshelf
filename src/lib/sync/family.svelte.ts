@@ -1,0 +1,519 @@
+/**
+ * Family library, on this phone: notices local changes, sends them, and takes the family's.
+ * The server side and the protocol are described in #lib/family-sync.ts.
+ *
+ * Local changes are noticed with Dexie hooks, so every way of changing the library is
+ * covered. Changes written by sync itself are marked on their transaction and not sent back.
+ * What still has to be sent is kept in localStorage (it must survive a closed app), as
+ * "kind:id" → a counter, so a record changed again while being sent is sent again.
+ */
+import { db, withReadingDefaults, type Book, type Photo } from '#lib/db/schema.js';
+import { getSetting, setSetting } from '#lib/db/settings.js';
+import { isBlank } from '#lib/db/books.js';
+import {
+	FAMILY_LIMITS,
+	packPhoto,
+	unpackPhoto,
+	type RecordKind,
+	type StoredRecord,
+	type SyncRecord
+} from '#lib/family-sync.js';
+
+/** Settings that are about the library, so the family shares them. */
+export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(['collections', 'defaultCurrency']);
+/** This phone's `<familyId>.<secret>`; device-local (see DEVICE_LOCAL_SETTINGS). */
+export const TOKEN_SETTING = 'familyToken';
+
+const LS = {
+	dirty: 'bookshelf:family:dirty',
+	cursor: 'bookshelf:family:cursor',
+	uploaded: 'bookshelf:family:uploaded',
+	waiting: 'bookshelf:family:waiting'
+};
+
+export type FamilyStatus =
+	| 'off'
+	| 'idle'
+	| 'syncing'
+	| 'offline'
+	| 'error'
+	| 'limit'
+	/** The invite link was changed: this phone must join again. */
+	| 'removed';
+
+/** For the UI. */
+export const family = $state({
+	joined: false,
+	status: 'off' as FamilyStatus,
+	lastSyncedAt: null as number | null,
+	/** Changes on this phone not sent yet. */
+	pending: 0
+});
+
+// ---- what to send ----
+
+let enabled = false;
+let dirty: Record<string, number> = {};
+let version = 0;
+
+function readJson<T>(key: string, fallback: T): T {
+	try {
+		const raw = localStorage.getItem(key);
+		return raw ? (JSON.parse(raw) as T) : fallback;
+	} catch {
+		return fallback;
+	}
+}
+function writeJson(key: string, value: unknown): void {
+	try {
+		localStorage.setItem(key, JSON.stringify(value));
+	} catch {
+		// full: kept in memory until the next write
+	}
+}
+
+let saveQueued = false;
+function saveDirty() {
+	family.pending = Object.keys(dirty).length;
+	if (saveQueued) return;
+	saveQueued = true;
+	queueMicrotask(() => {
+		saveQueued = false;
+		writeJson(LS.dirty, dirty);
+	});
+}
+
+function mark(kind: RecordKind, id: string) {
+	if (!enabled) return;
+	dirty[`${kind}:${id}`] = ++version;
+	saveDirty();
+	schedule(4000);
+}
+
+type HookTx = { __familySync?: boolean } | undefined;
+const fromSync = (tx: unknown) => !!(tx as HookTx)?.__familySync;
+
+let hooked = false;
+/** Watches the library's tables. Runs once, before anything writes. */
+export function installFamilyHooks(): void {
+	if (hooked) return;
+	hooked = true;
+	const tables = [
+		['book', db.books],
+		['photo', db.photos],
+		['label', db.labels],
+		['labelValue', db.labelValues]
+	] as const;
+	for (const [kind, table] of tables) {
+		// Dexie's hook types differ per table; the arguments used here are the same.
+		const t = table as unknown as {
+			hook(event: 'creating', fn: (key: unknown, obj: { id: string }, tx: unknown) => void): void;
+			hook(
+				event: 'updating',
+				fn: (mods: unknown, key: unknown, obj: unknown, tx: unknown) => void
+			): void;
+		};
+		t.hook('creating', (_key, obj, tx) => {
+			if (!fromSync(tx)) mark(kind, obj.id);
+		});
+		t.hook('updating', (_mods, key, _obj, tx) => {
+			if (!fromSync(tx)) mark(kind, String(key));
+		});
+	}
+	db.settings.hook('creating', (_key, obj, tx) => {
+		if (!SYNCED_SETTINGS.has(obj.key) || fromSync(tx)) return;
+		obj.updatedAt = Date.now();
+		mark('setting', obj.key);
+	});
+	db.settings.hook('updating', (_mods, key, _obj, tx) => {
+		if (!SYNCED_SETTINGS.has(String(key)) || fromSync(tx)) return;
+		mark('setting', String(key));
+		return { updatedAt: Date.now() };
+	});
+}
+
+// ---- talking to the server ----
+
+export class FamilyFailed extends Error {
+	constructor(readonly code: string) {
+		super(code);
+	}
+}
+
+let token = '';
+
+async function api(path: string, init: RequestInit = {}, auth = token): Promise<Response> {
+	let res: Response;
+	try {
+		res = await fetch(path, {
+			...init,
+			headers: { ...(init.headers ?? {}), ...(auth ? { authorization: `Bearer ${auth}` } : {}) },
+			signal: AbortSignal.timeout(60_000)
+		});
+	} catch {
+		throw new FamilyFailed(navigator.onLine === false ? 'offline' : 'network');
+	}
+	if (!res.ok) {
+		const data = (await res.json().catch(() => ({}))) as { error?: string };
+		throw new FamilyFailed(data.error ?? `http-${res.status}`);
+	}
+	return res;
+}
+
+const apiJson = async <T>(path: string, init?: RequestInit, auth?: string) =>
+	(await (await api(path, init, auth)).json()) as T;
+
+async function load(kind: RecordKind, id: string): Promise<{ updatedAt?: number } | undefined> {
+	switch (kind) {
+		case 'book':
+			return db.books.get(id);
+		case 'photo':
+			return db.photos.get(id);
+		case 'label':
+			return db.labels.get(id);
+		case 'labelValue':
+			return db.labelValues.get(id);
+		case 'setting':
+			return db.settings.get(id);
+	}
+}
+
+let uploaded = new Set<string>();
+
+async function uploadPhoto(p: Photo): Promise<void> {
+	const packed = packPhoto({
+		thumb: new Uint8Array(await p.thumbBlob.arrayBuffer()),
+		thumbType: p.thumbBlob.type || 'image/jpeg',
+		full: new Uint8Array(await p.blob.arrayBuffer()),
+		fullType: p.blob.type || 'image/jpeg'
+	});
+	await api(`/api/family/blobs/${encodeURIComponent(p.id)}`, {
+		method: 'PUT',
+		headers: { 'content-type': 'application/octet-stream' },
+		body: packed as BodyInit
+	});
+	uploaded.add(p.id);
+	writeJson(LS.uploaded, [...uploaded]);
+}
+
+/** Sends what changed here, a chunk at a time. */
+async function push(): Promise<void> {
+	const entries = Object.entries(dirty);
+	let chunk: SyncRecord[] = [];
+	let sent: [string, number][] = [];
+	let bytes = 0;
+	const flush = async () => {
+		if (chunk.length) {
+			await api('/api/family/push', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ records: chunk })
+			});
+		}
+		for (const [key, ver] of sent) if (dirty[key] === ver) delete dirty[key];
+		saveDirty();
+		chunk = [];
+		sent = [];
+		bytes = 0;
+	};
+	for (const [key, ver] of entries) {
+		const at = key.indexOf(':');
+		const kind = key.slice(0, at) as RecordKind;
+		const id = key.slice(at + 1);
+		const rec = await load(kind, id);
+		if (!rec) {
+			// Removed for good here (a blank book left unsaved): nothing to send.
+			sent.push([key, ver]);
+			continue;
+		}
+		let data: unknown = rec;
+		if (kind === 'book') {
+			const b = rec as Book;
+			// "Add manually" makes an empty book first; it is sent once it has something.
+			if (b.deletedAt === null && isBlank(b)) continue;
+		} else if (kind === 'photo') {
+			const { blob: _b, thumbBlob: _t, ...meta } = rec as Photo;
+			if (meta.deletedAt === null && !uploaded.has(meta.id)) await uploadPhoto(rec as Photo);
+			data = meta;
+		} else if (kind === 'setting') {
+			data = { value: (rec as { value: unknown }).value };
+		}
+		const text = JSON.stringify(data);
+		if (text.length > FAMILY_LIMITS.record) {
+			sent.push([key, ver]); // too big to share (should not happen); kept on this phone
+			continue;
+		}
+		chunk.push({ kind, id, data: text, updatedAt: rec.updatedAt ?? Date.now() });
+		sent.push([key, ver]);
+		bytes += text.length;
+		if (chunk.length >= FAMILY_LIMITS.push || bytes > FAMILY_LIMITS.pushBytes * 0.7) await flush();
+	}
+	await flush();
+}
+
+async function downloadPhoto(id: string) {
+	const res = await api(`/api/family/blobs/${encodeURIComponent(id)}`);
+	const p = unpackPhoto(await res.arrayBuffer());
+	if (!p) throw new FamilyFailed('bad-photo');
+	return p;
+}
+
+/**
+ * Writes the family's records here when they are newer. Photos whose images cannot be
+ * fetched yet (not uploaded yet, or offline) wait and are tried again next time.
+ */
+export async function applyRecords(records: StoredRecord[]): Promise<StoredRecord[]> {
+	const waiting: StoredRecord[] = [];
+	const images = new Map<string, Awaited<ReturnType<typeof downloadPhoto>>>();
+	for (const r of records) {
+		if (r.kind !== 'photo') continue;
+		const meta = JSON.parse(r.data) as Photo;
+		if (meta.deletedAt !== null || (await db.photos.get(r.id))) continue;
+		try {
+			images.set(r.id, await downloadPhoto(r.id));
+		} catch {
+			waiting.push(r);
+		}
+	}
+	await db.transaction(
+		'rw',
+		[db.books, db.photos, db.labels, db.labelValues, db.settings],
+		async (tx) => {
+			(tx as unknown as { __familySync: boolean }).__familySync = true;
+			for (const r of records) {
+				const data = JSON.parse(r.data) as Record<string, unknown>;
+				const local = await load(r.kind, r.id);
+				// Last change wins; a newer change here is sent on the next push.
+				if (local && (local.updatedAt ?? 0) >= r.updatedAt) continue;
+				const key = `${r.kind}:${r.id}`;
+				if (dirty[key] !== undefined) delete dirty[key];
+				switch (r.kind) {
+					case 'book':
+						await db.books.put(withReadingDefaults(data as unknown as Book));
+						break;
+					case 'label':
+						await db.labels.put(data as never);
+						break;
+					case 'labelValue':
+						await db.labelValues.put(data as never);
+						break;
+					case 'setting':
+						if (SYNCED_SETTINGS.has(r.id))
+							await db.settings.put({ key: r.id, value: data.value, updatedAt: r.updatedAt });
+						break;
+					case 'photo': {
+						uploaded.add(r.id);
+						if (local) {
+							await db.photos.put({ ...(local as Photo), ...(data as object) } as Photo);
+							break;
+						}
+						const img = images.get(r.id);
+						if (!img) break; // waiting, or deleted before this phone saw it
+						await db.photos.put({
+							...(data as unknown as Photo),
+							blob: new Blob([img.full as BlobPart], { type: img.fullType }),
+							thumbBlob: new Blob([img.thumb as BlobPart], { type: img.thumbType })
+						});
+						break;
+					}
+				}
+			}
+		}
+	);
+	saveDirty();
+	writeJson(LS.uploaded, [...uploaded]);
+	return waiting;
+}
+
+async function pull(): Promise<void> {
+	const before = readJson<StoredRecord[]>(LS.waiting, []);
+	let waiting = before.length ? await applyRecords(before) : [];
+	let since = readJson<number>(LS.cursor, 0);
+	for (;;) {
+		const page = await apiJson<{ records: StoredRecord[]; last: number; more: boolean }>(
+			`/api/family/changes?since=${since}`
+		);
+		waiting = [...waiting, ...(await applyRecords(page.records))];
+		since = page.last;
+		writeJson(LS.cursor, since);
+		writeJson(LS.waiting, waiting);
+		if (!page.more) break;
+	}
+}
+
+// ---- when to sync ----
+
+let timer: ReturnType<typeof setTimeout> | null = null;
+let running = false;
+let again = false;
+let ticker: ReturnType<typeof setInterval> | null = null;
+
+function schedule(ms: number) {
+	if (!enabled) return;
+	if (timer) clearTimeout(timer);
+	timer = setTimeout(() => {
+		timer = null;
+		void syncNow();
+	}, ms);
+}
+
+/** Sends this phone's changes, then takes the family's. Safe to call any time. */
+export async function syncNow(): Promise<void> {
+	if (!enabled) return;
+	if (running) {
+		again = true;
+		return;
+	}
+	running = true;
+	family.status = 'syncing';
+	try {
+		await push();
+		await pull();
+		family.status = 'idle';
+		family.lastSyncedAt = Date.now();
+	} catch (e) {
+		const code = e instanceof FamilyFailed ? e.code : 'error';
+		if (code === 'forbidden') {
+			family.status = 'removed';
+			stop();
+			return;
+		}
+		family.status =
+			code === 'offline' || code === 'network'
+				? 'offline'
+				: code === 'daily-limit'
+					? 'limit'
+					: code === 'slow-down'
+						? 'idle'
+						: 'error';
+		if (code === 'slow-down') schedule(60_000);
+	} finally {
+		running = false;
+		if (again && enabled) {
+			again = false;
+			schedule(1000);
+		}
+	}
+}
+
+const onVisible = () => {
+	if (document.visibilityState === 'visible') schedule(500);
+};
+const onOnline = () => schedule(500);
+
+function start() {
+	enabled = true;
+	family.joined = true;
+	dirty = readJson(LS.dirty, {});
+	version = Math.max(0, ...Object.values(dirty));
+	uploaded = new Set(readJson<string[]>(LS.uploaded, []));
+	family.pending = Object.keys(dirty).length;
+	document.addEventListener('visibilitychange', onVisible);
+	window.addEventListener('online', onOnline);
+	ticker = setInterval(() => {
+		if (document.visibilityState === 'visible') void syncNow();
+	}, 60_000);
+	schedule(0);
+}
+
+function stop() {
+	enabled = false;
+	if (timer) clearTimeout(timer);
+	if (ticker) clearInterval(ticker);
+	timer = ticker = null;
+	document.removeEventListener('visibilitychange', onVisible);
+	window.removeEventListener('online', onOnline);
+}
+
+/** At app start: syncs if this phone is in a family. */
+export async function initFamilySync(): Promise<void> {
+	installFamilyHooks();
+	token = await getSetting<string>(TOKEN_SETTING, '');
+	if (token) start();
+}
+
+/** Everything here is to be sent: on creating or joining. */
+async function markEverything() {
+	const all = await Promise.all([
+		db.books.toCollection().primaryKeys(),
+		db.photos.toCollection().primaryKeys(),
+		db.labels.toCollection().primaryKeys(),
+		db.labelValues.toCollection().primaryKeys()
+	]);
+	const kinds: RecordKind[] = ['book', 'photo', 'label', 'labelValue'];
+	all.forEach((ids, i) => {
+		for (const id of ids) dirty[`${kinds[i]}:${String(id)}`] = ++version;
+	});
+	for (const key of SYNCED_SETTINGS)
+		if (await db.settings.get(key)) dirty[`setting:${key}`] = ++version;
+	saveDirty();
+}
+
+async function begin(newToken: string) {
+	stop();
+	for (const k of Object.values(LS)) localStorage.removeItem(k);
+	dirty = {};
+	version = 0;
+	await setSetting(TOKEN_SETTING, newToken);
+	token = newToken;
+	await markEverything();
+	writeJson(LS.dirty, dirty);
+	start();
+}
+
+/** Starts a family library with this phone's library in it. */
+export async function createFamily(): Promise<void> {
+	const { token: t } = await apiJson<{ token: string }>('/api/family', { method: 'POST' }, '');
+	await begin(t);
+}
+
+/** The labels a new phone starts with, still empty: dropped so the family's are used. */
+async function dropUnusedLabels() {
+	const books = await db.books.toArray();
+	const used = new Set(books.flatMap((b) => Object.keys(b.labels)));
+	const values = await db.labelValues.toArray();
+	const withValues = new Set(values.map((v) => v.labelId));
+	const unused = (await db.labels.toArray()).filter(
+		(l) => !used.has(l.id) && !withValues.has(l.id)
+	);
+	await db.labels.bulkDelete(unused.map((l) => l.id));
+}
+
+/** Joins with an invite's token; this phone's books are added to the family library. */
+export async function joinFamily(invite: string): Promise<void> {
+	// Checks the token before anything changes here.
+	await apiJson('/api/family', {}, invite);
+	await dropUnusedLabels();
+	await begin(invite);
+}
+
+/** This phone stops syncing; its library stays as it is. */
+export async function leaveFamily(): Promise<void> {
+	stop();
+	for (const k of Object.values(LS)) localStorage.removeItem(k);
+	dirty = {};
+	token = '';
+	await setSetting(TOKEN_SETTING, '');
+	family.joined = false;
+	family.status = 'off';
+	family.pending = 0;
+	family.lastSyncedAt = null;
+}
+
+/** A new secret: old invite links, and phones that joined with them, stop working. */
+export async function changeInvite(): Promise<void> {
+	const { token: t } = await apiJson<{ token: string }>('/api/family/rotate', { method: 'POST' });
+	token = t;
+	await setSetting(TOKEN_SETTING, t);
+}
+
+export async function inviteLink(): Promise<string> {
+	const t = token || (await getSetting<string>(TOKEN_SETTING, ''));
+	return t ? `${location.origin}/family#join=${t}` : '';
+}
+
+/** The token in an invite link (`/family#join=<token>`), if it looks like one. */
+export function inviteFromHash(hash: string): string | null {
+	const m = /(?:^#|&)join=([A-Za-z0-9]{6,40}\.[A-Za-z0-9]{16,64})/.exec(hash);
+	return m ? m[1]! : null;
+}

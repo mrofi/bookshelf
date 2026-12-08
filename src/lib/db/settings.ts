@@ -28,7 +28,9 @@ export const DEVICE_LOCAL_SETTINGS: ReadonlySet<string> = new Set([
 	'googleBooksApiKey',
 	'aiKeys',
 	'aiModels',
-	'aiOrder'
+	'aiOrder',
+	// The family library's secret: this phone's membership, not part of the library.
+	'familyToken'
 ]);
 
 /** The user's Google Books API key, else the optional build-time default, else ''. */

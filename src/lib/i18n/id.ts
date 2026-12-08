@@ -83,6 +83,69 @@ export const id: Dictionary = {
 		duplicates: 'Duplikat',
 		settings: 'Pengaturan'
 	},
+	family: {
+		title: 'Perpustakaan keluarga',
+		back: 'Pengaturan',
+		blurb:
+			'Satu perpustakaan untuk seluruh keluarga: semua melihat dan mengubah buku yang sama di ponsel masing-masing.',
+		howTitle: 'Cara kerjanya',
+		how1: 'Setiap ponsel menyimpan seluruh perpustakaan, jadi tetap bisa dipakai offline.',
+		how2: 'Saat online, perubahan dikirim lewat server aplikasi ini dan sampai ke ponsel lain dalam sekitar satu menit.',
+		how3: 'Jika dua orang mengubah buku yang sama bersamaan, perubahan yang terakhir yang disimpan.',
+		how4: 'Pengaturan ponsel seperti kunci AI dan bahasa aplikasi tetap di masing-masing ponsel.',
+		create: 'Mulai perpustakaan keluarga',
+		creating: 'Memulai…',
+		created: 'Perpustakaan keluarga dimulai. Kirim tautan undangan ke keluargamu.',
+		haveInvite: 'Punya tautan undangan? Buka di ponsel ini.',
+		joinTitle: 'Gabung ke perpustakaan keluarga ini?',
+		joinBody:
+			'{count} buku di ponsel ini akan ditambahkan ke perpustakaan keluarga, dan buku keluarga akan masuk ke ponsel ini. Setelah itu, semua anggota keluarga bisa mengubahnya.',
+		joinBodyOne:
+			'1 buku di ponsel ini akan ditambahkan ke perpustakaan keluarga, dan buku keluarga akan masuk ke ponsel ini. Setelah itu, semua anggota keluarga bisa mengubahnya.',
+		join: 'Gabung',
+		joining: 'Bergabung…',
+		joined: 'Sudah bergabung. Buku keluarga sedang dikirim.',
+		alreadyIn:
+			'Ponsel ini sudah tergabung di perpustakaan keluarga. Keluar dulu untuk bergabung ke yang lain.',
+		syncTitle: 'Sinkronisasi',
+		syncNow: 'Sinkronkan sekarang',
+		pending: '{count} perubahan belum terkirim',
+		status: {
+			syncing: 'Menyinkronkan…',
+			synced: 'Sudah terbaru, terakhir disinkronkan {date}.',
+			waiting: 'Belum disinkronkan.',
+			offline: 'Offline: perubahan disimpan dan dikirim saat online.',
+			limit: 'Jatah gratis hari ini habis; sinkronisasi berlanjut setelah pukul 07.00.',
+			error: 'Gagal menyinkronkan. Akan dicoba lagi.',
+			removed: 'Ponsel ini dikeluarkan: tautan undangan sudah diganti.'
+		},
+		removedHelp:
+			'Minta tautan undangan yang baru ke keluargamu lalu buka di ponsel ini, atau keluar dari perpustakaan keluarga.',
+		inviteTitle: 'Tautan undangan',
+		inviteBody: 'Buka tautan ini di ponsel anggota keluarga (di Chrome) untuk menambahkannya.',
+		inviteText: 'Gabung ke perpustakaan keluarga kami di Bookshelf',
+		inviteWarning:
+			'Siapa pun yang punya tautan ini bisa melihat dan mengubah perpustakaan keluargamu. Kirim hanya ke keluarga.',
+		send: 'Kirim tautan undangan',
+		manageTitle: 'Kelola',
+		rotate: 'Ganti tautan undangan',
+		rotateTitle: 'Ganti tautan undangan?',
+		rotateBody:
+			'Tautan lama tidak berfungsi lagi, dan semua ponsel lain berhenti sinkron sampai membuka tautan baru. Gunakan ini jika tautan sampai ke orang yang salah atau ponsel hilang.',
+		rotated: 'Tautan undangan diganti. Kirim yang baru ke keluargamu.',
+		leave: 'Keluar dari perpustakaan keluarga',
+		leaveTitle: 'Keluar dari perpustakaan keluarga?',
+		leaveBody:
+			'Ponsel ini berhenti sinkron. Bukunya tetap ada di ponsel ini seperti sekarang; keluarga tetap menyimpan buku mereka.',
+		left: 'Ponsel ini sudah keluar dari perpustakaan keluarga.',
+		badInvite: 'Tautan undangan ini tidak berfungsi (mungkin sudah diganti).',
+		offline: 'Kamu sedang offline. Coba lagi saat tersambung.',
+		limit: 'Jatah gratis hari ini habis. Coba lagi setelah pukul 07.00.',
+		failed: 'Terjadi kesalahan. Coba lagi.',
+		settingsBlurb: 'Bagikan satu perpustakaan dengan keluarga, di ponsel masing-masing.',
+		settingsOpen: 'Atur',
+		settingsManage: 'Kelola'
+	},
 	share: {
 		agree: 'Dengan membuat tautan, kamu menyetujui',
 		terms: 'ketentuan berbagi',

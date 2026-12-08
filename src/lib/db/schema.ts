@@ -105,6 +105,8 @@ export interface LabelValue {
 export interface Setting {
 	key: string;
 	value: unknown;
+	/** Set on settings a family library shares (see sync/family.svelte.ts). */
+	updatedAt?: number;
 }
 
 export class BookshelfDB extends Dexie {

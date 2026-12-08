@@ -12,9 +12,13 @@
 	import { startLookupQueue } from '#lib/lookup/queue.js';
 	import { requestPersist } from '#lib/storage.js';
 	import { installer } from '#lib/install.svelte.js';
+	import { initFamilySync, installFamilyHooks } from '#lib/sync/family.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
+
+	// Before anything writes, so every change to the library is noticed.
+	installFamilyHooks();
 
 	initLocale();
 	// Before anything awaits: the browser's install event comes soon after load.
@@ -28,6 +32,7 @@
 	onMount(() => {
 		// Re-asked on every start until granted (no-op once persisted; silent on Chromium).
 		requestPersist().catch(() => {});
+		initFamilySync().catch(() => {});
 		// Seed names use the locale active at first run.
 		seedLabelsIfEmpty({ seller: t('labels.seedSeller'), category: t('labels.seedCategory') })
 			.catch(() => {})

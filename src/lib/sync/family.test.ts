@@ -1,0 +1,126 @@
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { db } from '#lib/db/schema.js';
+import { createBook, updateBook } from '#lib/db/books.js';
+import { setSetting } from '#lib/db/settings.js';
+import { handleFamilyRequest, memoryFamilyStore, type BlobStore } from '#lib/family-sync.js';
+import {
+	applyRecords,
+	createFamily,
+	family,
+	initFamilySync,
+	inviteFromHash,
+	inviteLink,
+	joinFamily,
+	leaveFamily,
+	syncNow
+} from './family.svelte';
+
+const server = memoryFamilyStore();
+const kv = new Map<string, ArrayBuffer>();
+const blobs: BlobStore = {
+	getBytes: async (k) => kv.get(k) ?? null,
+	put: async (k, v) => void kv.set(k, v)
+};
+
+beforeAll(async () => {
+	vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
+		const { signal: _s, ...rest } = init;
+		const res = await handleFamilyRequest(
+			new Request(`https://x.test${path}`, rest),
+			server,
+			blobs
+		);
+		return res ?? new Response('no', { status: 404 });
+	});
+	await initFamilySync();
+});
+
+afterEach(async () => {
+	await leaveFamily();
+});
+
+async function wipe() {
+	await Promise.all(
+		[db.books, db.photos, db.labels, db.labelValues, db.settings].map((t) => t.clear())
+	);
+}
+
+describe('family library', () => {
+	it('carries books, photos, labels and collections to another phone', async () => {
+		await wipe();
+		// Phone A
+		await createFamily();
+		const a = await createBook({ title: 'Laskar Pelangi', authors: ['Andrea Hirata'] });
+		const blank = await createBook({}); // an unsaved "Add manually": never sent
+		await db.photos.add({
+			id: 'p1',
+			bookId: a.id,
+			kind: 'cover',
+			blob: new Blob([new Uint8Array([1, 2, 3])], { type: 'image/jpeg' }),
+			thumbBlob: new Blob([new Uint8Array([4])], { type: 'image/jpeg' }),
+			createdAt: 1,
+			updatedAt: 1,
+			deletedAt: null
+		});
+		await updateBook(a.id, { coverBlobId: 'p1' });
+		await setSetting('collections', [{ id: 'c1', name: 'Kids' }]);
+		await syncNow();
+		expect(family.status).toBe('idle');
+		expect(family.pending).toBe(1); // the blank book waits
+		expect(await server.count((await inviteLink()).split('#join=')[1]!.split('.')[0]!)).toBe(3);
+		const invite = inviteFromHash(new URL(await inviteLink()).hash)!;
+		expect(invite).toBeTruthy();
+		await db.books.delete(blank.id);
+
+		// Phone B: its own library, then joins.
+		await leaveFamily();
+		await wipe();
+		const own = await createBook({ title: 'Bumi Manusia', authors: ['Pramoedya'] });
+		await joinFamily(invite);
+		await syncNow();
+		const titles = (await db.books.toArray()).map((b) => b.title).sort();
+		expect(titles).toEqual(['Bumi Manusia', 'Laskar Pelangi']);
+		const photo = await db.photos.get('p1');
+		expect(new Uint8Array(await photo!.blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+		expect((await db.settings.get('collections'))?.value).toEqual([{ id: 'c1', name: 'Kids' }]);
+		// B's own book went to the family too.
+		const famId = invite.split('.')[0]!;
+		const feed = await server.changes(famId, 0, 100);
+		expect(feed.some((r) => r.id === own.id)).toBe(true);
+		// Records B took from the family are not sent back.
+		expect(family.pending).toBe(0);
+	});
+
+	it('keeps the newer of two changes', async () => {
+		await wipe();
+		const b = await createBook({ title: 'Mine, newer' });
+		const local = (await db.books.get(b.id))!;
+		await applyRecords([
+			{
+				kind: 'book',
+				id: b.id,
+				data: JSON.stringify({ ...local, title: 'Theirs, older', updatedAt: local.updatedAt - 10 }),
+				updatedAt: local.updatedAt - 10,
+				seq: 1
+			}
+		]);
+		expect((await db.books.get(b.id))!.title).toBe('Mine, newer');
+		await applyRecords([
+			{
+				kind: 'book',
+				id: b.id,
+				data: JSON.stringify({ ...local, title: 'Theirs, newer', updatedAt: local.updatedAt + 10 }),
+				updatedAt: local.updatedAt + 10,
+				seq: 2
+			}
+		]);
+		expect((await db.books.get(b.id))!.title).toBe('Theirs, newer');
+	});
+
+	it('reads invite links', () => {
+		expect(inviteFromHash('#join=abcdefABCDEF.abcdefghijkmnopqrstuvwxyz2345678')).toBe(
+			'abcdefABCDEF.abcdefghijkmnopqrstuvwxyz2345678'
+		);
+		expect(inviteFromHash('#join=../x')).toBeNull();
+	});
+});

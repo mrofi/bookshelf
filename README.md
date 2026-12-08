@@ -75,6 +75,15 @@ in the `SHARES` KV namespace. Anyone with the link sees a view-only page at `/s/
 the Worker with no scripts. The sharing device keeps a secret token (in the collection, so backups
 carry it) to update the page or stop sharing.
 
+**Family library** (`src/lib/family-sync.ts`, `src/lib/sync/family.svelte.ts`): Settings →
+Family library starts one, and its invite link (`/family#join=…`, the secret stays in the part
+after `#`, which browsers never send) adds other phones. Each phone keeps the whole library
+offline; changed records (books, photos' details, labels, label values, collections and the
+default currency) are sent to `/api/family` and kept in a D1 database, newest change winning;
+photos' images go to KV once each. Phones ask for changes when the app opens or comes back to
+the screen, a few seconds after an edit, and every minute while open. AI keys, the app
+language and other phone settings are not shared.
+
 ### Hosting
 
 Serve `build/` from any static host (Netlify, Cloudflare Pages, GitHub Pages, S3 + CDN, nginx...)
@@ -126,7 +135,10 @@ their own.
 4. For shared collections, create a KV namespace: `pnpm exec wrangler kv namespace create
 bookshelf-shares`, and put its id in `kv_namespaces[0].id`. Without it, sharing answers
    "not set up" and the rest of the app works.
-5. Deploy: `pnpm run deploy` (not `pnpm deploy`, which is a different pnpm command). It builds
+5. For family libraries, create a D1 database: `pnpm exec wrangler d1 create
+bookshelf-family`, put its id in `d1_databases[0].database_id`, and create its tables:
+   `pnpm exec wrangler d1 migrations apply bookshelf-family --remote`.
+6. Deploy: `pnpm run deploy` (not `pnpm deploy`, which is a different pnpm command). It builds
    and runs `wrangler deploy`.
 
 The deploy build leaves out `VITE_GOOGLE_BOOKS_API_KEY` from `.env.local`, so your key isn't

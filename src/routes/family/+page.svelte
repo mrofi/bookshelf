@@ -1,0 +1,301 @@
+<script lang="ts">
+	import { onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { toast } from 'svelte-sonner';
+	import { Button } from '#lib/components/ui/button/index.js';
+	import { Input } from '#lib/components/ui/input/index.js';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
+	import { live } from '#lib/db/live.svelte.js';
+	import { listBooks } from '#lib/db/books.js';
+	import type { Book } from '#lib/db/schema.js';
+	import { formatDate, i18n, t } from '#lib/i18n/index.svelte.js';
+	import {
+		changeInvite,
+		createFamily,
+		family,
+		FamilyFailed,
+		inviteFromHash,
+		inviteLink,
+		joinFamily,
+		leaveFamily,
+		syncNow
+	} from '#lib/sync/family.svelte.js';
+	import Users from '@lucide/svelte/icons/users';
+	import Copy from '@lucide/svelte/icons/copy';
+	import Share2 from '@lucide/svelte/icons/share-2';
+	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
+	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
+
+	const books = live<Book[]>(listBooks, []);
+
+	/** An invite opened on this phone: `/family#join=<token>`. */
+	let invite = $state<string | null>(null);
+	let link = $state('');
+	let busy = $state<'create' | 'join' | 'rotate' | 'leave' | null>(null);
+	let confirm = $state<'rotate' | 'leave' | null>(null);
+	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+
+	onMount(() => {
+		invite = inviteFromHash(location.hash);
+		// The secret stays out of history once read.
+		if (location.hash) history.replaceState(history.state, '', location.pathname);
+	});
+
+	$effect(() => {
+		if (family.joined) void inviteLink().then((l) => (link = l));
+		else link = '';
+	});
+
+	function failure(e: unknown): string {
+		const code = e instanceof FamilyFailed ? e.code : '';
+		if (code === 'offline' || code === 'network') return t('family.offline');
+		if (code === 'forbidden') return t('family.badInvite');
+		if (code === 'daily-limit') return t('family.limit');
+		return t('family.failed');
+	}
+
+	async function create() {
+		busy = 'create';
+		try {
+			await createFamily();
+			toast.success(t('family.created'));
+		} catch (e) {
+			toast.error(failure(e));
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function join() {
+		if (!invite) return;
+		busy = 'join';
+		try {
+			await joinFamily(invite);
+			invite = null;
+			toast.success(t('family.joined'));
+		} catch (e) {
+			toast.error(failure(e));
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function rotate() {
+		busy = 'rotate';
+		try {
+			await changeInvite();
+			link = await inviteLink();
+			toast.success(t('family.rotated'));
+		} catch (e) {
+			toast.error(failure(e));
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function leave() {
+		busy = 'leave';
+		try {
+			await leaveFamily();
+			toast.success(t('family.left'));
+		} finally {
+			busy = null;
+		}
+	}
+
+	async function copy() {
+		try {
+			await navigator.clipboard.writeText(link);
+			toast.success(t('share.copied'));
+		} catch {
+			toast.error(t('share.copyFailed'));
+		}
+	}
+
+	async function send() {
+		try {
+			await navigator.share({ title: t('family.title'), text: t('family.inviteText'), url: link });
+		} catch {
+			// dismissed
+		}
+	}
+
+	/** Today: the time; earlier: the date. */
+	function when(ms: number): string {
+		const d = new Date(ms);
+		return d.toDateString() === new Date().toDateString()
+			? d.toLocaleTimeString(i18n.locale, { hour: '2-digit', minute: '2-digit' })
+			: formatDate(ms);
+	}
+
+	const statusText = $derived.by(() => {
+		switch (family.status) {
+			case 'syncing':
+				return t('family.status.syncing');
+			case 'offline':
+				return t('family.status.offline');
+			case 'limit':
+				return t('family.status.limit');
+			case 'error':
+				return t('family.status.error');
+			case 'removed':
+				return t('family.status.removed');
+			default:
+				return family.lastSyncedAt
+					? t('family.status.synced', { date: when(family.lastSyncedAt) })
+					: t('family.status.waiting');
+		}
+	});
+</script>
+
+<svelte:head><title>{t('family.title')} | Bookshelf</title></svelte:head>
+
+<div class="flex max-w-2xl flex-col gap-8 pb-24">
+	<header class="flex flex-col gap-2">
+		<Button href="/settings" variant="ghost" size="sm" class="-ml-2 self-start">
+			<ArrowLeft />{t('family.back')}
+		</Button>
+		<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
+			{t('family.title')}
+		</h1>
+		<p class="text-muted-foreground">{t('family.blurb')}</p>
+	</header>
+
+	{#if invite && (!family.joined || family.status === 'removed')}
+		<section class="flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4">
+			<h2 class="flex items-center gap-2 text-lg font-semibold">
+				<Users class="size-5" />{t('family.joinTitle')}
+			</h2>
+			<p class="text-sm">
+				{books.value.length === 1
+					? t('family.joinBodyOne')
+					: t('family.joinBody', { count: books.value.length })}
+			</p>
+			<div class="flex flex-wrap gap-2">
+				<Button onclick={join} disabled={!!busy}>
+					{busy === 'join' ? t('family.joining') : t('family.join')}
+				</Button>
+				<Button variant="outline" onclick={() => (invite = null)}>{t('book.cancel')}</Button>
+			</div>
+		</section>
+	{:else if invite}
+		<p class="rounded-md border p-3 text-sm">{t('family.alreadyIn')}</p>
+	{/if}
+
+	{#if family.joined}
+		<section class="flex flex-col gap-3">
+			<h2 class="font-display text-xl font-semibold">{t('family.syncTitle')}</h2>
+			<p class="text-sm" role="status">
+				{statusText}
+				{#if family.pending > 0 && family.status !== 'syncing'}
+					<span class="text-muted-foreground">
+						· {t('family.pending', { count: family.pending })}
+					</span>
+				{/if}
+			</p>
+			{#if family.status === 'removed'}
+				<p class="text-sm text-muted-foreground">{t('family.removedHelp')}</p>
+			{:else}
+				<Button
+					variant="outline"
+					class="self-start"
+					disabled={family.status === 'syncing'}
+					onclick={() => void syncNow()}
+				>
+					<RefreshCw class={family.status === 'syncing' ? 'animate-spin' : ''} />
+					{t('family.syncNow')}
+				</Button>
+			{/if}
+		</section>
+
+		{#if family.status !== 'removed'}
+			<section class="flex flex-col gap-3">
+				<h2 class="font-display text-xl font-semibold">{t('family.inviteTitle')}</h2>
+				<p class="text-sm text-muted-foreground">{t('family.inviteBody')}</p>
+				<div class="flex gap-2">
+					<Input
+						readonly
+						value={link}
+						aria-label={t('family.inviteTitle')}
+						class="font-mono text-xs"
+						onfocus={(e) => e.currentTarget.select()}
+					/>
+					<Button variant="outline" size="icon" aria-label={t('share.copy')} onclick={copy}>
+						<Copy />
+					</Button>
+				</div>
+				{#if canShare}
+					<Button class="self-start" onclick={send}><Share2 />{t('family.send')}</Button>
+				{/if}
+				<p class="text-xs font-medium text-amber-700 dark:text-amber-400">
+					{t('family.inviteWarning')}
+				</p>
+			</section>
+		{/if}
+
+		<section class="flex flex-col gap-3">
+			<h2 class="font-display text-xl font-semibold">{t('family.manageTitle')}</h2>
+			<div class="flex flex-wrap gap-2">
+				{#if family.status !== 'removed'}
+					<Button variant="outline" disabled={!!busy} onclick={() => (confirm = 'rotate')}>
+						{t('family.rotate')}
+					</Button>
+				{/if}
+				<Button
+					variant="outline"
+					class="text-destructive"
+					disabled={!!busy}
+					onclick={() => (confirm = 'leave')}
+				>
+					{t('family.leave')}
+				</Button>
+			</div>
+		</section>
+	{:else if !invite}
+		<section class="flex flex-col gap-3">
+			<h2 class="font-display text-xl font-semibold">{t('family.howTitle')}</h2>
+			<ul class="flex list-disc flex-col gap-1.5 pl-5 text-sm">
+				<li>{t('family.how1')}</li>
+				<li>{t('family.how2')}</li>
+				<li>{t('family.how3')}</li>
+				<li>{t('family.how4')}</li>
+			</ul>
+			<Button class="self-start" onclick={create} disabled={!!busy}>
+				<Users />{busy === 'create' ? t('family.creating') : t('family.create')}
+			</Button>
+			<p class="text-xs text-muted-foreground">{t('family.haveInvite')}</p>
+		</section>
+	{/if}
+</div>
+
+<AlertDialog.Root
+	open={confirm !== null}
+	onOpenChange={(o) => {
+		if (!o) confirm = null;
+	}}
+>
+	<AlertDialog.Content>
+		<AlertDialog.Header>
+			<AlertDialog.Title>
+				{confirm === 'rotate' ? t('family.rotateTitle') : t('family.leaveTitle')}
+			</AlertDialog.Title>
+			<AlertDialog.Description>
+				{confirm === 'rotate' ? t('family.rotateBody') : t('family.leaveBody')}
+			</AlertDialog.Description>
+		</AlertDialog.Header>
+		<AlertDialog.Footer>
+			<AlertDialog.Cancel>{t('book.cancel')}</AlertDialog.Cancel>
+			<AlertDialog.Action
+				variant={confirm === 'leave' ? 'destructive' : 'default'}
+				onclick={() => {
+					const what = confirm;
+					confirm = null;
+					if (what === 'rotate') void rotate();
+					else if (what === 'leave') void leave().then(() => goto('/family'));
+				}}
+			>
+				{confirm === 'rotate' ? t('family.rotate') : t('family.leave')}
+			</AlertDialog.Action>
+		</AlertDialog.Footer>
+	</AlertDialog.Content>
+</AlertDialog.Root>

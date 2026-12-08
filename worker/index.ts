@@ -8,9 +8,13 @@
  *
  * /api/share and /s/<id>: shared collections, kept in the SHARES KV namespace
  * (see src/lib/share-page.ts).
+ *
+ * /api/family/*: family libraries, synced through the FAMILY_DB D1 database, with photos'
+ * images in SHARES (see src/lib/family-sync.ts).
  */
 import { FETCH_HEADERS, handleReviewsRequest } from '../src/lib/review-sources.js';
 import { handleShareRequest, type ShareStore } from '../src/lib/share-page.js';
+import { d1FamilyStore, handleFamilyRequest, type D1Like } from '../src/lib/family-sync.js';
 
 interface KV {
 	get(key: string, type: 'text'): Promise<string | null>;
@@ -27,6 +31,8 @@ interface Env {
 	SHARES?: KV;
 	/** Changes to shared pages per visitor address (see wrangler.jsonc). */
 	SHARE_LIMITER?: RateLimit;
+	/** Family libraries' shared records (see src/lib/family-sync.ts). */
+	FAMILY_DB?: D1Like;
 }
 interface Ctx {
 	waitUntil: (p: Promise<unknown>) => void;
@@ -92,6 +98,29 @@ export default {
 			const res = /^\/s\/[A-Za-z0-9]+\/c\//.test(path)
 				? await cached(req, ctx, () => handleShareRequest(req, store))
 				: await handleShareRequest(req, store);
+			return res ?? new Response('Not found', { status: 404 });
+		}
+
+		if (path === '/api/family' || path.startsWith('/api/family/')) {
+			if (!env.FAMILY_DB || !env.SHARES)
+				return new Response(JSON.stringify({ error: 'not-set-up' }), {
+					status: 503,
+					headers: { 'content-type': 'application/json' }
+				});
+			if (req.method !== 'GET' && req.method !== 'HEAD' && env.SHARE_LIMITER) {
+				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+				const { success } = await env.SHARE_LIMITER.limit({ key: `family:${ip}` });
+				if (!success)
+					return new Response(JSON.stringify({ error: 'slow-down' }), {
+						status: 429,
+						headers: { 'content-type': 'application/json', 'retry-after': '60' }
+					});
+			}
+			const kv = env.SHARES;
+			const res = await handleFamilyRequest(req, d1FamilyStore(env.FAMILY_DB), {
+				getBytes: (k) => kv.get(k, 'arrayBuffer'),
+				put: (k, v) => kv.put(k, v)
+			});
 			return res ?? new Response('Not found', { status: 404 });
 		}
 

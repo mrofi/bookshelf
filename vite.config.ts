@@ -37,8 +37,42 @@ export default defineConfig({
 					delete: async (k: string) => void shares.delete(k),
 					list: async (prefix: string) => [...shares.keys()].filter((k) => k.startsWith(prefix))
 				};
+				let family: Promise<{
+					store: import('./src/lib/family-sync.js').FamilyStore;
+					handle: typeof import('./src/lib/family-sync.js').handleFamilyRequest;
+				}> | null = null;
 				server.middlewares.use(async (req, res, next) => {
 					const path = (req.url ?? '').split('?')[0]!;
+					if (path === '/api/family' || path.startsWith('/api/family/')) {
+						// Family libraries, in memory while the dev server runs.
+						family ??= (
+							server.ssrLoadModule('/src/lib/family-sync.ts') as Promise<
+								typeof import('./src/lib/family-sync.js')
+							>
+						).then((m) => ({ store: m.memoryFamilyStore(), handle: m.handleFamilyRequest }));
+						const { store: fam, handle } = await family;
+						const chunks: Buffer[] = [];
+						for await (const c of req) chunks.push(c as Buffer);
+						const r = await handle(
+							new Request(new URL(req.url ?? '/', `http://${req.headers.host}`), {
+								method: req.method,
+								headers: req.headers as Record<string, string>,
+								body: ['GET', 'HEAD'].includes(req.method ?? 'GET')
+									? undefined
+									: Buffer.concat(chunks)
+							}),
+							fam,
+							{
+								getBytes: store.getBytes,
+								put: (k: string, v: ArrayBuffer) => store.put(k, v)
+							}
+						);
+						if (!r) return next();
+						res.statusCode = r.status;
+						r.headers.forEach((v, k) => res.setHeader(k, v));
+						res.end(Buffer.from(await r.arrayBuffer()));
+						return;
+					}
 					if (!(path.startsWith('/api/share') || path.startsWith('/s/'))) return next();
 					const { handleShareRequest } = (await server.ssrLoadModule(
 						'/src/lib/share-page.ts'
