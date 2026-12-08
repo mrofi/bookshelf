@@ -23,6 +23,8 @@ export interface Person {
 	avatar: Avatar;
 	createdAt: number;
 	updatedAt: number;
+	/** When a phone used by this person last synced with the family (absent: no phone seen). */
+	seenAt?: number | null;
 	/** Removed: kept as a marker so other phones in a family library remove them too. */
 	deletedAt: number | null;
 }
@@ -148,7 +150,8 @@ export function addPerson(name: string, avatar: Avatar, opts: { isMe?: boolean }
 			avatar: { ...avatar, photo: avatar.photo ?? null },
 			createdAt: now,
 			updatedAt: now,
-			deletedAt: null
+			deletedAt: null,
+			...(opts.isMe ? { seenAt: now } : {})
 		};
 		if (!p.name) throw new Error('A name is needed');
 		await setSetting(PEOPLE, [...(await allPeople()), p]);
@@ -203,4 +206,26 @@ export function deletePerson(id: string): Promise<number> {
 /** This phone is used by `id`. */
 export async function setMe(id: string): Promise<void> {
 	await setSetting(PROFILE_SETTING, id);
+	await touchMe(0);
+}
+
+/** How often a phone says it is still in use: each says so costs one write in the family. */
+export const SEEN_EVERY = 6 * 60 * 60 * 1000;
+
+/**
+ * Notes that this phone's person uses the app now, unless that was noted less than `every`
+ * ago. Returns whether anything changed.
+ */
+export function touchMe(every = SEEN_EVERY): Promise<boolean> {
+	return inTurn(async () => {
+		const id = await myId();
+		const list = await allPeople();
+		const at = list.findIndex((p) => p.id === id && !p.deletedAt);
+		if (at < 0) return false;
+		const now = Date.now();
+		if (now - (list[at]!.seenAt ?? 0) < every) return false;
+		list[at] = { ...list[at]!, seenAt: now, updatedAt: now };
+		await setSetting(PEOPLE, list);
+		return true;
+	});
 }

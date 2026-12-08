@@ -21,12 +21,28 @@
 		syncNow
 	} from '#lib/sync/family.svelte.js';
 	import Users from '@lucide/svelte/icons/users';
+	import Smartphone from '@lucide/svelte/icons/smartphone';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import { peopleAndMe, type Person } from '#lib/people.js';
 	import Copy from '@lucide/svelte/icons/copy';
 	import Share2 from '@lucide/svelte/icons/share-2';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 
 	const books = live<Book[]>(listBooks, []);
+	const profile = live(peopleAndMe, {
+		people: [] as Person[],
+		me: undefined as Person | undefined
+	});
+	/** You first, then people with a phone (most recently active first), then the rest. */
+	const members = $derived(
+		[...profile.value.people].sort(
+			(a, b) =>
+				Number(b.id === profile.value.me?.id) - Number(a.id === profile.value.me?.id) ||
+				(b.seenAt ?? 0) - (a.seenAt ?? 0) ||
+				a.createdAt - b.createdAt
+		)
+	);
 
 	/** An invite opened on this phone: `/family#join=<token>`. */
 	let invite = $state<string | null>(null);
@@ -206,6 +222,33 @@
 					{t('family.syncNow')}
 				</Button>
 			{/if}
+		</section>
+
+		<section class="flex flex-col gap-3">
+			<h2 class="font-display text-xl font-semibold">{t('family.membersTitle')}</h2>
+			<p class="text-sm text-muted-foreground">{t('family.membersBody')}</p>
+			<ul class="flex flex-col divide-y rounded-xl border">
+				{#each members as p (p.id)}
+					{@const isMe = p.id === profile.value.me?.id}
+					<li class="flex items-center gap-3 p-3">
+						<PersonAvatar avatar={p.avatar} class="size-10" />
+						<div class="min-w-0 flex-1">
+							<p class="truncate font-medium">{p.name}</p>
+							<p class="flex items-center gap-1.5 text-sm text-muted-foreground">
+								{#if isMe || p.seenAt}<Smartphone class="size-3.5 shrink-0" />{/if}
+								{isMe
+									? t('family.thisPhone')
+									: p.seenAt
+										? t('family.lastActive', { date: when(p.seenAt) })
+										: t('family.noPhone')}
+							</p>
+						</div>
+					</li>
+				{/each}
+			</ul>
+			<Button variant="outline" href="/profile" class="self-start">
+				{t('family.managePeople')}
+			</Button>
 		</section>
 
 		{#if family.status !== 'removed'}

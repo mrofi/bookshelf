@@ -11,6 +11,7 @@ import {
 	peopleAndMe,
 	randomAvatar,
 	setMe,
+	touchMe,
 	updatePerson
 } from './people.js';
 
@@ -65,6 +66,17 @@ describe('people', () => {
 		const dad = await addPerson('Dad', randomAvatar());
 		await setMe(dad.id);
 		expect((await peopleAndMe()).me?.name).toBe('Dad');
+	});
+
+	it('notes when this phone’s person was last active, at most every few hours', async () => {
+		const dad = await addPerson('Dad', randomAvatar(), { isMe: true });
+		const kid = await addPerson('Kid', randomAvatar());
+		expect(dad.seenAt).toBeTruthy();
+		expect(kid.seenAt).toBeUndefined();
+		expect(await touchMe()).toBe(false); // just noted
+		expect(await touchMe(0)).toBe(true);
+		await setMe(kid.id); // a phone switching to Kid makes Kid active
+		expect((await listPeople()).find((p) => p.id === kid.id)?.seenAt).toBeTruthy();
 	});
 
 	it('gives a different icon and colour each shuffle', () => {

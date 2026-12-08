@@ -121,6 +121,13 @@ export const en = {
 		cardBody: 'Your name and picture, and the people books belong to.'
 	},
 	family: {
+		membersTitle: "Who's in",
+		membersBody:
+			'Everyone in the family library. People with their own phone show when it last synced.',
+		thisPhone: 'This phone',
+		lastActive: 'Phone, active {date}',
+		noPhone: 'No phone of their own',
+		managePeople: 'Manage people',
 		title: 'Family library',
 		back: 'Settings',
 		blurb:

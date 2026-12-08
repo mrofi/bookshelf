@@ -123,6 +123,13 @@ export const id: Dictionary = {
 		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
 	},
 	family: {
+		membersTitle: 'Anggota',
+		membersBody:
+			'Semua orang di perpustakaan keluarga. Yang punya HP sendiri menampilkan kapan terakhir tersinkron.',
+		thisPhone: 'HP ini',
+		lastActive: 'HP, aktif {date}',
+		noPhone: 'Tidak punya HP sendiri',
+		managePeople: 'Atur orang',
 		title: 'Perpustakaan keluarga',
 		back: 'Pengaturan',
 		blurb:

@@ -131,6 +131,8 @@ describe('family library', () => {
 		const { people, me } = await peopleAndMe();
 		expect(people.map((p) => p.name).sort()).toEqual(['Dad', 'Mum']);
 		expect(me?.id).toBe(mum.id);
+		// Both have a phone: each shows when it was last active.
+		expect(people.every((p) => p.seenAt)).toBe(true);
 		expect((await listCollections()).map((c) => c.name)).toEqual(['Kids']);
 		expect((await db.books.get(book.id))?.ownerId).toBe(dad.id);
 

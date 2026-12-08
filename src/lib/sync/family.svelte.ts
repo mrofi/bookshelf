@@ -10,6 +10,7 @@
 import { db, withReadingDefaults, type Book, type Photo } from '#lib/db/schema.js';
 import { getSetting, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
+import { touchMe } from '#lib/people.js';
 import {
 	FAMILY_LIMITS,
 	packPhoto,
@@ -435,6 +436,8 @@ async function run(): Promise<void> {
 	try {
 		await push();
 		await pull();
+		// After taking the family's changes, so the note is made on the latest of this person.
+		if (await touchMe()) await push();
 		family.status = 'idle';
 		family.lastSyncedAt = Date.now();
 	} catch (e) {
