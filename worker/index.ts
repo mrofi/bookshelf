@@ -1,40 +1,85 @@
 /**
- * The Worker in front of the app's files. It only runs for /api/* (see run_worker_first in
- * wrangler.jsonc); everything else is served straight from the built files.
+ * The Worker in front of the app's files. It only runs for /api/* and /s/* (see
+ * run_worker_first in wrangler.jsonc); everything else is served straight from the built files.
  *
  * /api/reviews?title=&author=&isbn= reads the book's Goodreads rating and its review pages on
  * BookTrust and Common Sense Media (browsers may not read other sites' pages) and answers with short excerpts.
  * Answers are cached for a week, so each book's pages are fetched rarely.
+ *
+ * /api/share and /s/<id>: shared collections, kept in the SHARES KV namespace
+ * (see src/lib/share-page.ts).
  */
 import { FETCH_HEADERS, handleReviewsRequest } from '../src/lib/review-sources.js';
+import { handleShareRequest, type ShareStore } from '../src/lib/share-page.js';
 
+interface KV {
+	get(key: string, type: 'text'): Promise<string | null>;
+	get(key: string, type: 'arrayBuffer'): Promise<ArrayBuffer | null>;
+	put(key: string, value: string | ArrayBuffer): Promise<void>;
+	delete(key: string): Promise<void>;
+}
 interface Env {
 	ASSETS: { fetch: (req: Request) => Promise<Response> };
+	SHARES?: KV;
 }
 interface Ctx {
 	waitUntil: (p: Promise<unknown>) => void;
 }
 declare const caches: CacheStorage & { default: Cache };
 
+function kvStore(kv: KV): ShareStore {
+	return {
+		getText: (k) => kv.get(k, 'text'),
+		getBytes: (k) => kv.get(k, 'arrayBuffer'),
+		put: (k, v) => kv.put(k, v),
+		delete: (k) => kv.delete(k)
+	};
+}
+
+/** GET answers kept at the edge; `build` makes the answer when there is none. */
+async function cached(
+	req: Request,
+	ctx: Ctx,
+	build: () => Promise<Response | null>
+): Promise<Response | null> {
+	if (req.method !== 'GET') return build();
+	const cache = caches.default;
+	const key = new Request(req.url, { method: 'GET' });
+	const hit = await cache.match(key);
+	if (hit) return hit;
+	const res = await build();
+	if (res?.ok) ctx.waitUntil(cache.put(key, res.clone()));
+	return res;
+}
+
 export default {
 	async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
 		const url = new URL(req.url);
-		if (url.pathname !== '/api/reviews') {
-			return url.pathname.startsWith('/api/')
-				? new Response('Not found', { status: 404 })
-				: env.ASSETS.fetch(req);
+		const path = url.pathname;
+
+		if (path === '/api/reviews') {
+			if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+			const res = await cached(req, ctx, () =>
+				handleReviewsRequest(url, (u) =>
+					fetch(u, { headers: FETCH_HEADERS, signal: AbortSignal.timeout(10_000) })
+				)
+			);
+			return res!;
 		}
-		if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
 
-		const cache = caches.default;
-		const key = new Request(url.toString(), { method: 'GET' });
-		const hit = await cache.match(key);
-		if (hit) return hit;
+		if (path === '/api/share' || path.startsWith('/api/share/') || path.startsWith('/s/')) {
+			if (!env.SHARES) return new Response('Sharing is not set up', { status: 503 });
+			const store = kvStore(env.SHARES);
+			// Covers are named by their content, so the edge may keep them for good. Pages
+			// change when the owner updates them, so they are not kept here.
+			const res = /^\/s\/[A-Za-z0-9]+\/c\//.test(path)
+				? await cached(req, ctx, () => handleShareRequest(req, store))
+				: await handleShareRequest(req, store);
+			return res ?? new Response('Not found', { status: 404 });
+		}
 
-		const res = await handleReviewsRequest(url, (u) =>
-			fetch(u, { headers: FETCH_HEADERS, signal: AbortSignal.timeout(10_000) })
-		);
-		if (res.ok) ctx.waitUntil(cache.put(key, res.clone()));
-		return res;
+		return path.startsWith('/api/')
+			? new Response('Not found', { status: 404 })
+			: env.ASSETS.fetch(req);
 	}
 };

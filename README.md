@@ -68,6 +68,13 @@ behind **See reviews**: browsers may not read Goodreads', BookTrust's and Common
 the Worker reads it and returns ratings and short excerpts (cached for a week). On another host the app still
 works; that panel then shows no site reviews, only the AI summary, ratings and links.
 
+The Worker also serves **shared collections** (`src/lib/share-page.ts`): a collection's menu →
+**Share link** uploads a snapshot (titles, authors, publishing details, descriptions and small
+covers; never prices, notes, tags, labels, reading progress or other photos) to `/api/share`, kept
+in the `SHARES` KV namespace. Anyone with the link sees a view-only page at `/s/<id>`, rendered by
+the Worker with no scripts. The sharing device keeps a secret token (in the collection, so backups
+carry it) to update the page or stop sharing.
+
 ### Hosting
 
 Serve `build/` from any static host (Netlify, Cloudflare Pages, GitHub Pages, S3 + CDN, nginx...)
@@ -104,7 +111,7 @@ work, translations matched by their original title, and books sharing at least t
 ## Deploy
 
 The app deploys to Cloudflare Workers as static assets, plus a small Worker script that runs
-only for `/api/*` (see `worker/index.ts`); every other request is served straight from the files.
+only for `/api/*` and `/s/*` (see `worker/index.ts`); every other request is served straight from the files.
 Your deployment's settings live in `wrangler.jsonc`, which is git-ignored so each person keeps
 their own.
 
@@ -116,7 +123,10 @@ their own.
    your registrar to the two Cloudflare gives you, and set `routes[0].pattern` to the hostname
    you want (e.g. `books.example.com`). Remove `routes` to skip this. Cloudflare issues the
    HTTPS certificate once the domain is active.
-4. Deploy: `pnpm run deploy` (not `pnpm deploy`, which is a different pnpm command). It builds
+4. For shared collections, create a KV namespace: `pnpm exec wrangler kv namespace create
+bookshelf-shares`, and put its id in `kv_namespaces[0].id`. Without it, sharing answers
+   "not set up" and the rest of the app works.
+5. Deploy: `pnpm run deploy` (not `pnpm deploy`, which is a different pnpm command). It builds
    and runs `wrangler deploy`.
 
 The deploy build leaves out `VITE_GOOGLE_BOOKS_API_KEY` from `.env.local`, so your key isn't

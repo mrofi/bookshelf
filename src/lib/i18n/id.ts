@@ -83,6 +83,38 @@ export const id: Dictionary = {
 		duplicates: 'Duplikat',
 		settings: 'Pengaturan'
 	},
+	share: {
+		menu: 'Bagikan tautan',
+		menuShared: 'Tautan dibagikan',
+		title: 'Bagikan “{name}”',
+		body: 'Membuat halaman yang bisa dilihat siapa pun yang punya tautannya, tanpa bisa diubah: judul, penulis, sampul, dan deskripsi {count} buku di folder ini. Harga, catatan, tag, label, progres baca, dan foto lainnya tetap privat.',
+		sharedBody:
+			'Siapa pun yang punya tautan ini bisa melihat folder ini. Halamannya salinan: setelah folder berubah, perbarui halamannya.',
+		unsaved: 'Perubahan filter yang belum disimpan tidak ikut. Simpan dulu ke folder.',
+		create: 'Buat tautan',
+		creating: 'Membuat…',
+		created: 'Tautan dibuat.',
+		link: 'Tautan berbagi',
+		copy: 'Salin tautan',
+		copied: 'Tautan disalin.',
+		copyFailed: 'Tidak bisa menyalin. Pilih tautannya lalu salin.',
+		send: 'Kirim tautan',
+		open: 'Buka halaman',
+		status: 'Halaman menampilkan {count} buku, diperbarui {date}.',
+		stale: 'Folder sekarang berisi {count}.',
+		update: 'Perbarui halaman',
+		updating: 'Memperbarui…',
+		updated: 'Halaman diperbarui.',
+		stop: 'Berhenti berbagi',
+		stopping: 'Menghentikan…',
+		stopConfirm: 'Tautan tidak akan berfungsi lagi untuk siapa pun.',
+		stopped: 'Berhenti berbagi. Tautannya tidak berfungsi lagi.',
+		sharedBadge: 'Dibagikan lewat tautan',
+		offline: 'Kamu sedang offline. Berbagi butuh internet.',
+		failed: 'Layanan berbagi tidak terjangkau. Coba lagi.',
+		deleteOffline:
+			'Folder ini dibagikan. Sambungkan ke internet agar tautannya bisa dimatikan, lalu hapus.'
+	},
 	library: {
 		select: 'Pilih',
 		selectDone: 'Selesai',

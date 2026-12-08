@@ -22,6 +22,44 @@ export default defineConfig({
 					res.setHeader('content-type', 'application/json');
 					res.end(await r.text());
 				});
+				// Shared collections, kept in memory while the dev server runs.
+				const shares = new Map<string, string | ArrayBuffer>();
+				const store = {
+					getText: async (k: string) => {
+						const v = shares.get(k);
+						return typeof v === 'string' ? v : null;
+					},
+					getBytes: async (k: string) => {
+						const v = shares.get(k);
+						return v instanceof ArrayBuffer ? v : null;
+					},
+					put: async (k: string, v: string | ArrayBuffer) => void shares.set(k, v),
+					delete: async (k: string) => void shares.delete(k)
+				};
+				server.middlewares.use(async (req, res, next) => {
+					const path = (req.url ?? '').split('?')[0]!;
+					if (!(path.startsWith('/api/share') || path.startsWith('/s/'))) return next();
+					const { handleShareRequest } = (await server.ssrLoadModule(
+						'/src/lib/share-page.ts'
+					)) as typeof import('./src/lib/share-page.js');
+					const chunks: Buffer[] = [];
+					for await (const c of req) chunks.push(c as Buffer);
+					const body = ['GET', 'HEAD'].includes(req.method ?? 'GET')
+						? undefined
+						: Buffer.concat(chunks);
+					const r = await handleShareRequest(
+						new Request(new URL(req.url ?? '/', `http://${req.headers.host}`), {
+							method: req.method,
+							headers: req.headers as Record<string, string>,
+							body
+						}),
+						store
+					);
+					if (!r) return next();
+					res.statusCode = r.status;
+					r.headers.forEach((v, k) => res.setHeader(k, v));
+					res.end(Buffer.from(await r.arrayBuffer()));
+				});
 			}
 		},
 		...withPwa(
@@ -81,7 +119,8 @@ export default defineConfig({
 						/\.webmanifest$/,
 						/^\/_app\//,
 						/^\/workbox-/,
-						/^\/api\//
+						/^\/api\//,
+						/^\/s\//
 					],
 					runtimeCaching: [
 						{

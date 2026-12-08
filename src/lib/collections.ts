@@ -17,6 +17,18 @@ export interface Collection extends LibraryView {
 	id: string;
 	name: string;
 	createdAt: number;
+	/** Set while the collection has a public, view-only page (see share.ts). */
+	share?: CollectionShare | null;
+}
+
+export interface CollectionShare {
+	id: string;
+	/** Proves this device may update or remove the page. */
+	token: string;
+	url: string;
+	updatedAt: number;
+	/** How many books the page shows. */
+	count: number;
 }
 
 /** Kept with the library's settings, so backups carry them. */
@@ -92,4 +104,8 @@ export async function restoreCollection(c: Collection, at: number): Promise<void
 	const list = (await listCollections()).filter((x) => x.id !== c.id);
 	list.splice(Math.min(at, list.length), 0, c);
 	await write(list);
+}
+
+export async function setCollectionShare(id: string, share: CollectionShare | null): Promise<void> {
+	await write((await listCollections()).map((c) => (c.id === id ? { ...c, share } : c)));
 }

@@ -4,6 +4,7 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
 	import type { Snippet } from 'svelte';
+	import Globe from '@lucide/svelte/icons/globe';
 
 	let {
 		name,
@@ -11,6 +12,7 @@
 		covers,
 		active = false,
 		changed = false,
+		shared = false,
 		onclick,
 		icon
 	}: {
@@ -21,6 +23,8 @@
 		active?: boolean;
 		/** The open collection's filters differ from what was saved. */
 		changed?: boolean;
+		/** Has a public link. */
+		shared?: boolean;
 		onclick: () => void;
 		/** Shown instead of covers, for the "new collection" tile. */
 		icon?: Snippet;
@@ -65,6 +69,14 @@
 							<span class="bg-background/40"></span>
 						{/if}
 					{/each}
+				</span>
+			{/if}
+			{#if shared}
+				<span
+					class="absolute right-1.5 bottom-1.5 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow"
+					title={t('share.sharedBadge')}
+				>
+					<Globe class="size-3" />
 				</span>
 			{/if}
 			{#if changed}

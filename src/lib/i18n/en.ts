@@ -81,6 +81,38 @@ export const en = {
 		duplicates: 'Duplicates',
 		settings: 'Settings'
 	},
+	share: {
+		menu: 'Share link',
+		menuShared: 'Shared link',
+		title: 'Share “{name}”',
+		body: 'Creates a page anyone with the link can see, but not change: the titles, authors, covers and descriptions of the {count} books in this collection. Prices, notes, tags, labels, reading progress and your other photos stay private.',
+		sharedBody:
+			'Anyone with this link can see the collection. The page is a copy: after the collection changes, update it.',
+		unsaved: 'Your unsaved filter changes are not included. Save them to the collection first.',
+		create: 'Create link',
+		creating: 'Creating…',
+		created: 'Link created.',
+		link: 'Shared link',
+		copy: 'Copy link',
+		copied: 'Link copied.',
+		copyFailed: 'Could not copy. Select the link and copy it.',
+		send: 'Send link',
+		open: 'Open page',
+		status: 'The page shows {count} books, updated {date}.',
+		stale: 'The collection now has {count}.',
+		update: 'Update page',
+		updating: 'Updating…',
+		updated: 'Page updated.',
+		stop: 'Stop sharing',
+		stopping: 'Stopping…',
+		stopConfirm: 'The link will stop working for everyone.',
+		stopped: 'Stopped sharing. The link no longer works.',
+		sharedBadge: 'Shared by link',
+		offline: 'You are offline. Sharing needs the internet.',
+		failed: 'Could not reach the sharing service. Try again.',
+		deleteOffline:
+			'This collection is shared. Go online so its link can be turned off, then delete it.'
+	},
 	library: {
 		select: 'Select',
 		selectDone: 'Done',

@@ -40,6 +40,9 @@
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import Share2 from '@lucide/svelte/icons/share-2';
+	import ShareCollectionDialog from '#lib/components/ShareCollectionDialog.svelte';
+	import { collectionBooks, unpublishCollection } from '#lib/share.js';
 	import CollectionTile from '#lib/components/CollectionTile.svelte';
 	import FolderPlus from '@lucide/svelte/icons/folder-plus';
 	import Pencil from '@lucide/svelte/icons/pencil';
@@ -234,11 +237,7 @@
 	const collectionPreview = $derived(
 		new Map(
 			collections.value.map((c) => {
-				const hits = sortBooks(
-					filterBooks(bookList, { ...c.filters, text: c.text, sort: c.sort, dir: c.dir }),
-					c.sort,
-					c.dir
-				);
+				const hits = collectionBooks(c, bookList);
 				return [c.id, { count: hits.length, covers: hits.slice(0, 4) }];
 			})
 		)
@@ -254,6 +253,8 @@
 			toast.info(t('library.collections.pickFirst'));
 		}
 	}
+
+	let shareOpen = $state(false);
 
 	let nameDialog = $state<{ mode: 'create' | 'rename'; name: string } | null>(null);
 	async function submitName(e: SubmitEvent) {
@@ -294,6 +295,13 @@
 	}
 	async function removeCollection() {
 		if (!applied) return;
+		try {
+			// Its public page goes too: nothing would be left to update or remove it with.
+			if (applied.share) await unpublishCollection(applied);
+		} catch {
+			toast.error(t('share.deleteOffline'));
+			return;
+		}
 		try {
 			const removed = await deleteCollection(applied.id);
 			appliedId = null;
@@ -438,6 +446,7 @@
 						covers={preview?.covers}
 						active={c.id === appliedId}
 						changed={c.id === appliedId && appliedChanged}
+						shared={!!c.share}
 						onclick={() => (c.id === appliedId ? closeCollection() : openCollection(c))}
 					/>
 				{/each}
@@ -479,6 +488,9 @@
 								onSelect={() => (nameDialog = { mode: 'rename', name: applied.name })}
 							>
 								<Pencil />{t('library.collections.rename')}
+							</DropdownMenu.Item>
+							<DropdownMenu.Item onSelect={() => (shareOpen = true)}>
+								<Share2 />{applied.share ? t('share.menuShared') : t('share.menu')}
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator />
 							<DropdownMenu.Item variant="destructive" onSelect={removeCollection}>
@@ -735,6 +747,13 @@
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
+
+<ShareCollectionDialog
+	bind:open={shareOpen}
+	collection={applied}
+	books={bookList}
+	unsaved={appliedChanged}
+/>
 
 <Dialog.Root
 	open={nameDialog !== null}
