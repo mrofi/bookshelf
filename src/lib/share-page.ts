@@ -476,10 +476,12 @@ async function route(
 		if (req.method !== 'GET' && req.method !== 'HEAD')
 			return new Response('Method not allowed', { status: 405 });
 		const s = await loadShare(store, page[1]!);
-		return new Response(s ? renderSharePage(s, page[1]!, url.origin) : renderMissingPage(), {
+		const lang = s ? pageLanguage(url, req.headers.get('accept-language'), s.locale) : 'en';
+		return new Response(s ? renderSharePage(s, page[1]!, url.origin, lang) : renderMissingPage(), {
 			status: s ? 200 : 404,
 			headers: {
 				'content-type': 'text/html; charset=utf-8',
+				vary: 'Accept-Language',
 				'cache-control': s ? 'public, max-age=60' : 'no-store',
 				'content-security-policy':
 					"default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
@@ -494,6 +496,8 @@ async function route(
 }
 
 // ---- the page ----
+
+const LANGUAGE_NAMES = { en: 'English', id: 'Indonesia' };
 
 const WORDS = {
 	en: {
@@ -604,7 +608,9 @@ a.book{color:inherit;text-decoration:none;display:block}
 .shade{position:absolute;inset:0;z-index:-1}
 footer{margin-top:40px;color:var(--muted);font-size:12px}
 footer a,.top a{color:var(--accent);text-decoration:none}
-.top{margin:-8px 0 20px;font-size:14px;font-weight:600}
+.top{margin:-8px 0 20px;font-size:14px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.langs{display:flex;gap:6px;font-weight:500;color:var(--muted)}
+.langs [aria-current]{color:var(--fg);font-weight:600}
 .rb{position:absolute;top:6px;left:6px;z-index:1;padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--bg);font-size:11px;font-weight:600}
 .tags{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:4px}
 .tags span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted)}
@@ -615,8 +621,48 @@ function pageShell(lang: string, head: string, body: string): string {
 	return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${head}<style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
 }
 
-export function renderSharePage(s: StoredShare, id: string, origin: string): string {
-	const w = WORDS[s.locale] ?? WORDS.en;
+export type PageLanguage = 'en' | 'id';
+
+/**
+ * The page's language: ?lang= when the visitor picked one, else the first of their browser's
+ * languages the page speaks, else the language it was shared in.
+ */
+export function pageLanguage(
+	url: URL,
+	acceptLanguage: string | null,
+	fallback: PageLanguage
+): PageLanguage {
+	const pick = url.searchParams.get('lang');
+	if (pick === 'en' || pick === 'id') return pick;
+	const wanted = (acceptLanguage ?? '')
+		.split(',')
+		.map((part) => {
+			const [tag = '', ...params] = part.trim().split(';');
+			const q = Number(
+				params
+					.find((p) => p.trim().startsWith('q='))
+					?.trim()
+					.slice(2) ?? 1
+			);
+			return { lang: tag.toLowerCase().split('-')[0]!, q: Number.isFinite(q) ? q : 0 };
+		})
+		.filter((x) => x.q > 0)
+		.sort((a, b) => b.q - a.q);
+	for (const { lang } of wanted) {
+		if (lang === 'en') return 'en';
+		// Malay readers understand Indonesian better than English, mostly.
+		if (lang === 'id' || lang === 'in' || lang === 'ms') return 'id';
+	}
+	return fallback;
+}
+
+export function renderSharePage(
+	s: StoredShare,
+	id: string,
+	origin: string,
+	lang: PageLanguage = s.locale
+): string {
+	const w = WORDS[lang] ?? WORDS.en;
 	const count = w.books(s.books.length);
 	const first = s.books.map((b) => coverSrc(b, id, origin)).find(Boolean);
 	const head = [
@@ -676,8 +722,15 @@ export function renderSharePage(s: StoredShare, id: string, origin: string): str
 		})
 		.join('');
 	const updated = new Date(s.updatedAt).toISOString().slice(0, 10);
-	const body = `<nav class="top"><a href="/">← ${w.home}</a></nav><p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<ul>${cards}</ul>${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly} · <a href="/terms">${w.terms}</a> · <a href="/">${w.home}</a></footer>`;
-	return pageShell(s.locale, head, body);
+	const langs = (['en', 'id'] as const)
+		.map((l) =>
+			l === lang
+				? `<span aria-current="true">${LANGUAGE_NAMES[l]}</span>`
+				: `<a href="?lang=${l}" hreflang="${l}" lang="${l}">${LANGUAGE_NAMES[l]}</a>`
+		)
+		.join('<span aria-hidden="true">·</span>');
+	const body = `<nav class="top"><a href="/">← ${w.home}</a><span class="langs">${langs}</span></nav><p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<ul>${cards}</ul>${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly} · <a href="/terms?lang=${lang}">${w.terms}</a> · <a href="/">${w.home}</a></footer>`;
+	return pageShell(lang, head, body);
 }
 
 /** Bilingual: the snapshot that would say which language is gone. */

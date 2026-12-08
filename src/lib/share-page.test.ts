@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	escapeHtml,
 	handleShareRequest,
+	pageLanguage,
 	parseCovers,
 	parseShareInput,
 	sha256Hex,
@@ -207,6 +208,41 @@ describe('handleShareRequest', () => {
 		expect(await handleShareRequest(req('/book/1'), store)).toBeNull();
 		expect((await handleShareRequest(req('/api/share'), store))!.status).toBe(405);
 		expect((await handleShareRequest(req('/s/not-an-id'), store))!.status).toBe(404);
+	});
+});
+
+describe('pageLanguage', () => {
+	const at = (q = '') => new URL(`https://x.test/s/abc${q}`);
+	it('takes ?lang=, then the browser languages it speaks, then the sharer’s', () => {
+		expect(pageLanguage(at('?lang=id'), 'en-US', 'en')).toBe('id');
+		expect(pageLanguage(at(), 'id-ID,id;q=0.9,en;q=0.8', 'en')).toBe('id');
+		expect(pageLanguage(at(), 'ja,en;q=0.5,id;q=0.7', 'en')).toBe('id');
+		expect(pageLanguage(at(), 'en-GB', 'id')).toBe('en');
+		expect(pageLanguage(at(), 'fr', 'id')).toBe('id');
+		expect(pageLanguage(at('?lang=xx'), null, 'en')).toBe('en');
+	});
+
+	it('renders the page in the chosen language with a switch', async () => {
+		const { store } = memoryStore();
+		const created = await handleShareRequest(
+			req('/api/share', {
+				method: 'POST',
+				json: { name: 'Rak', locale: 'id', books: [{ title: 'A', pages: 10 }] }
+			}),
+			store
+		);
+		const { id } = (await created!.json()) as { id: string };
+		const en = await (await handleShareRequest(
+			req(`/s/${id}`, { headers: { 'accept-language': 'en-US' } }),
+			store
+		))!.text();
+		expect(en).toContain('<html lang="en">');
+		expect(en).toContain('1 book');
+		expect(en).toContain('href="?lang=id"');
+		const id_ = await (await handleShareRequest(req(`/s/${id}?lang=id`), store))!.text();
+		expect(id_).toContain('<html lang="id">');
+		expect(id_).toContain('10 halaman');
+		expect(id_).toContain('/terms?lang=id');
 	});
 });
 

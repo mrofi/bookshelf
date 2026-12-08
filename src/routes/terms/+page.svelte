@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { i18n } from '#lib/i18n/index.svelte.js';
+	import { page } from '$app/state';
 
 	/** Bump with any change to the text below. */
 	const UPDATED = { en: '8 December 2026', id: '8 Desember 2026' };
@@ -81,12 +82,17 @@
 		}
 	};
 
-	const text = $derived(TEXT[i18n.locale] ?? TEXT.en);
+	/** ?lang= from a shared page's link, for visitors who don't use the app. */
+	const lang = $derived.by(() => {
+		const q = page.url.searchParams.get('lang');
+		return q === 'en' || q === 'id' ? q : i18n.locale;
+	});
+	const text = $derived(TEXT[lang] ?? TEXT.en);
 </script>
 
 <svelte:head><title>{text.title} | Bookshelf</title></svelte:head>
 
-<article class="mx-auto flex max-w-2xl flex-col gap-5 pb-24">
+<article {lang} class="mx-auto flex max-w-2xl flex-col gap-5 pb-24">
 	<header class="flex flex-col gap-2">
 		<h1 class="font-display text-3xl font-semibold tracking-tight">{text.title}</h1>
 		<p class="text-muted-foreground">{text.intro}</p>
@@ -97,5 +103,5 @@
 			<p class="leading-relaxed">{body}</p>
 		</section>
 	{/each}
-	<p class="text-sm text-muted-foreground">{text.updated}: {UPDATED[i18n.locale] ?? UPDATED.en}</p>
+	<p class="text-sm text-muted-foreground">{text.updated}: {UPDATED[lang] ?? UPDATED.en}</p>
 </article>
