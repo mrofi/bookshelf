@@ -129,6 +129,29 @@ export const en = {
 			asc: 'Ascending',
 			desc: 'Descending'
 		},
+		collections: {
+			title: 'Collections',
+			save: 'Save as collection',
+			saveButton: 'Save',
+			saveTo: 'Save to “{name}”',
+			saveTitle: 'Save as collection',
+			saveHelp:
+				'Keeps this search, these filters and the sort order under a name, so you can open them again with one tap.',
+			renameTitle: 'Rename collection',
+			name: 'Collection name',
+			nameTaken: 'You already have a collection called “{name}”.',
+			namePlaceholder: 'For example: Kids to read',
+			saved: 'Saved “{name}”.',
+			updated: 'Updated “{name}”.',
+			changed: 'Changed since saved',
+			saveChanges: 'Save changes',
+			revert: 'Undo my changes',
+			rename: 'Rename',
+			close: 'Show all books',
+			delete: 'Delete collection',
+			deleted: 'Deleted “{name}”. Your books are not touched.',
+			failed: 'Could not save the collection.'
+		},
 		filters: {
 			reading: 'Reading',
 			readingState: { reading: 'Reading now', finished: 'Finished', none: 'Not started' },

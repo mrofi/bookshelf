@@ -37,6 +37,26 @@
 	import { requestPersist } from '#lib/storage.js';
 	import { recordLibraryReady } from '#lib/start-timing.js';
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
+	import * as Dialog from '#lib/components/ui/dialog/index.js';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import FolderHeart from '@lucide/svelte/icons/folder-heart';
+	import FolderPlus from '@lucide/svelte/icons/folder-plus';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
+	import Pencil from '@lucide/svelte/icons/pencil';
+	import Save from '@lucide/svelte/icons/save';
+	import Eraser from '@lucide/svelte/icons/eraser';
+	import {
+		createCollection,
+		deleteCollection,
+		listCollections,
+		renameCollection,
+		restoreCollection,
+		sameView,
+		updateCollection,
+		type Collection,
+		type LibraryView
+	} from '#lib/collections.js';
+	import type { Snapshot } from './$types';
 
 	const VIEW_KEY = 'library.view';
 
@@ -183,6 +203,101 @@
 	}
 
 	const query = $derived({ ...filters, text, sort, dir });
+
+	// ---- collections: named views (search, filters and sort) ----
+	const collections = live<Collection[]>(listCollections, []);
+	/** The collection last opened; its chip stays lit while you adjust its filters. */
+	let appliedId = $state<string | null>(null);
+	const currentView = $derived<LibraryView>({ text, filters, sort, dir });
+	const applied = $derived(collections.value.find((c) => c.id === appliedId) ?? null);
+	const appliedChanged = $derived(!!applied && !sameView(applied, currentView));
+	const hasView = $derived(countFilters(query) > 0 || text.trim() !== '');
+	// Everything cleared: no collection is open any more.
+	$effect(() => {
+		if (!hasView && appliedId) appliedId = null;
+	});
+
+	function openCollection(c: Collection) {
+		text = c.text;
+		filters = structuredClone($state.snapshot(c.filters));
+		sort = c.sort;
+		dir = c.dir;
+		appliedId = c.id;
+	}
+	function closeCollection() {
+		text = '';
+		filters = { ...NO_FILTERS };
+		appliedId = null;
+	}
+
+	let nameDialog = $state<{ mode: 'create' | 'rename'; name: string } | null>(null);
+	async function submitName(e: SubmitEvent) {
+		e.preventDefault();
+		const d = nameDialog;
+		const name = d?.name.trim();
+		if (!d || !name) return;
+		const taken = collections.value.some(
+			(c) =>
+				c.name.toLocaleLowerCase() === name.toLocaleLowerCase() &&
+				!(d.mode === 'rename' && c.id === appliedId)
+		);
+		if (taken) {
+			toast.error(t('library.collections.nameTaken', { name }));
+			return;
+		}
+		try {
+			if (d.mode === 'create') {
+				const c = await createCollection(name, $state.snapshot(currentView) as LibraryView);
+				appliedId = c.id;
+				toast.success(t('library.collections.saved', { name }));
+			} else if (applied) {
+				await renameCollection(applied.id, name);
+			}
+			nameDialog = null;
+		} catch {
+			toast.error(t('library.collections.failed'));
+		}
+	}
+	async function saveChanges() {
+		if (!applied) return;
+		try {
+			await updateCollection(applied.id, $state.snapshot(currentView) as LibraryView);
+			toast.success(t('library.collections.updated', { name: applied.name }));
+		} catch {
+			toast.error(t('library.collections.failed'));
+		}
+	}
+	async function removeCollection() {
+		if (!applied) return;
+		try {
+			const removed = await deleteCollection(applied.id);
+			appliedId = null;
+			if (removed)
+				toast.success(t('library.collections.deleted', { name: removed.c.name }), {
+					action: {
+						label: t('library.bulk.undo'),
+						onClick: () => {
+							void restoreCollection(removed.c, removed.at).then(() => (appliedId = removed.c.id));
+						}
+					},
+					duration: 10_000
+				});
+		} catch {
+			toast.error(t('library.collections.failed'));
+		}
+	}
+
+	/** Coming back from a book keeps the search, filters, sort and open collection. */
+	export const snapshot: Snapshot<LibraryView & { appliedId: string | null }> = {
+		capture: () => ({ ...($state.snapshot(currentView) as LibraryView), appliedId }),
+		restore: (v) => {
+			text = v.text;
+			filters = { ...NO_FILTERS, ...v.filters };
+			sort = v.sort;
+			dir = v.dir;
+			appliedId = v.appliedId;
+		}
+	};
 	const facets = $derived(libraryFacets(bookList, query));
 	const shown = $derived(sortBooks(filterBooks(bookList, query), sort, dir));
 	const totals = $derived(Object.entries(totalsByCurrency(shown)));
@@ -352,6 +467,64 @@
 				</Button>
 			</div>
 
+			{#if collections.value.length}
+				<ul
+					class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
+					aria-label={t('library.collections.title')}
+				>
+					{#each collections.value as c (c.id)}
+						<li class="shrink-0">
+							{#if c.id === appliedId}
+								<DropdownMenu.Root>
+									<DropdownMenu.Trigger>
+										{#snippet child({ props })}
+											<Button {...props} size="sm" class="rounded-full" aria-current="true">
+												<FolderHeart />{c.name}{#if appliedChanged}<span
+														class="size-1.5 rounded-full bg-primary-foreground"
+														aria-label={t('library.collections.changed')}
+													></span>{/if}
+												<ChevronDown class="opacity-70" />
+											</Button>
+										{/snippet}
+									</DropdownMenu.Trigger>
+									<DropdownMenu.Content align="start" class="min-w-52">
+										{#if appliedChanged}
+											<DropdownMenu.Item onSelect={saveChanges}>
+												<Save />{t('library.collections.saveChanges')}
+											</DropdownMenu.Item>
+											<DropdownMenu.Item onSelect={() => openCollection(c)}>
+												<Eraser />{t('library.collections.revert')}
+											</DropdownMenu.Item>
+										{/if}
+										<DropdownMenu.Item
+											onSelect={() => (nameDialog = { mode: 'rename', name: c.name })}
+										>
+											<Pencil />{t('library.collections.rename')}
+										</DropdownMenu.Item>
+										<DropdownMenu.Item onSelect={closeCollection}>
+											<X />{t('library.collections.close')}
+										</DropdownMenu.Item>
+										<DropdownMenu.Separator />
+										<DropdownMenu.Item variant="destructive" onSelect={removeCollection}>
+											<Trash2 />{t('library.collections.delete')}
+										</DropdownMenu.Item>
+									</DropdownMenu.Content>
+								</DropdownMenu.Root>
+							{:else}
+								<Button
+									size="sm"
+									variant="outline"
+									class="rounded-full"
+									onclick={() => openCollection(c)}
+								>
+									<FolderHeart class="text-muted-foreground" />{c.name}
+								</Button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
 			{#if activeFilters.length}
 				<ul class="flex flex-wrap gap-1.5" aria-label={t('library.filters.active')}>
 					{#each activeFilters as f (f.key)}
@@ -367,6 +540,27 @@
 							</button>
 						</li>
 					{/each}
+					{#if !applied}
+						<li>
+							<button
+								type="button"
+								class="flex h-7 items-center gap-1 rounded-full border border-dashed border-primary/60 px-3 text-xs font-medium text-primary hover:bg-accent"
+								onclick={() => (nameDialog = { mode: 'create', name: '' })}
+							>
+								<FolderPlus class="size-3.5" />{t('library.collections.save')}
+							</button>
+						</li>
+					{:else if appliedChanged}
+						<li>
+							<button
+								type="button"
+								class="flex h-7 items-center gap-1 rounded-full border border-dashed border-primary/60 px-3 text-xs font-medium text-primary hover:bg-accent"
+								onclick={saveChanges}
+							>
+								<Save class="size-3.5" />{t('library.collections.saveTo', { name: applied.name })}
+							</button>
+						</li>
+					{/if}
 					{#if activeFilters.length > 1}
 						<li>
 							<button
@@ -506,3 +700,42 @@
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
+
+<Dialog.Root
+	open={nameDialog !== null}
+	onOpenChange={(o) => {
+		if (!o) nameDialog = null;
+	}}
+>
+	<Dialog.Content class="sm:max-w-sm">
+		{#if nameDialog}
+			<form onsubmit={submitName} class="grid gap-4">
+				<Dialog.Header>
+					<Dialog.Title>
+						{nameDialog.mode === 'create'
+							? t('library.collections.saveTitle')
+							: t('library.collections.renameTitle')}
+					</Dialog.Title>
+					{#if nameDialog.mode === 'create'}
+						<Dialog.Description>{t('library.collections.saveHelp')}</Dialog.Description>
+					{/if}
+				</Dialog.Header>
+				<Input
+					bind:value={nameDialog.name}
+					placeholder={t('library.collections.namePlaceholder')}
+					aria-label={t('library.collections.name')}
+					maxlength={60}
+					autofocus
+				/>
+				<Dialog.Footer>
+					<Button type="button" variant="outline" onclick={() => (nameDialog = null)}>
+						{t('book.cancel')}
+					</Button>
+					<Button type="submit" disabled={!nameDialog.name.trim()}>
+						{t('library.collections.saveButton')}
+					</Button>
+				</Dialog.Footer>
+			</form>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>
