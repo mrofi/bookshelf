@@ -1,7 +1,7 @@
 # Bookshelf
 
 An offline-first PWA for cataloguing your books: scan barcodes, browse a cover-forward library,
-organise with labels and spot duplicates. Built with SvelteKit (SPA, no server), Svelte 5, Tailwind 4
+organise with labels and spot duplicates. Built with SvelteKit (SPA; one small optional server endpoint for reviews), Svelte 5, Tailwind 4
 and shadcn-svelte. Data stays on your device.
 
 ## Commands
@@ -63,7 +63,10 @@ When a new version is deployed, a toast offers a **Reload** action; the update i
 you choose it, so work in progress is never interrupted.
 
 Build output is `build/`: static files plus `index.html`, which every route falls back to
-(single-page app, no server code).
+(single-page app). The only server code is `worker/index.ts`, the `/api/reviews` endpoint
+behind **See reviews**: browsers may not read BookTrust's and Common Sense Media's pages, so the
+Worker reads them and returns short excerpts (cached for a week). On another host the app still
+works; that panel then shows no site reviews, only the AI summary, ratings and links.
 
 ### Hosting
 
@@ -100,7 +103,8 @@ work, translations matched by their original title, and books sharing at least t
 
 ## Deploy
 
-The app is a static SPA, so it deploys to Cloudflare Workers as static assets (no server code).
+The app deploys to Cloudflare Workers as static assets, plus a small Worker script that runs
+only for `/api/*` (see `worker/index.ts`); every other request is served straight from the files.
 Your deployment's settings live in `wrangler.jsonc`, which is git-ignored so each person keeps
 their own.
 

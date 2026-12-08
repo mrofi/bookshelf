@@ -1,3 +1,4 @@
+import { bareTitle, type SourceReview } from '#lib/review-sources.js';
 import type { Book } from '#lib/db/schema.js';
 import { AiError, ask, PROVIDER_LABELS, type ProviderId } from '#lib/ai/providers.js';
 import { getAiConfig, NoAiProviderError, readyProviders, type AiConfig } from '#lib/ai/analyze.js';
@@ -6,10 +7,7 @@ import { FETCH_TIMEOUT_MS } from '#lib/lookup/providers.js';
 export type ReviewBook = Pick<Book, 'title' | 'subtitle' | 'authors' | 'isbn13'> &
 	Partial<Pick<Book, 'workKey' | 'publisher' | 'language'>>;
 
-/** The bare title finds the book; a subtitle or series note often hides it. */
-export function bareTitle(title: string): string {
-	return title.split(/\s[:(\[]|[:(\[]/)[0]!.trim();
-}
+export { bareTitle };
 
 export interface ReviewLink {
 	id: string;
@@ -256,5 +254,51 @@ export function saveReviews(key: string, r: ReviewSummary): void {
 		localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(r));
 	} catch {
 		// storage full or unavailable: the summary still shows now
+	}
+}
+
+export type { SourceReview };
+
+const SITE_PREFIX = 'bookshelf:siteReviews:';
+/** Kept on the device this long before asking again. */
+const SITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * Reviews from the review sites' own pages, read by the app's server (worker/index.ts),
+ * since the browser may not read those pages itself.
+ */
+export async function fetchSiteReviews(
+	b: ReviewBook,
+	fetchFn: typeof fetch = fetch
+): Promise<SourceReview[]> {
+	const params = new URLSearchParams({
+		title: b.title,
+		author: b.authors[0] ?? '',
+		isbn: b.isbn13 ?? ''
+	});
+	const res = await fetchFn(`/api/reviews?${params}`, {
+		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS * 2)
+	});
+	if (!res.ok) throw new Error(`HTTP ${res.status}`);
+	const data = (await res.json()) as { reviews?: SourceReview[] };
+	return Array.isArray(data.reviews) ? data.reviews : [];
+}
+
+export function loadSiteReviews(key: string, now = Date.now()): SourceReview[] | null {
+	try {
+		const raw = localStorage.getItem(SITE_PREFIX + key);
+		if (!raw) return null;
+		const { at, reviews } = JSON.parse(raw) as { at: number; reviews: SourceReview[] };
+		return now - at < SITE_TTL_MS ? reviews : null;
+	} catch {
+		return null;
+	}
+}
+
+export function saveSiteReviews(key: string, reviews: SourceReview[], now = Date.now()): void {
+	try {
+		localStorage.setItem(SITE_PREFIX + key, JSON.stringify({ at: now, reviews }));
+	} catch {
+		// storage full or unavailable
 	}
 }

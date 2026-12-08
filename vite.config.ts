@@ -6,6 +6,24 @@ import { withPwa } from '@vite-pwa/sveltekit';
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
+		{
+			// In development, answer /api/reviews the way the Worker does (worker/index.ts).
+			name: 'bookshelf-api',
+			configureServer(server) {
+				server.middlewares.use('/api/reviews', async (req, res) => {
+					const { handleReviewsRequest, FETCH_HEADERS } = (await server.ssrLoadModule(
+						'/src/lib/review-sources.ts'
+					)) as typeof import('./src/lib/review-sources.js');
+					const r = await handleReviewsRequest(
+						new URL(req.originalUrl ?? '/', 'http://localhost'),
+						(u) => fetch(u, { headers: FETCH_HEADERS, signal: AbortSignal.timeout(10_000) })
+					);
+					res.statusCode = r.status;
+					res.setHeader('content-type', 'application/json');
+					res.end(await r.text());
+				});
+			}
+		},
 		...withPwa(
 			{
 				compilerOptions: {
@@ -58,7 +76,13 @@ export default defineConfig({
 					globStrict: false,
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff,woff2,wasm}'],
 					navigateFallback: '/',
-					navigateFallbackDenylist: [/^\/sw\.js$/, /\.webmanifest$/, /^\/_app\//, /^\/workbox-/],
+					navigateFallbackDenylist: [
+						/^\/sw\.js$/,
+						/\.webmanifest$/,
+						/^\/_app\//,
+						/^\/workbox-/,
+						/^\/api\//
+					],
 					runtimeCaching: [
 						{
 							urlPattern:

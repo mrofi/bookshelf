@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { goto } from '$app/navigation';
 	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import Star from '@lucide/svelte/icons/star';
@@ -11,14 +12,18 @@
 	import { PROVIDER_LABELS } from '#lib/ai/providers.js';
 	import {
 		fetchOpenLibraryRating,
+		fetchSiteReviews,
 		loadReviews,
+		loadSiteReviews,
+		saveSiteReviews,
 		reviewCacheKey,
 		reviewLinks,
 		saveReviews,
 		summarizeReviews,
 		type Rating,
 		type ReviewBook,
-		type ReviewSummary
+		type ReviewSummary,
+		type SourceReview
 	} from '#lib/reviews.js';
 	import { formatDate, i18n, t } from '#lib/i18n/index.svelte.js';
 
@@ -33,19 +38,39 @@
 	let noKey = $state(false);
 	let rating = $state<Rating | null>(null);
 
-	// Load what this device already knows each time the sheet opens for a book.
+	let siteReviews = $state<SourceReview[] | null>(null);
+	let siteLoading = $state(false);
+	let siteFailed = $state(false);
+
+	// Each time the sheet opens for a book: show what this device knows, then ask the sites.
 	$effect(() => {
 		if (!open) return;
-		summary = loadReviews(key);
-		error = null;
-		noKey = false;
-		rating = null;
-		const work = book.workKey;
-		if (work && navigator.onLine) {
-			fetchOpenLibraryRating(work)
-				.then((r) => (rating = r))
-				.catch(() => {});
-		}
+		const k = key;
+		untrack(() => {
+			summary = loadReviews(k);
+			error = null;
+			noKey = false;
+			rating = null;
+			siteFailed = false;
+			siteReviews = loadSiteReviews(k);
+			if (!navigator.onLine) return;
+			const work = book.workKey;
+			if (work) {
+				fetchOpenLibraryRating(work)
+					.then((r) => (rating = r))
+					.catch(() => {});
+			}
+			if (siteReviews === null) {
+				siteLoading = true;
+				fetchSiteReviews($state.snapshot(book))
+					.then((r) => {
+						saveSiteReviews(k, r);
+						if (k === key) siteReviews = r;
+					})
+					.catch(() => (siteFailed = true))
+					.finally(() => (siteLoading = false));
+			}
+		});
 	});
 
 	async function summarize() {
@@ -91,6 +116,53 @@
 		</Sheet.Header>
 
 		<div class="flex min-h-0 flex-col gap-6 overflow-y-auto px-4 pb-6">
+			<section class="flex flex-col gap-3" aria-live="polite" aria-busy={siteLoading}>
+				<h3 class="text-sm font-medium">{t('reviews.fromSites')}</h3>
+				{#if siteLoading}
+					<p class="text-sm text-muted-foreground">{t('reviews.loadingSites')}</p>
+				{:else if siteFailed}
+					<p class="text-sm text-muted-foreground">{t('reviews.sitesFailed')}</p>
+				{:else if siteReviews && siteReviews.length}
+					<ul class="flex flex-col gap-3">
+						{#each siteReviews as r (r.url)}
+							<li class="flex flex-col gap-2 rounded-lg border border-border bg-card p-3">
+								<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+									<span class="text-sm font-semibold">{r.site}</span>
+									{#if r.rating !== null}{@render stars(r.rating, null)}{/if}
+								</div>
+								{#if r.age || r.userRating !== null}
+									<div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+										{#if r.age}<span>{t('reviews.age', { age: r.age })}</span>{/if}
+										{#if r.userRating !== null}
+											<span class="inline-flex items-center gap-1">
+												{t('reviews.readersSay')}
+												{@render stars(r.userRating, r.userRatingCount)}
+											</span>
+										{/if}
+									</div>
+								{/if}
+								{#if r.verdict}<p class="text-sm font-medium">{r.verdict}</p>{/if}
+								{#if r.excerpt}
+									<p class="text-sm whitespace-pre-line text-muted-foreground">{r.excerpt}</p>
+								{/if}
+								<a
+									href={r.url}
+									target="_blank"
+									rel="noopener noreferrer"
+									class="inline-flex items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+								>
+									{t('reviews.readFull', { site: r.site })}<ExternalLink class="size-3.5" />
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{:else if siteReviews}
+					<p class="text-sm text-muted-foreground">{t('reviews.noneOnSites')}</p>
+				{:else}
+					<p class="text-sm text-muted-foreground">{t('reviews.offline')}</p>
+				{/if}
+			</section>
+
 			<section class="flex flex-col gap-3" aria-live="polite">
 				<div class="flex items-center justify-between gap-2">
 					<h3 class="text-sm font-medium">{t('reviews.summaryTitle')}</h3>
@@ -202,7 +274,7 @@
 
 			{#if links.length}
 				<section class="flex flex-col gap-2">
-					<h3 class="text-sm font-medium">{t('reviews.readOn')}</h3>
+					<h3 class="text-sm font-medium">{t('reviews.searchOther')}</h3>
 					<div class="grid grid-cols-2 gap-2">
 						{#each links as l (l.id)}
 							<Button

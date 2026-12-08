@@ -183,9 +183,19 @@ export const en = {
 		}
 	},
 	reviews: {
+		fromSites: 'From review sites',
+		loadingSites: 'Looking for reviews on BookTrust and Common Sense Media…',
+		sitesFailed: 'Could not reach the review sites. Try again later.',
+		noneOnSites:
+			'BookTrust and Common Sense Media have no review of this book. They mostly review children’s books in English.',
+		offline: 'Connect to the internet to see reviews.',
+		age: 'Age {age}',
+		readersSay: 'Parents and readers:',
+		readFull: 'Read the full review on {site}',
+		searchOther: 'Search other sites',
 		button: 'See reviews',
 		title: 'Reviews',
-		summaryTitle: 'What reviewers say',
+		summaryTitle: 'AI summary from the web',
 		summarize: 'Find reviews with AI',
 		refresh: 'Search again',
 		searching: 'Searching…',

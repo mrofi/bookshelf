@@ -185,9 +185,19 @@ export const id: Dictionary = {
 		}
 	},
 	reviews: {
+		fromSites: 'Dari situs ulasan',
+		loadingSites: 'Mencari ulasan di BookTrust dan Common Sense Media…',
+		sitesFailed: 'Situs ulasan tidak bisa dihubungi. Coba lagi nanti.',
+		noneOnSites:
+			'BookTrust dan Common Sense Media tidak punya ulasan buku ini. Keduanya kebanyakan mengulas buku anak berbahasa Inggris.',
+		offline: 'Sambungkan ke internet untuk melihat ulasan.',
+		age: 'Usia {age}',
+		readersSay: 'Orang tua dan pembaca:',
+		readFull: 'Baca ulasan lengkap di {site}',
+		searchOther: 'Cari di situs lain',
 		button: 'Lihat ulasan',
 		title: 'Ulasan',
-		summaryTitle: 'Kata para pengulas',
+		summaryTitle: 'Ringkasan AI dari web',
 		summarize: 'Cari ulasan dengan AI',
 		refresh: 'Cari lagi',
 		searching: 'Mencari…',
