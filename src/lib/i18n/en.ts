@@ -396,6 +396,7 @@ export const en = {
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
 		searchGoogle: 'Search on Google',
+		coverView: 'View full size',
 		coverMenu: 'Change cover',
 		takeCover: 'Take a photo',
 		readingProgress: 'Page {page} of {total}',

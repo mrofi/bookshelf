@@ -24,6 +24,8 @@
 	} from '#lib/reviews.js';
 	import ReviewsButton from '#lib/components/ReviewsButton.svelte';
 	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
+	import CoverViewer from '#lib/components/CoverViewer.svelte';
+	import Maximize2 from '@lucide/svelte/icons/maximize-2';
 	import {
 		downloadImage,
 		fromDataTransfer,
@@ -97,6 +99,10 @@
 	let pasting = $state(false);
 	let coverSearchOpen = $state(false);
 	let coverPhotoInput = $state<HTMLInputElement | null>(null);
+	let coverViewOpen = $state(false);
+	const hasCoverImage = $derived(
+		!!book && !!(book.coverBlobId || book.photoIds.length || book.coverUrl)
+	);
 
 	async function onCoverPhoto(e: Event) {
 		const input = e.currentTarget as HTMLInputElement;
@@ -277,8 +283,19 @@
 		{/if}
 
 		<div class="flex gap-4">
-			<div class="relative w-32 shrink-0 self-start sm:w-44">
-				<BookCover {book} size="full" />
+			<div class="relative w-32 shrink-0 self-start pb-11 sm:w-44">
+				{#if hasCoverImage}
+					<button
+						type="button"
+						class="block w-full rounded-md"
+						aria-label={t('book.coverView')}
+						onclick={() => (coverViewOpen = true)}
+					>
+						<BookCover {book} size="full" />
+					</button>
+				{:else}
+					<BookCover {book} size="full" />
+				{/if}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
@@ -286,7 +303,7 @@
 								{...props}
 								size="icon"
 								variant="secondary"
-								class="absolute right-1.5 bottom-1.5 size-8 rounded-full shadow-md"
+								class="absolute bottom-0 left-1/2 size-9 -translate-x-1/2 rounded-full border border-border shadow-md"
 								aria-label={t('book.coverMenu')}
 								disabled={pasting}
 								aria-busy={pasting}
@@ -295,7 +312,13 @@
 							</Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
-					<DropdownMenu.Content align="start" class="min-w-48">
+					<DropdownMenu.Content align="center" class="min-w-48">
+						{#if hasCoverImage}
+							<DropdownMenu.Item onSelect={() => (coverViewOpen = true)}>
+								<Maximize2 />{t('book.coverView')}
+							</DropdownMenu.Item>
+							<DropdownMenu.Separator />
+						{/if}
 						<DropdownMenu.Item onSelect={() => coverPhotoInput?.click()}>
 							<Camera />{t('book.takeCover')}
 						</DropdownMenu.Item>
@@ -319,6 +342,7 @@
 					onchange={onCoverPhoto}
 				/>
 				<CoverSearchDialog {book} bind:open={coverSearchOpen} />
+				<CoverViewer {book} bind:open={coverViewOpen} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-1.5">
 				<h1 class="font-display text-2xl leading-tight font-semibold">

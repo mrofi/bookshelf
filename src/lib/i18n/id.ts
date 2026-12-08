@@ -400,6 +400,7 @@ export const id: Dictionary = {
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
 		searchGoogle: 'Cari di Google',
+		coverView: 'Lihat ukuran penuh',
 		coverMenu: 'Ganti sampul',
 		takeCover: 'Ambil foto',
 		readingProgress: 'Hal. {page} dari {total}',
