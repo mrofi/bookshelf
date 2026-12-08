@@ -283,32 +283,35 @@
 		{/if}
 
 		<div class="flex gap-4">
-			<div class="relative w-32 shrink-0 self-start pb-11 sm:w-44">
+			<!-- The cover with its own footer bar: the cover's Edit menu, joined to the image. -->
+			<div
+				class="flex w-32 shrink-0 flex-col self-start overflow-hidden rounded-md shadow-sm ring-1 ring-border sm:w-44"
+			>
 				{#if hasCoverImage}
 					<button
 						type="button"
-						class="block w-full rounded-md"
+						class="block w-full"
 						aria-label={t('book.coverView')}
 						onclick={() => (coverViewOpen = true)}
 					>
-						<BookCover {book} size="full" />
+						<BookCover {book} size="full" class="rounded-none" />
 					</button>
 				{:else}
-					<BookCover {book} size="full" />
+					<BookCover {book} size="full" class="rounded-none" />
 				{/if}
 				<DropdownMenu.Root>
 					<DropdownMenu.Trigger>
 						{#snippet child({ props })}
 							<Button
 								{...props}
-								size="icon"
+								size="sm"
 								variant="secondary"
-								class="absolute bottom-0 left-1/2 size-9 -translate-x-1/2 rounded-full border border-border shadow-md"
+								class="h-9 w-full rounded-none border-t border-border"
 								aria-label={t('book.coverMenu')}
 								disabled={pasting}
 								aria-busy={pasting}
 							>
-								<Camera class="size-4" />
+								<Camera class="size-4" />{t('book.coverEdit')}
 							</Button>
 						{/snippet}
 					</DropdownMenu.Trigger>
