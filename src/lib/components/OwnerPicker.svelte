@@ -3,6 +3,7 @@
 	import type { Person } from '#lib/people.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { cn } from '#lib/utils.js';
+	import Check from '@lucide/svelte/icons/check';
 
 	let {
 		people,
@@ -36,6 +37,7 @@
 	>
 		<PersonAvatar avatar={person?.avatar} class="size-7" />
 		{text}
+		{#if on}<Check class="-ml-0.5 size-4" aria-hidden="true" />{/if}
 	</button>
 {/snippet}
 
