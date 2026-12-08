@@ -267,13 +267,26 @@ export const en = {
 		}
 	},
 	identify: {
+		check: 'Check photos ({count})',
+		lookingUp: 'Looking up this ISBN…',
+		fromCatalogue: 'From Open Library and Google Books',
+		missing: {
+			not_found:
+				'No details found online for this ISBN. Add it and fill them in, or check photos of the book below.',
+			offline:
+				'Could not reach the online catalogues. You can still add it; the details are looked up later.'
+		},
+		addAgain: 'Add another copy',
+		yourCopies: 'Your copy',
+		photosInstead:
+			'Wrong details, or a private book? Take photos of the cover and the copyright page and check those instead.',
 		title: 'Check a book',
 		button: 'Check or add a book from photos',
 		intro:
-			'Take a photo of the cover, or pick a screenshot from an online shop, to see whether you already own it or something similar. Add a photo of the copyright page to read the ISBN, publisher, year, pages and price too. Photos are sent to your AI provider.',
+			'Take photos of the cover and the copyright page, or pick screenshots from an online shop, then press Check to see whether you already own the book or something similar. Nothing is added until you choose to. Photos are sent to your AI provider.',
 		take: 'Take a photo',
 		choose: 'Choose an image',
-		reading: 'Reading the cover…',
+		reading: 'Reading the photos…',
 		again: 'Check another book',
 		by: 'Read by {provider}',
 		isbn: 'ISBN {isbn}',
@@ -303,7 +316,7 @@ export const en = {
 		blurb: 'Add books by scanning a barcode.',
 		duplicateFound: 'You already own "{title}".',
 		mode: { label: 'Scan mode', single: 'Single', rapid: 'Rapid' },
-		hint: 'Point the camera at the barcode on the back of the book.',
+		hint: 'Point the camera at the barcode. You’ll see the book, and whether you own it, before anything is added.',
 		hintRapid: 'Rapid mode: books are added as you scan. Keep going.',
 		startingCamera: 'Starting camera...',
 		torchOn: 'Turn the torch on',
@@ -311,6 +324,7 @@ export const en = {
 		manual: {
 			label: 'Type an ISBN',
 			placeholder: 'ISBN-10 or ISBN-13',
+			check: 'Check',
 			add: 'Add',
 			invalid: 'That is not a valid ISBN. Check the digits and try again.'
 		},

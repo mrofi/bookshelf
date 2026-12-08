@@ -10,9 +10,7 @@
 	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
-	import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
 	import Camera from '@lucide/svelte/icons/camera';
-	import Star from '@lucide/svelte/icons/star';
 	import CircleCheck from '@lucide/svelte/icons/circle-check';
 	import PencilLine from '@lucide/svelte/icons/pencil-line';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
@@ -24,7 +22,7 @@
 		loadSiteReviews,
 		reviewCacheKey
 	} from '#lib/reviews.js';
-	import ReviewsSheet from '#lib/components/ReviewsSheet.svelte';
+	import ReviewsButton from '#lib/components/ReviewsButton.svelte';
 	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
 	import {
 		downloadImage,
@@ -48,8 +46,7 @@
 	import { currentTransactionInfo, rawGet } from '#lib/db/raw-read.js';
 	import { isPossibleDuplicate } from '#lib/duplicates.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
-	import { formatDate, formatPrice, i18n, t } from '#lib/i18n/index.svelte.js';
-	import { untrack } from 'svelte';
+	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
 
 	const id = $derived(page.params.id ?? '');
 
@@ -99,7 +96,6 @@
 	// ---- paste a cover found on another site ----
 	let pasting = $state(false);
 	let coverSearchOpen = $state(false);
-	let reviewsOpen = $state(false);
 	let coverPhotoInput = $state<HTMLInputElement | null>(null);
 
 	async function onCoverPhoto(e: Event) {
@@ -109,22 +105,6 @@
 		if (file) await applyPastedCover({ kind: 'image', blob: file });
 	}
 
-	// Goodreads' rating on the Reviews button: from this device, or asked once a week.
-	let grRating = $state<number | null>(null);
-	const reviewKey = $derived(book ? reviewCacheKey(book) : '');
-	$effect(() => {
-		const k = reviewKey;
-		if (!k) return;
-		const b = untrack(() => book);
-		if (!b) return;
-		grRating = goodreadsRating(loadSiteReviews(k));
-		if (grRating !== null || !navigator.onLine) return;
-		getSiteReviews($state.snapshot(b))
-			.then((r) => {
-				if (k === reviewKey) grRating = goodreadsRating(r);
-			})
-			.catch(() => {});
-	});
 	async function applyPastedCover(p: PastedCover) {
 		if (!book || pasting) return;
 		if (p.kind === 'none') return void toast.info(t('book.coverNoImage'));
@@ -436,17 +416,7 @@
 				</Button>
 			{/if}
 			{#if book.title.trim() || book.isbn13}
-				<Button variant="outline" class="h-auto min-h-10" onclick={() => (reviewsOpen = true)}>
-					{#if grRating !== null}
-						<Star class="fill-amber-400 text-amber-500" />
-						<span class="tabular-nums">{grRating.toLocaleString(i18n.locale)}</span>
-						<span class="text-muted-foreground">·</span>
-					{:else}
-						<MessageSquareQuote />
-					{/if}
-					{t('reviews.short')}
-				</Button>
-				<ReviewsSheet {book} bind:open={reviewsOpen} />
+				<ReviewsButton {book} />
 			{/if}
 		</div>
 

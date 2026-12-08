@@ -271,13 +271,26 @@ export const id: Dictionary = {
 		}
 	},
 	identify: {
+		check: 'Periksa foto ({count})',
+		lookingUp: 'Mencari ISBN ini…',
+		fromCatalogue: 'Dari Open Library dan Google Books',
+		missing: {
+			not_found:
+				'Detail untuk ISBN ini tidak ditemukan online. Tambahkan lalu isi sendiri, atau periksa foto bukunya di bawah.',
+			offline:
+				'Katalog online tidak bisa dihubungi. Tetap bisa ditambahkan; detailnya dicari nanti.'
+		},
+		addAgain: 'Tambah salinan lain',
+		yourCopies: 'Salinanmu',
+		photosInstead:
+			'Detailnya salah, atau buku terbitan pribadi? Foto sampul dan halaman hak cipta lalu periksa foto itu.',
 		title: 'Cek buku',
 		button: 'Cek atau tambah buku dari foto',
 		intro:
-			'Foto sampul buku, atau pilih tangkapan layar dari toko online, untuk melihat apakah kamu sudah punya buku itu atau yang mirip. Tambahkan foto halaman hak cipta untuk membaca ISBN, penerbit, tahun, jumlah halaman, dan harga juga. Fotonya dikirim ke penyedia AI-mu.',
+			'Foto sampul dan halaman hak cipta, atau pilih tangkapan layar dari toko online, lalu tekan Periksa untuk melihat apakah kamu sudah punya buku itu atau yang mirip. Tidak ada yang ditambahkan sampai kamu memilihnya. Fotonya dikirim ke penyedia AI-mu.',
 		take: 'Ambil foto',
 		choose: 'Pilih gambar',
-		reading: 'Membaca sampul…',
+		reading: 'Membaca foto…',
 		again: 'Cek buku lain',
 		by: 'Dibaca oleh {provider}',
 		isbn: 'ISBN {isbn}',
@@ -307,7 +320,7 @@ export const id: Dictionary = {
 		blurb: 'Tambah buku dengan memindai barcode.',
 		duplicateFound: 'Kamu sudah punya "{title}".',
 		mode: { label: 'Mode pindai', single: 'Satuan', rapid: 'Cepat' },
-		hint: 'Arahkan kamera ke barcode di sampul belakang buku.',
+		hint: 'Arahkan kamera ke barcode. Kamu akan melihat bukunya, dan apakah sudah punya, sebelum ada yang ditambahkan.',
 		hintRapid: 'Mode cepat: buku langsung ditambahkan saat dipindai. Lanjutkan saja.',
 		startingCamera: 'Menyalakan kamera...',
 		torchOn: 'Nyalakan senter',
@@ -315,6 +328,7 @@ export const id: Dictionary = {
 		manual: {
 			label: 'Ketik ISBN',
 			placeholder: 'ISBN-10 atau ISBN-13',
+			check: 'Periksa',
 			add: 'Tambah',
 			invalid: 'ISBN tidak valid. Periksa angkanya lalu coba lagi.'
 		},

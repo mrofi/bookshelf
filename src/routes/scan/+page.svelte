@@ -12,6 +12,7 @@
 	import { getSetting, setSetting } from '#lib/db/settings.js';
 	import { enqueueLookup, retryLookup } from '#lib/lookup/queue.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { parseIsbn } from '#lib/isbn.js';
 	import { createScanFlow, type ScanResult } from '#lib/scanner/flow.js';
 	import { clearScanSession, loadScanSession, saveScanSession } from '#lib/scanner/session.js';
 	import { CameraUnavailableError, startScanner, type ScannerHandle } from '#lib/scanner/camera.js';
@@ -67,6 +68,17 @@
 		source: 'camera' | 'manual' | 'overlay',
 		allowDuplicate = false
 	) {
+		if (mode === 'single') {
+			// One book at a time is usually a check (in a shop, say): show it, add nothing yet.
+			const parsed = parseIsbn(raw);
+			if (!parsed) {
+				if (source === 'manual') manualError = true;
+				return;
+			}
+			stop();
+			await goto(`/scan/cover?isbn=${parsed.isbn13}`);
+			return;
+		}
 		let result: ScanResult;
 		try {
 			result = await flow.handle(raw, { allowDuplicate });
@@ -323,7 +335,9 @@
 				aria-describedby={manualError ? 'manual-isbn-error' : undefined}
 				oninput={() => (manualError = false)}
 			/>
-			<Button type="submit">{t('scan.manual.add')}</Button>
+			<Button type="submit">
+				{mode === 'single' ? t('scan.manual.check') : t('scan.manual.add')}
+			</Button>
 		</div>
 		{#if manualError}
 			<p id="manual-isbn-error" class="text-sm text-destructive" role="alert">
