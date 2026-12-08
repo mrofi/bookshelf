@@ -19,8 +19,25 @@ import {
 	type SyncRecord
 } from '#lib/family-sync.js';
 
-/** Settings that are about the library, so the family shares them. */
-export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(['collections', 'defaultCurrency']);
+/**
+ * Settings that are about the library, so the family shares them. Collections are kept in
+ * the 'collections' setting too, but travel one by one (kind 'collection').
+ */
+export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(['defaultCurrency']);
+const COLLECTIONS = 'collections';
+/** Set once collections have been sent one by one (phones that synced the whole list before). */
+const COLLECTIONS_V2 = 'bookshelf:family:collections-v2';
+
+type CollectionItem = { id: string; createdAt?: number; updatedAt?: number };
+const itemsOf = (v: unknown): CollectionItem[] =>
+	Array.isArray(v) ? v.filter((c) => c && typeof (c as CollectionItem).id === 'string') : [];
+const changedAt = (c: CollectionItem) => c.updatedAt ?? c.createdAt ?? 0;
+
+/** Marks the collections that differ between two versions of the list. */
+function markCollections(before: unknown, after: unknown) {
+	const old = new Map(itemsOf(before).map((c) => [c.id, JSON.stringify(c)]));
+	for (const c of itemsOf(after)) if (old.get(c.id) !== JSON.stringify(c)) mark('collection', c.id);
+}
 /** This phone's `<familyId>.<secret>`; device-local (see DEVICE_LOCAL_SETTINGS). */
 export const TOKEN_SETTING = 'familyToken';
 
@@ -121,12 +138,21 @@ export function installFamilyHooks(): void {
 		});
 	}
 	db.settings.hook('creating', (_key, obj, tx) => {
-		if (!SYNCED_SETTINGS.has(obj.key) || fromSync(tx)) return;
+		if (fromSync(tx)) return;
+		if (obj.key === COLLECTIONS) return markCollections([], obj.value);
+		if (!SYNCED_SETTINGS.has(obj.key)) return;
 		obj.updatedAt = Date.now();
 		mark('setting', obj.key);
 	});
-	db.settings.hook('updating', (_mods, key, _obj, tx) => {
-		if (!SYNCED_SETTINGS.has(String(key)) || fromSync(tx)) return;
+	db.settings.hook('updating', (mods, key, obj, tx) => {
+		if (fromSync(tx)) return;
+		if (key === COLLECTIONS) {
+			// A changed list arrives whole: Dexie only splits plain objects into parts.
+			const next = (mods as Record<string, unknown>).value;
+			if (next !== undefined) markCollections(obj.value, next);
+			return;
+		}
+		if (!SYNCED_SETTINGS.has(String(key))) return;
 		mark('setting', String(key));
 		return { updatedAt: Date.now() };
 	});
@@ -175,6 +201,10 @@ async function load(kind: RecordKind, id: string): Promise<{ updatedAt?: number 
 			return db.labelValues.get(id);
 		case 'setting':
 			return db.settings.get(id);
+		case 'collection': {
+			const c = itemsOf((await db.settings.get(COLLECTIONS))?.value).find((x) => x.id === id);
+			return c ? { ...c, updatedAt: changedAt(c) } : undefined;
+		}
 	}
 }
 
@@ -301,6 +331,15 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 						if (SYNCED_SETTINGS.has(r.id))
 							await db.settings.put({ key: r.id, value: data.value, updatedAt: r.updatedAt });
 						break;
+					case 'collection': {
+						const list = itemsOf((await db.settings.get(COLLECTIONS))?.value);
+						const at = list.findIndex((c) => c.id === r.id);
+						const item = { ...data, updatedAt: r.updatedAt } as CollectionItem;
+						if (at >= 0) list[at] = item;
+						else list.push(item);
+						await db.settings.put({ key: COLLECTIONS, value: list });
+						break;
+					}
 					case 'photo': {
 						uploaded.add(r.id);
 						if (local) {
@@ -408,6 +447,12 @@ function start() {
 	version = Math.max(0, ...Object.values(dirty));
 	uploaded = new Set(readJson<string[]>(LS.uploaded, []));
 	family.pending = Object.keys(dirty).length;
+	// Phones that sent collections as one list before: send each one now.
+	if (!readJson(COLLECTIONS_V2, false))
+		void markAllCollections().then(() => {
+			saveDirty();
+			schedule(0);
+		});
 	document.addEventListener('visibilitychange', onVisible);
 	window.addEventListener('online', onOnline);
 	ticker = setInterval(() => {
@@ -430,6 +475,12 @@ export async function initFamilySync(): Promise<void> {
 	installFamilyHooks();
 	token = await getSetting<string>(TOKEN_SETTING, '');
 	if (token) start();
+}
+
+async function markAllCollections() {
+	for (const c of itemsOf((await db.settings.get(COLLECTIONS))?.value))
+		dirty[`collection:${c.id}`] = ++version;
+	writeJson(COLLECTIONS_V2, true);
 }
 
 /** Everything here is to be sent: on creating or joining. */

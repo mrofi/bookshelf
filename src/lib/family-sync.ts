@@ -2,7 +2,7 @@
  * Family library: several phones keep the same library, synced through the app's server.
  *
  * Each phone keeps its whole library offline, as before. When online it sends the records it
- * changed (books, photos' details, labels, label values and a few shared settings) and asks
+ * changed (books, photos' details, labels, label values, collections and a few shared settings) and asks
  * for everything changed since it last asked. Records are whole: a record with a later
  * `updatedAt` replaces the earlier one ("last change wins"), and deletions are records too
  * (`deletedAt`). Photos' images travel separately, once each: they never change once taken.
@@ -20,7 +20,14 @@
  * No imports: the Worker and the dev server both use it.
  */
 
-export const RECORD_KINDS = ['book', 'photo', 'label', 'labelValue', 'setting'] as const;
+export const RECORD_KINDS = [
+	'book',
+	'photo',
+	'label',
+	'labelValue',
+	'setting',
+	'collection'
+] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 export interface SyncRecord {

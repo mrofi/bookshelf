@@ -2,6 +2,13 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { db } from '#lib/db/schema.js';
 import { createBook, updateBook } from '#lib/db/books.js';
 import { setSetting } from '#lib/db/settings.js';
+import {
+	createCollection,
+	deleteCollection,
+	listCollections,
+	renameCollection
+} from '#lib/collections.js';
+import { NO_FILTERS } from '#lib/library.js';
 import { handleFamilyRequest, memoryFamilyStore, type BlobStore } from '#lib/family-sync.js';
 import {
 	applyRecords,
@@ -63,11 +70,17 @@ describe('family library', () => {
 			deletedAt: null
 		});
 		await updateBook(a.id, { coverBlobId: 'p1' });
-		await setSetting('collections', [{ id: 'c1', name: 'Kids' }]);
+		await createCollection('Kids', {
+			text: '',
+			filters: { ...NO_FILTERS },
+			sort: 'title',
+			dir: 'asc'
+		});
+		await setSetting('defaultCurrency', 'USD');
 		await syncNow();
 		expect(family.status).toBe('idle');
 		expect(family.pending).toBe(1); // the blank book waits
-		expect(await server.count((await inviteLink()).split('#join=')[1]!.split('.')[0]!)).toBe(3);
+		expect(await server.count((await inviteLink()).split('#join=')[1]!.split('.')[0]!)).toBe(4);
 		const invite = inviteFromHash(new URL(await inviteLink()).hash)!;
 		expect(invite).toBeTruthy();
 		await db.books.delete(blank.id);
@@ -82,13 +95,58 @@ describe('family library', () => {
 		expect(titles).toEqual(['Bumi Manusia', 'Laskar Pelangi']);
 		const photo = await db.photos.get('p1');
 		expect(new Uint8Array(await photo!.blob.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
-		expect((await db.settings.get('collections'))?.value).toEqual([{ id: 'c1', name: 'Kids' }]);
+		expect((await listCollections()).map((c) => c.name)).toEqual(['Kids']);
+		expect((await db.settings.get('defaultCurrency'))?.value).toBe('USD');
 		// B's own book went to the family too.
 		const famId = invite.split('.')[0]!;
 		const feed = await server.changes(famId, 0, 100);
 		expect(feed.some((r) => r.id === own.id)).toBe(true);
 		// Records B took from the family are not sent back.
 		expect(family.pending).toBe(0);
+	});
+
+	it('keeps collections changed on two phones at once', async () => {
+		await wipe();
+		const view = {
+			text: '',
+			filters: { ...NO_FILTERS },
+			sort: 'title' as const,
+			dir: 'asc' as const
+		};
+		await createFamily();
+		const kids = await createCollection('Kids', view);
+		const old = await createCollection('Old shelf', view);
+		await syncNow();
+		const invite = inviteFromHash(new URL(await inviteLink()).hash)!;
+		const famId = invite.split('.')[0]!;
+		const phoneA = structuredClone((await db.settings.get('collections'))!.value);
+
+		// Phone B joins, renames one and adds one; meanwhile phone A adds another.
+		await leaveFamily();
+		await wipe();
+		await joinFamily(invite);
+		await syncNow();
+		await renameCollection(kids.id, 'Kids to read');
+		await createCollection('Pidi', view);
+		await syncNow();
+
+		// Phone A, offline meanwhile: adds Novels and deletes Old shelf, then syncs.
+		await leaveFamily();
+		await wipe();
+		await setSetting('collections', phoneA);
+		await joinFamily(invite);
+		await createCollection('Novels', view);
+		await deleteCollection(old.id);
+		await syncNow();
+		expect((await listCollections()).map((c) => c.name).sort()).toEqual([
+			'Kids to read',
+			'Novels',
+			'Pidi'
+		]);
+		// The deletion reached the family as a record too.
+		const feed = await server.changes(famId, 0, 100);
+		const oldRec = feed.find((r) => r.kind === 'collection' && r.id === old.id)!;
+		expect(JSON.parse(oldRec.data).deletedAt).toBeTruthy();
 	});
 
 	it('keeps the newer of two changes', async () => {

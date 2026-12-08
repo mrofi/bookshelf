@@ -20,6 +20,10 @@ export interface Collection extends LibraryView {
 	createdAt: number;
 	/** Set while the collection has a public, view-only page (see share.ts). */
 	share?: CollectionShare | null;
+	/** When it last changed: a family library keeps the later of two changes. */
+	updatedAt?: number;
+	/** Deleted: kept as a marker so other phones in a family library delete it too. */
+	deletedAt?: number | null;
 	/** What its shared page shows (default: DEFAULT_SHARE_FIELDS, no labels). */
 	shareFields?: ShareOptions;
 }
@@ -69,59 +73,75 @@ export function sameView(a: LibraryView, b: LibraryView): boolean {
 	);
 }
 
-export async function listCollections(): Promise<Collection[]> {
+/** Every collection, deleted ones included (see `deletedAt`). */
+export async function allCollections(): Promise<Collection[]> {
 	const list = await getSetting<Collection[]>(KEY, []);
 	return (Array.isArray(list) ? list : [])
 		.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string')
 		.map((c) => ({ ...c, ...normalizeView(c) }));
 }
 
+export async function listCollections(): Promise<Collection[]> {
+	return (await allCollections()).filter((c) => !c.deletedAt);
+}
+
 async function write(list: Collection[]): Promise<void> {
 	await setSetting(KEY, JSON.parse(JSON.stringify(list)) as Collection[]);
 }
 
+/** Changes one collection, stamping when. */
+async function change(id: string, fn: (c: Collection) => Collection): Promise<void> {
+	const now = Date.now();
+	await write(
+		(await allCollections()).map((c) => (c.id === id ? { ...fn(c), updatedAt: now } : c))
+	);
+}
+
 export async function createCollection(name: string, view: LibraryView): Promise<Collection> {
+	const now = Date.now();
 	const c: Collection = {
 		id: crypto.randomUUID(),
 		name: name.trim(),
-		createdAt: Date.now(),
+		createdAt: now,
+		updatedAt: now,
+		deletedAt: null,
 		...normalizeView(view)
 	};
-	await write([...(await listCollections()), c]);
+	await write([...(await allCollections()), c]);
 	return c;
 }
 
 export async function renameCollection(id: string, name: string): Promise<void> {
-	await write(
-		(await listCollections()).map((c) => (c.id === id ? { ...c, name: name.trim() } : c))
-	);
+	await change(id, (c) => ({ ...c, name: name.trim() }));
 }
 
 /** Saves the current filters into an existing collection. */
 export async function updateCollection(id: string, view: LibraryView): Promise<void> {
-	await write(
-		(await listCollections()).map((c) => (c.id === id ? { ...c, ...normalizeView(view) } : c))
-	);
+	await change(id, (c) => ({ ...c, ...normalizeView(view) }));
 }
 
-/** Returns the removed collection and its place, for undo. */
+/** Returns the removed collection and its place among the shown ones, for undo. */
 export async function deleteCollection(id: string): Promise<{ c: Collection; at: number } | null> {
-	const list = await listCollections();
-	const at = list.findIndex((c) => c.id === id);
+	const shown = await listCollections();
+	const at = shown.findIndex((c) => c.id === id);
 	if (at < 0) return null;
-	await write(list.filter((c) => c.id !== id));
-	return { c: list[at]!, at };
+	await change(id, (c) => ({ ...c, deletedAt: Date.now() }));
+	return { c: shown[at]!, at };
 }
 
 export async function restoreCollection(c: Collection, at: number): Promise<void> {
-	const list = (await listCollections()).filter((x) => x.id !== c.id);
-	list.splice(Math.min(at, list.length), 0, c);
-	await write(list);
+	const all = (await allCollections()).filter((x) => x.id !== c.id);
+	const shown = all.filter((x) => !x.deletedAt);
+	// Back in its place among the shown ones.
+	const before = shown[at];
+	const index = before ? all.indexOf(before) : all.length;
+	all.splice(index, 0, { ...c, deletedAt: null, updatedAt: Date.now() });
+	await write(all);
 }
 
 export function setCollectionShare(id: string, share: CollectionShare | null): Promise<void> {
 	return inTurn(async () => {
-		await write((await listCollections()).map((c) => (c.id === id ? { ...c, share } : c)));
+		await change(id, (c) => ({ ...c, share }));
 	});
 }
 
@@ -135,6 +155,6 @@ function inTurn<T>(fn: () => Promise<T>): Promise<T> {
 
 export function setShareOptions(id: string, shareFields: ShareOptions): Promise<void> {
 	return inTurn(async () => {
-		await write((await listCollections()).map((c) => (c.id === id ? { ...c, shareFields } : c)));
+		await change(id, (c) => ({ ...c, shareFields }));
 	});
 }
