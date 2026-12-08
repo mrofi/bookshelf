@@ -265,6 +265,8 @@ export const id: Dictionary = {
 		photoAddGallery: 'Tambah dari galeri',
 		photoRemove: 'Hapus foto',
 		form: {
+			scan: 'Pindai',
+			scanIsbn: 'Pindai barcode ISBN',
 			title: 'Ubah buku',
 			save: 'Simpan',
 			saving: 'Menyimpan...',

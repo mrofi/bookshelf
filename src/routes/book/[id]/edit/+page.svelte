@@ -5,6 +5,8 @@
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Camera from '@lucide/svelte/icons/camera';
 	import ImagePlus from '@lucide/svelte/icons/image-plus';
+	import ScanBarcode from '@lucide/svelte/icons/scan-barcode';
+	import IsbnScanDialog from '#lib/components/IsbnScanDialog.svelte';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import { Label as FieldLabel } from '#lib/components/ui/label/index.js';
@@ -98,6 +100,13 @@
 	);
 
 	let isbnError = $state(false);
+	let scanning = $state(false);
+
+	function onScanned(isbn13: string) {
+		if (!draft) return;
+		draft.isbn = isbn13;
+		void checkIsbn();
+	}
 	let isbnDupes = $state<Book[]>([]);
 	let saving = $state(false);
 
@@ -247,14 +256,19 @@
 		>
 			<div class="flex flex-col gap-1.5">
 				<FieldLabel for="isbn">{t('book.isbn')}</FieldLabel>
-				<Input
-					id="isbn"
-					bind:value={draft.isbn}
-					onblur={checkIsbn}
-					inputmode="numeric"
-					aria-invalid={isbnError}
-					aria-describedby="isbn-msg"
-				/>
+				<div class="flex gap-2">
+					<Input
+						id="isbn"
+						bind:value={draft.isbn}
+						onblur={checkIsbn}
+						inputmode="numeric"
+						aria-invalid={isbnError}
+						aria-describedby="isbn-msg"
+					/>
+					<Button type="button" variant="outline" onclick={() => (scanning = true)}>
+						<ScanBarcode class="size-4" />{t('book.form.scan')}
+					</Button>
+				</div>
 				<div id="isbn-msg" aria-live="polite">
 					{#if isbnError}
 						<p class="text-sm text-destructive">{t('book.form.isbnInvalid')}</p>
@@ -401,5 +415,7 @@
 				<Button href={`/book/${id}`} variant="outline">{t('book.form.cancel')}</Button>
 			</div>
 		</form>
+
+		<IsbnScanDialog bind:open={scanning} onscan={onScanned} />
 	{/if}
 </div>

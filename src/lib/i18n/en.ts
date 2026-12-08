@@ -262,6 +262,8 @@ export const en = {
 		photoAddGallery: 'Add from gallery',
 		photoRemove: 'Remove photo',
 		form: {
+			scan: 'Scan',
+			scanIsbn: 'Scan the ISBN barcode',
 			title: 'Edit book',
 			save: 'Save',
 			saving: 'Saving...',
