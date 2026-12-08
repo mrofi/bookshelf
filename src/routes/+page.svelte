@@ -268,6 +268,8 @@
 
 	let shareOpen = $state(false);
 	let confirmDelete = $state(false);
+	/** Kept while the dialog closes, after the collection is gone. */
+	let deleting = $state({ name: '', shared: false });
 
 	let nameDialog = $state<{ mode: 'create' | 'rename'; name: string } | null>(null);
 	async function submitName(e: SubmitEvent) {
@@ -537,7 +539,13 @@
 								<Share2 />{applied.share ? t('share.menuShared') : t('share.menu')}
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator />
-							<DropdownMenu.Item variant="destructive" onSelect={() => (confirmDelete = true)}>
+							<DropdownMenu.Item
+								variant="destructive"
+								onSelect={() => {
+									deleting = { name: applied.name, shared: !!applied.share };
+									confirmDelete = true;
+								}}
+							>
 								<Trash2 />{t('library.collections.delete')}
 							</DropdownMenu.Item>
 						</DropdownMenu.Content>
@@ -796,18 +804,24 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>
-				{t('library.collections.deleteTitle', { name: applied?.name ?? '' })}
+				{t('library.collections.deleteTitle', { name: deleting.name })}
 			</AlertDialog.Title>
 			<AlertDialog.Description>
 				{t('library.collections.deleteBody')}
-				{#if applied?.share}
+				{#if deleting.shared}
 					{t('library.collections.deleteShared')}
 				{/if}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{t('library.bulk.cancel')}</AlertDialog.Cancel>
-			<AlertDialog.Action variant="destructive" onclick={removeCollection}>
+			<AlertDialog.Action
+				variant="destructive"
+				onclick={() => {
+					confirmDelete = false;
+					void removeCollection();
+				}}
+			>
 				{t('library.collections.delete')}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
