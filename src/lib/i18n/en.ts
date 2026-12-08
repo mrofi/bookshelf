@@ -343,6 +343,7 @@ export const en = {
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
 		searchGoogle: 'Search on Google',
+		reviewsBookTrust: 'Reviews on BookTrust',
 		findCover: 'Find cover',
 		coverSearch: {
 			title: 'Choose a cover',

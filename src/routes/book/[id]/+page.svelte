@@ -10,6 +10,8 @@
 	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
+	import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
+	import { bookTrustUrl } from '#lib/reviews.js';
 	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
 	import {
 		downloadImage,
@@ -286,21 +288,33 @@
 						{book.isbn13}
 					</p>{/if}
 
-				<Button
-					size="xs"
-					variant={book.readingStatus === 'reading' ? 'secondary' : 'outline'}
-					class="mt-1 self-start"
-					href="/reading/{book.id}"
-				>
-					<BookOpenCheck />
-					{book.readingStatus === 'reading'
-						? book.currentPage != null
-							? t('reading.bookStatus.reading', { page: book.currentPage })
-							: t('reading.bookStatus.readingNoPage')
-						: book.readingStatus === 'finished'
-							? t('reading.bookStatus.finished')
-							: t('reading.startThis')}
-				</Button>
+				<div class="mt-1 flex flex-wrap gap-2">
+					<Button
+						size="xs"
+						variant={book.readingStatus === 'reading' ? 'secondary' : 'outline'}
+						href="/reading/{book.id}"
+					>
+						<BookOpenCheck />
+						{book.readingStatus === 'reading'
+							? book.currentPage != null
+								? t('reading.bookStatus.reading', { page: book.currentPage })
+								: t('reading.bookStatus.readingNoPage')
+							: book.readingStatus === 'finished'
+								? t('reading.bookStatus.finished')
+								: t('reading.startThis')}
+					</Button>
+					{#if bookTrustUrl(book.title)}
+						<Button
+							size="xs"
+							variant="outline"
+							href={bookTrustUrl(book.title)}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<MessageSquareQuote />{t('book.reviewsBookTrust')}
+						</Button>
+					{/if}
+				</div>
 
 				{#if book.lookupStatus === 'pending' || book.lookupStatus === 'not_found' || book.lookupStatus === 'manual'}
 					<div class="mt-1 flex flex-wrap items-center gap-2">

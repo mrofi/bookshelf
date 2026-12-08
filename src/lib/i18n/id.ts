@@ -345,6 +345,7 @@ export const id: Dictionary = {
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
 		searchGoogle: 'Cari di Google',
+		reviewsBookTrust: 'Ulasan di BookTrust',
 		findCover: 'Cari sampul',
 		coverSearch: {
 			title: 'Pilih sampul',

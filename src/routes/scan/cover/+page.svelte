@@ -21,6 +21,8 @@
 	import BookCover from '#lib/components/BookCover.svelte';
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import X from '@lucide/svelte/icons/x';
+	import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
+	import { bookTrustUrl } from '#lib/reviews.js';
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
 
 	/** Big enough to read small print on a copyright page, small enough to upload quickly. */
@@ -309,6 +311,18 @@
 			</p>
 			{#if checked.book.summary}
 				<p class="mt-1 text-sm text-muted-foreground">{checked.book.summary}</p>
+			{/if}
+			{#if bookTrustUrl(checked.book.title)}
+				<Button
+					size="xs"
+					variant="outline"
+					class="mt-1 self-start"
+					href={bookTrustUrl(checked.book.title)}
+					target="_blank"
+					rel="noopener noreferrer"
+				>
+					<MessageSquareQuote />{t('book.reviewsBookTrust')}
+				</Button>
 			{/if}
 		{/if}
 	</div>
