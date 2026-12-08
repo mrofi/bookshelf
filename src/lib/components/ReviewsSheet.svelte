@@ -12,10 +12,9 @@
 	import { PROVIDER_LABELS } from '#lib/ai/providers.js';
 	import {
 		fetchOpenLibraryRating,
-		fetchSiteReviews,
+		getSiteReviews,
 		loadReviews,
 		loadSiteReviews,
-		saveSiteReviews,
 		reviewCacheKey,
 		reviewLinks,
 		saveReviews,
@@ -62,9 +61,8 @@
 			}
 			if (siteReviews === null) {
 				siteLoading = true;
-				fetchSiteReviews($state.snapshot(book))
+				getSiteReviews($state.snapshot(book))
 					.then((r) => {
-						saveSiteReviews(k, r);
 						if (k === key) siteReviews = r;
 					})
 					.catch(() => (siteFailed = true))

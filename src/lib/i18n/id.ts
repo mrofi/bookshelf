@@ -185,6 +185,7 @@ export const id: Dictionary = {
 		}
 	},
 	reviews: {
+		short: 'Ulasan',
 		goodreadsHint: 'Rata-rata penilaian pembaca, semua edisi.',
 		seeOn: 'Lihat ulasan di {site}',
 		fromSites: 'Dari situs ulasan',
@@ -385,6 +386,9 @@ export const id: Dictionary = {
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
 		searchGoogle: 'Cari di Google',
+		coverMenu: 'Ganti sampul',
+		takeCover: 'Ambil foto',
+		readingProgress: 'Hal. {page} dari {total}',
 		findCover: 'Cari sampul',
 		coverSearch: {
 			title: 'Pilih sampul',

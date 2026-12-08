@@ -304,3 +304,31 @@ export function saveSiteReviews(key: string, reviews: SourceReview[], now = Date
 		// storage full or unavailable
 	}
 }
+
+const inFlight = new Map<string, Promise<SourceReview[]>>();
+
+/**
+ * Site reviews for a book: from this device if fetched in the last week, otherwise asked
+ * once (callers asking at the same time share the request) and kept.
+ */
+export function getSiteReviews(b: ReviewBook): Promise<SourceReview[]> {
+	const key = reviewCacheKey(b);
+	const cached = loadSiteReviews(key);
+	if (cached) return Promise.resolve(cached);
+	let p = inFlight.get(key);
+	if (!p) {
+		p = fetchSiteReviews(b)
+			.then((r) => {
+				saveSiteReviews(key, r);
+				return r;
+			})
+			.finally(() => inFlight.delete(key));
+		inFlight.set(key, p);
+	}
+	return p;
+}
+
+/** Goodreads' reader rating among site reviews, for showing next to the Reviews button. */
+export function goodreadsRating(reviews: SourceReview[] | null): number | null {
+	return reviews?.find((r) => r.source === 'goodreads')?.userRating ?? null;
+}

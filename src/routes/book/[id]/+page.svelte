@@ -11,6 +11,19 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
 	import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
+	import Camera from '@lucide/svelte/icons/camera';
+	import Star from '@lucide/svelte/icons/star';
+	import CircleCheck from '@lucide/svelte/icons/circle-check';
+	import PencilLine from '@lucide/svelte/icons/pencil-line';
+	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
+	import { readingProgress } from '#lib/db/reading.js';
+	import {
+		getSiteReviews,
+		goodreadsRating,
+		loadSiteReviews,
+		reviewCacheKey
+	} from '#lib/reviews.js';
 	import ReviewsSheet from '#lib/components/ReviewsSheet.svelte';
 	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
 	import {
@@ -35,7 +48,8 @@
 	import { currentTransactionInfo, rawGet } from '#lib/db/raw-read.js';
 	import { isPossibleDuplicate } from '#lib/duplicates.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
-	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
+	import { formatDate, formatPrice, i18n, t } from '#lib/i18n/index.svelte.js';
+	import { untrack } from 'svelte';
 
 	const id = $derived(page.params.id ?? '');
 
@@ -86,6 +100,31 @@
 	let pasting = $state(false);
 	let coverSearchOpen = $state(false);
 	let reviewsOpen = $state(false);
+	let coverPhotoInput = $state<HTMLInputElement | null>(null);
+
+	async function onCoverPhoto(e: Event) {
+		const input = e.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		input.value = '';
+		if (file) await applyPastedCover({ kind: 'image', blob: file });
+	}
+
+	// Goodreads' rating on the Reviews button: from this device, or asked once a week.
+	let grRating = $state<number | null>(null);
+	const reviewKey = $derived(book ? reviewCacheKey(book) : '');
+	$effect(() => {
+		const k = reviewKey;
+		if (!k) return;
+		const b = untrack(() => book);
+		if (!b) return;
+		grRating = goodreadsRating(loadSiteReviews(k));
+		if (grRating !== null || !navigator.onLine) return;
+		getSiteReviews($state.snapshot(b))
+			.then((r) => {
+				if (k === reviewKey) grRating = goodreadsRating(r);
+			})
+			.catch(() => {});
+	});
 	async function applyPastedCover(p: PastedCover) {
 		if (!book || pasting) return;
 		if (p.kind === 'none') return void toast.info(t('book.coverNoImage'));
@@ -258,21 +297,47 @@
 		{/if}
 
 		<div class="flex gap-4">
-			<div class="flex w-32 shrink-0 flex-col gap-2 sm:w-44">
+			<div class="relative w-32 shrink-0 self-start sm:w-44">
 				<BookCover {book} size="full" />
-				<Button
-					size="xs"
-					variant="outline"
-					title={t('book.pasteCoverHint')}
-					disabled={pasting}
-					aria-busy={pasting}
-					onclick={async () => applyPastedCover(await readClipboardCover())}
-				>
-					<ClipboardPaste />{t('book.pasteCover')}
-				</Button>
-				<Button size="xs" variant="outline" onclick={() => (coverSearchOpen = true)}>
-					<ImageIcon />{t('book.findCover')}
-				</Button>
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								size="icon"
+								variant="secondary"
+								class="absolute right-1.5 bottom-1.5 size-8 rounded-full shadow-md"
+								aria-label={t('book.coverMenu')}
+								disabled={pasting}
+								aria-busy={pasting}
+							>
+								<Camera class="size-4" />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content align="start" class="min-w-48">
+						<DropdownMenu.Item onSelect={() => coverPhotoInput?.click()}>
+							<Camera />{t('book.takeCover')}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item
+							title={t('book.pasteCoverHint')}
+							onSelect={async () => applyPastedCover(await readClipboardCover())}
+						>
+							<ClipboardPaste />{t('book.pasteCover')}
+						</DropdownMenu.Item>
+						<DropdownMenu.Item onSelect={() => (coverSearchOpen = true)}>
+							<ImageIcon />{t('book.findCover')}
+						</DropdownMenu.Item>
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+				<input
+					bind:this={coverPhotoInput}
+					type="file"
+					accept="image/*"
+					capture="environment"
+					class="hidden"
+					onchange={onCoverPhoto}
+				/>
 				<CoverSearchDialog {book} bind:open={coverSearchOpen} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-1.5">
@@ -289,49 +354,100 @@
 						{book.isbn13}
 					</p>{/if}
 
-				<div class="mt-1 flex flex-wrap gap-2">
-					<Button
-						size="xs"
-						variant={book.readingStatus === 'reading' ? 'secondary' : 'outline'}
-						href="/reading/{book.id}"
-					>
-						<BookOpenCheck />
-						{book.readingStatus === 'reading'
-							? book.currentPage != null
-								? t('reading.bookStatus.reading', { page: book.currentPage })
-								: t('reading.bookStatus.readingNoPage')
-							: book.readingStatus === 'finished'
-								? t('reading.bookStatus.finished')
-								: t('reading.startThis')}
-					</Button>
-					{#if book.title.trim() || book.isbn13}
-						<Button size="xs" variant="outline" onclick={() => (reviewsOpen = true)}>
-							<MessageSquareQuote />{t('reviews.button')}
-						</Button>
-						<ReviewsSheet {book} bind:open={reviewsOpen} />
-					{/if}
-				</div>
-
-				{#if book.lookupStatus === 'pending' || book.lookupStatus === 'not_found' || book.lookupStatus === 'manual'}
-					<div class="mt-1 flex flex-wrap items-center gap-2">
-						<Badge variant={book.lookupStatus === 'not_found' ? 'destructive' : 'secondary'}>
-							{t(`book.status.${book.lookupStatus}`)}
-						</Badge>
-						{#if book.isbn13 && book.lookupStatus !== 'manual'}
-							<Button size="xs" variant="outline" onclick={retry}>{t('book.retryLookup')}</Button>
-							<Button
-								size="xs"
-								variant="ghost"
-								href={`https://www.google.com/search?q=${encodeURIComponent(`ISBN ${book.isbn13}`)}`}
-								target="_blank"
-								rel="noopener noreferrer"
-							>
-								<Search />{t('book.searchGoogle')}
-							</Button>
-						{/if}
+				{#if book.lookupStatus === 'manual'}
+					<p class="flex items-center gap-1 text-xs text-muted-foreground">
+						<PencilLine class="size-3" />{t('book.status.manual')}
+					</p>
+				{:else if book.lookupStatus === 'pending'}
+					<p class="flex items-center gap-1 text-xs text-muted-foreground">
+						<LoaderCircle class="size-3 animate-spin" />{t('book.status.pending')}
+					</p>
+				{:else if book.lookupStatus === 'not_found'}
+					<p class="flex items-center gap-1 text-xs text-destructive">
+						<TriangleAlert class="size-3" />{t('book.status.not_found')}
+					</p>
+				{/if}
+				{#if book.isbn13 && (book.lookupStatus === 'pending' || book.lookupStatus === 'not_found')}
+					<div class="flex flex-wrap gap-x-3 text-xs">
+						<button
+							type="button"
+							class="text-primary underline-offset-4 hover:underline"
+							onclick={retry}
+						>
+							{t('book.retryLookup')}
+						</button>
+						<a
+							class="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+							href={`https://www.google.com/search?q=${encodeURIComponent(`ISBN ${book.isbn13}`)}`}
+							target="_blank"
+							rel="noopener noreferrer"
+						>
+							<Search class="size-3" />{t('book.searchGoogle')}
+						</a>
 					</div>
 				{/if}
 			</div>
+		</div>
+
+		<div class="grid grid-cols-2 gap-2">
+			{#if book.readingStatus === 'reading'}
+				{@const progress = readingProgress(book)}
+				<a
+					href="/reading/{book.id}"
+					class="flex flex-col justify-center gap-1.5 rounded-md bg-primary px-3 py-2 text-primary-foreground shadow-xs transition-colors hover:bg-primary/90"
+				>
+					<span class="flex items-center gap-1.5 text-sm font-medium">
+						<BookOpenCheck class="size-4 shrink-0" />
+						<span class="min-w-0 leading-tight">
+							{book.currentPage == null
+								? t('reading.bookStatus.readingNoPage')
+								: book.pageCount
+									? t('book.readingProgress', {
+											page: book.currentPage,
+											total: book.pageCount
+										})
+									: t('reading.bookStatus.reading', { page: book.currentPage })}
+						</span>
+					</span>
+					{#if progress !== null}
+						<span class="flex items-center gap-2">
+							<span
+								class="h-1 flex-1 overflow-hidden rounded-full bg-primary-foreground/25"
+								aria-hidden="true"
+							>
+								<span class="block h-full bg-primary-foreground" style="width: {progress * 100}%"
+								></span>
+							</span>
+							<span class="text-xs tabular-nums opacity-80">{Math.round(progress * 100)}%</span>
+						</span>
+					{/if}
+				</a>
+			{:else}
+				<Button
+					href="/reading/{book.id}"
+					variant={book.readingStatus === 'finished' ? 'outline' : 'default'}
+					class="h-auto min-h-10"
+				>
+					{#if book.readingStatus === 'finished'}
+						<CircleCheck />{t('reading.bookStatus.finished')}
+					{:else}
+						<BookOpenCheck />{t('reading.startThis')}
+					{/if}
+				</Button>
+			{/if}
+			{#if book.title.trim() || book.isbn13}
+				<Button variant="outline" class="h-auto min-h-10" onclick={() => (reviewsOpen = true)}>
+					{#if grRating !== null}
+						<Star class="fill-amber-400 text-amber-500" />
+						<span class="tabular-nums">{grRating.toLocaleString(i18n.locale)}</span>
+						<span class="text-muted-foreground">·</span>
+					{:else}
+						<MessageSquareQuote />
+					{/if}
+					{t('reviews.short')}
+				</Button>
+				<ReviewsSheet {book} bind:open={reviewsOpen} />
+			{/if}
 		</div>
 
 		{#if book.description}

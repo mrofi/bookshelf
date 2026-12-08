@@ -183,6 +183,7 @@ export const en = {
 		}
 	},
 	reviews: {
+		short: 'Reviews',
 		goodreadsHint: 'Average of readers’ ratings, all editions.',
 		seeOn: 'See reviews on {site}',
 		fromSites: 'From review sites',
@@ -381,6 +382,9 @@ export const en = {
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
 		searchGoogle: 'Search on Google',
+		coverMenu: 'Change cover',
+		takeCover: 'Take a photo',
+		readingProgress: 'Page {page} of {total}',
 		findCover: 'Find cover',
 		coverSearch: {
 			title: 'Choose a cover',
