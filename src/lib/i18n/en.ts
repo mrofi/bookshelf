@@ -216,6 +216,9 @@ export const en = {
 			rename: 'Rename',
 			close: 'Show all books',
 			delete: 'Delete collection',
+			deleteTitle: 'Delete “{name}”?',
+			deleteBody: 'The collection’s name and filters are removed. Your books are not touched.',
+			deleteShared: 'Its shared link will stop working for everyone.',
 			deleted: 'Deleted “{name}”. Your books are not touched.',
 			failed: 'Could not save the collection.'
 		},

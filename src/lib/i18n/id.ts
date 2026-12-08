@@ -218,6 +218,9 @@ export const id: Dictionary = {
 			rename: 'Ganti nama',
 			close: 'Tampilkan semua buku',
 			delete: 'Hapus folder',
+			deleteTitle: 'Hapus “{name}”?',
+			deleteBody: 'Nama dan filter folder ini dihapus. Bukumu tidak berubah.',
+			deleteShared: 'Tautan berbaginya juga tidak akan berfungsi lagi untuk siapa pun.',
 			deleted: '“{name}” dihapus. Bukumu tidak berubah.',
 			failed: 'Folder tidak dapat disimpan.'
 		},
