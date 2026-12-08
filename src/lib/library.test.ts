@@ -178,3 +178,21 @@ describe('libraryFacets', () => {
 		expect(none.tags.map((t) => [t.name, t.count])).toEqual([['novel', 0]]);
 	});
 });
+
+describe('reading filter', () => {
+	const r = (title: string, readingStatus: Book['readingStatus']) => mk({ title, readingStatus });
+	const books = [r('a', 'reading'), r('b', 'finished'), r('c', 'none')];
+	it('keeps books in any picked state', () => {
+		const titles = filterBooks(books, q({ reading: ['reading', 'none'] })).map((b) => b.title);
+		expect(titles).toEqual(['a', 'c']);
+		expect(filterCount({ ...base, reading: ['finished'] })).toBe(1);
+	});
+	it('counts each state over the other filters', () => {
+		const f = libraryFacets(books, { ...base, reading: ['finished'] });
+		expect([...f.reading]).toEqual([
+			['reading', 1],
+			['finished', 1],
+			['none', 1]
+		]);
+	});
+});

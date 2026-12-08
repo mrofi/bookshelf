@@ -89,6 +89,15 @@
 			};
 		const without = (list: string[], x: string) => list.filter((y) => y !== x);
 		const num = (n: number | null) => (n === null ? '…' : n.toLocaleString());
+		for (const r of filters.reading)
+			out.push({
+				key: `r:${r}`,
+				text: t(`library.filters.readingState.${r}`),
+				remove: set(
+					'reading',
+					filters.reading.filter((x) => x !== r)
+				)
+			});
 		if (filters.incomplete)
 			out.push({
 				key: 'inc',

@@ -10,6 +10,7 @@
 		filterCount,
 		MISSING_FIELDS,
 		NO_FILTERS,
+		READING_STATES,
 		type Facet,
 		type LibraryFacets,
 		type LibraryQuery
@@ -142,6 +143,20 @@
 		<Checkbox checked={filters.incomplete} onCheckedChange={(v) => set('incomplete', v === true)} />
 		{t('library.filters.incomplete')}
 	</label>
+
+	<section class="flex flex-col gap-2">
+		{@render heading(t('library.filters.reading'))}
+		<div class="flex flex-wrap gap-2">
+			{#each READING_STATES as r (r)}
+				{@render chip(
+					filters.reading.includes(r),
+					t(`library.filters.readingState.${r}`),
+					() => set('reading', toggle(filters.reading, r) as Filters['reading']),
+					facets.reading.get(r) ?? 0
+				)}
+			{/each}
+		</div>
+	</section>
 
 	<section class="flex flex-col gap-2">
 		{@render heading(t('library.filters.missing'))}

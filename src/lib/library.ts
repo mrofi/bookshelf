@@ -1,4 +1,4 @@
-import type { Book } from '#lib/db/schema.js';
+import type { Book, ReadingStatus } from '#lib/db/schema.js';
 import { parseIsbn } from '#lib/isbn.js';
 
 export type SortKey = 'title' | 'author' | 'added' | 'price';
@@ -24,7 +24,11 @@ export interface LibraryQuery {
 	yearMax: number | null;
 	/** Books lacking every one of these. */
 	missing: MissingField[];
+	/** Any of these reading states. */
+	reading: ReadingStatus[];
 }
+
+export const READING_STATES = ['reading', 'finished', 'none'] as const satisfies ReadingStatus[];
 
 export const MISSING_FIELDS = [
 	'isbn',
@@ -53,7 +57,8 @@ export const NO_FILTERS = {
 	priceMax: null,
 	yearMin: null,
 	yearMax: null,
-	missing: []
+	missing: [],
+	reading: []
 } satisfies Omit<LibraryQuery, 'sort' | 'dir'>;
 
 /** How many filters are on (not counting the search text). */
@@ -67,7 +72,8 @@ export function filterCount(q: LibraryQuery): number {
 		q.languages.length +
 		(q.priceMin !== null || q.priceMax !== null ? 1 : 0) +
 		(q.yearMin !== null || q.yearMax !== null ? 1 : 0) +
-		q.missing.length
+		q.missing.length +
+		q.reading.length
 	);
 }
 
@@ -159,7 +165,11 @@ export function libraryFacets(
 		),
 		tags: keep(facet(shown.map((b) => b.tags)), q.tags),
 		/** label value id → books shown that have it. */
-		labelValues
+		labelValues,
+		/** Reading state → books the other filters leave in it. */
+		reading: new Map(
+			READING_STATES.map((r) => [r, filterBooks(books, { ...q, reading: [r] }).length])
+		)
 	};
 }
 
@@ -216,6 +226,7 @@ export function filterBooks(books: Book[], q: LibraryQuery): Book[] {
 			if (q.yearMax !== null && y > q.yearMax) return false;
 		}
 		if (q.missing.some((f) => !LACKS[f](b))) return false;
+		if (q.reading.length && !q.reading.includes(b.readingStatus ?? 'none')) return false;
 		return true;
 	});
 }

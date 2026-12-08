@@ -130,6 +130,8 @@ export const en = {
 			desc: 'Descending'
 		},
 		filters: {
+			reading: 'Reading',
+			readingState: { reading: 'Reading now', finished: 'Finished', none: 'Not started' },
 			incompleteShort: 'Incomplete',
 			language: 'Language',
 			active: 'Active filters',
@@ -181,6 +183,12 @@ export const en = {
 		}
 	},
 	reading: {
+		badge: {
+			reading: 'Reading',
+			readingPct: '{pct}%',
+			readingPctLong: 'Reading, {pct}% done',
+			finished: 'Finished'
+		},
 		title: 'Reading',
 		start: 'Start a book',
 		now: 'Reading now',

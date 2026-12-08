@@ -5,6 +5,8 @@
 	import { cn } from '#lib/utils.js';
 
 	import CheckIcon from '@lucide/svelte/icons/check';
+	import BookOpen from '@lucide/svelte/icons/book-open';
+	import { readingProgress } from '#lib/db/reading.js';
 
 	let {
 		book,
@@ -22,7 +24,47 @@
 
 	const title = $derived(book.title || t('library.untitled'));
 	const authors = $derived(book.authors.join(', '));
+
+	/** Reading state at a glance: "Reading · 45%" or "Finished". */
+	const badge = $derived.by(() => {
+		if (book.readingStatus === 'finished') {
+			const text = t('reading.badge.finished');
+			return { text, label: text };
+		}
+		if (book.readingStatus !== 'reading') return null;
+		const p = readingProgress(book);
+		if (p === null) {
+			const text = t('reading.badge.reading');
+			return { text, label: text };
+		}
+		const pct = Math.round(p * 100);
+		return {
+			text: t('reading.badge.readingPct', { pct }),
+			label: t('reading.badge.readingPctLong', { pct })
+		};
+	});
 </script>
+
+{#snippet readingBadge(extra: string)}
+	{#if badge}
+		<span
+			title={badge.label}
+			aria-label={badge.label}
+			class={cn(
+				'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] leading-tight font-medium whitespace-nowrap shadow-sm',
+				book.readingStatus === 'reading'
+					? 'bg-primary text-primary-foreground'
+					: 'bg-secondary text-secondary-foreground ring-1 ring-border',
+				extra
+			)}
+		>
+			{#if book.readingStatus === 'reading'}<BookOpen class="size-3" />{:else}<CheckIcon
+					class="size-3"
+				/>{/if}
+			<span aria-hidden="true">{badge.text}</span>
+		</span>
+	{/if}
+{/snippet}
 
 {#snippet mark()}
 	<span
@@ -57,6 +99,7 @@
 			)}
 		/>
 		{#if selecting}<span class="absolute top-1.5 left-1.5">{@render mark()}</span>{/if}
+		{@render readingBadge('absolute top-1.5 right-1.5 max-w-[calc(100%-0.75rem)]')}
 		<div class="min-w-0">
 			<p class="line-clamp-2 text-sm leading-snug font-medium">{title}</p>
 			{#if authors}
@@ -84,6 +127,7 @@
 			{#if authors}
 				<p class="truncate text-sm text-muted-foreground">{authors}</p>
 			{/if}
+			{@render readingBadge('mt-1')}
 		</div>
 		{#if book.price != null}
 			<span class="shrink-0 text-sm text-muted-foreground tabular-nums">

@@ -132,6 +132,8 @@ export const id: Dictionary = {
 			desc: 'Turun'
 		},
 		filters: {
+			reading: 'Membaca',
+			readingState: { reading: 'Sedang dibaca', finished: 'Selesai dibaca', none: 'Belum dibaca' },
 			incompleteShort: 'Belum lengkap',
 			language: 'Bahasa',
 			active: 'Filter aktif',
@@ -183,6 +185,12 @@ export const id: Dictionary = {
 		}
 	},
 	reading: {
+		badge: {
+			reading: 'Dibaca',
+			readingPct: '{pct}%',
+			readingPctLong: 'Dibaca, {pct}% selesai',
+			finished: 'Selesai'
+		},
 		title: 'Bacaan',
 		start: 'Mulai baca',
 		now: 'Sedang dibaca',
