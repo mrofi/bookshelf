@@ -551,7 +551,9 @@ export async function createFamily(): Promise<void> {
 /** The labels a new phone starts with, still empty: dropped so the family's are used. */
 async function dropUnusedLabels() {
 	const books = await db.books.toArray();
-	const used = new Set(books.flatMap((b) => Object.keys(b.labels)));
+	const used = new Set(
+		books.flatMap((b) => [...Object.keys(b.labels), ...Object.keys(b.numbers ?? {})])
+	);
 	const values = await db.labelValues.toArray();
 	const withValues = new Set(values.map((v) => v.labelId));
 	const unused = (await db.labels.toArray()).filter(

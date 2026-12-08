@@ -60,6 +60,11 @@ export function formatPrice(amount: number, currency: string): string {
 	}
 }
 
+/** A plain number in the app's language (number labels), up to two decimals. */
+export function formatNumber(n: number): string {
+	return new Intl.NumberFormat(intlTag[i18n.locale], { maximumFractionDigits: 2 }).format(n);
+}
+
 export function formatDate(ms: number): string {
 	return new Intl.DateTimeFormat(intlTag[i18n.locale], { dateStyle: 'medium' }).format(
 		new Date(ms)

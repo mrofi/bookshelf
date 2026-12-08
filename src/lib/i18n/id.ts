@@ -334,6 +334,8 @@ export const id: Dictionary = {
 			deleted: '“{name}” dihapus. Bukumu tidak berubah.',
 			failed: 'Folder tidak dapat disimpan.'
 		},
+		summaryTotal: '{name} {value}',
+		summaryAverage: '{name} rata-rata {value}',
 		filters: {
 			owner: 'Pemilik',
 			noOwner: 'Tidak ada',
@@ -577,6 +579,7 @@ export const id: Dictionary = {
 		}
 	},
 	book: {
+		numberInvalid: 'Masukkan angka.',
 		owner: 'Pemilik',
 		noOwner: 'Tidak ada',
 		loading: 'Memuat...',
@@ -697,6 +700,16 @@ export const id: Dictionary = {
 		}
 	},
 	labels: {
+		kind: 'Jenis',
+		kindChoice: 'Pilihan',
+		kindNumber: 'Angka',
+		numberHint: 'Setiap buku mendapat angka, misalnya nilai, jilid, atau berat.',
+		summaryLabel: 'Ringkasan',
+		summaryNone: 'Tanpa ringkasan',
+		summarySum: 'Total',
+		summaryAverage: 'Rata-rata',
+		numberKindNote: 'Angka',
+		deleteNumberBody: 'Label dan angkanya dihapus dari setiap buku. Bukunya tetap ada.',
 		title: 'Label',
 		blurb: 'Kelompokkan bukumu dengan label.',
 		seedSeller: 'Penjual',

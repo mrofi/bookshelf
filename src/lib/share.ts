@@ -105,10 +105,13 @@ async function shareBook(
 	if (on.has('tags')) out.tags = b.tags;
 	if (on.has('labels'))
 		out.labels = opts.labelIds
-			.filter((id) => names.labels.has(id) && b.labels[id]?.length)
+			.filter((id) => names.labels.has(id) && (b.labels[id]?.length || b.numbers?.[id] != null))
 			.map((id) => ({
 				name: names.labels.get(id)!,
-				values: b.labels[id]!.map((v) => names.values.get(v)).filter((v): v is string => !!v)
+				values:
+					b.numbers?.[id] != null
+						? [String(b.numbers[id])]
+						: b.labels[id]!.map((v) => names.values.get(v)).filter((v): v is string => !!v)
 			}));
 	if (on.has('reading'))
 		out.reading =

@@ -13,6 +13,7 @@
 		MISSING_FIELDS,
 		NO_FILTERS,
 		NO_OWNER,
+		parseNumber,
 		READING_STATES,
 		type Facet,
 		type LibraryFacets,
@@ -81,12 +82,39 @@
 	const price = (s: string) => (s.trim() ? parsePrice(s, i18n.locale) : null);
 	const year = (s: string) => (/^\d{4}$/.test(s.trim()) ? Number(s.trim()) : null);
 
+	// Number labels: a min–max pair each, shown when some book has a number for it.
+	const numberLabels = $derived(
+		labels.filter(
+			(l) =>
+				l.kind === 'number' &&
+				((facets.numberLabels.get(l.id) ?? 0) > 0 || filters.numbers?.[l.id] !== undefined)
+		)
+	);
+	const numText = $state<Record<string, { min: string; max: string }>>(
+		Object.fromEntries(
+			Object.entries(filters.numbers ?? {}).map(([k, r]) => [
+				k,
+				{ min: show(r.min), max: show(r.max) }
+			])
+		)
+	);
+	function setNumber(id: string, side: 'min' | 'max', raw: string) {
+		numText[id] = { ...(numText[id] ?? { min: '', max: '' }), [side]: raw };
+		const cur = filters.numbers?.[id] ?? { min: null, max: null };
+		const next = { ...cur, [side]: parseNumber(raw) };
+		const all = { ...(filters.numbers ?? {}) };
+		if (next.min === null && next.max === null) delete all[id];
+		else all[id] = next;
+		set('numbers', all);
+	}
+
 	let search = $state<Record<string, string>>({ authors: '', publishers: '' });
 	let expanded = $state<Record<string, boolean>>({});
 
 	function clear() {
 		filters = { ...NO_FILTERS };
 		priceMin = priceMax = yearMin = yearMax = '';
+		for (const k of Object.keys(numText)) delete numText[k];
 	}
 </script>
 
@@ -249,6 +277,29 @@
 			/>
 		</div>
 	</section>
+
+	{#each numberLabels as l (l.id)}
+		<section class="flex flex-col gap-2">
+			{@render heading(l.name)}
+			<div class="flex items-center gap-2">
+				<Input
+					inputmode="decimal"
+					placeholder={t('library.filters.min')}
+					aria-label={`${l.name} ${t('library.filters.min')}`}
+					value={numText[l.id]?.min ?? ''}
+					oninput={(e) => setNumber(l.id, 'min', e.currentTarget.value)}
+				/>
+				<span class="text-muted-foreground">–</span>
+				<Input
+					inputmode="decimal"
+					placeholder={t('library.filters.max')}
+					aria-label={`${l.name} ${t('library.filters.max')}`}
+					value={numText[l.id]?.max ?? ''}
+					oninput={(e) => setNumber(l.id, 'max', e.currentTarget.value)}
+				/>
+			</div>
+		</section>
+	{/each}
 
 	<section class="flex flex-col gap-2">
 		{@render heading(t('library.filters.year'))}

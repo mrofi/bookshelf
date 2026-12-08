@@ -139,6 +139,7 @@ export function isBlank(b: Book): boolean {
 		!b.purchaseDate &&
 		b.tags.length === 0 &&
 		Object.values(b.labels).every((v) => v.length === 0) &&
+		Object.keys(b.numbers ?? {}).length === 0 &&
 		!b.note.trim() &&
 		b.photoIds.length === 0 &&
 		!b.coverBlobId &&

@@ -1,4 +1,4 @@
-import type { Book, ReadingStatus } from '#lib/db/schema.js';
+import type { Book, Label, ReadingStatus } from '#lib/db/schema.js';
 import { parseIsbn } from '#lib/isbn.js';
 
 export type SortKey = 'title' | 'author' | 'added' | 'price';
@@ -26,8 +26,15 @@ export interface LibraryQuery {
 	missing: MissingField[];
 	/** Any of these reading states. */
 	reading: ReadingStatus[];
+	/** Number labels: label id → inclusive bounds; set bounds leave out books without one. */
+	numbers: Record<string, NumberRange>;
 	/** Any of these owners (person ids; NO_OWNER for books that belong to no one). */
 	owners: string[];
+}
+
+export interface NumberRange {
+	min: number | null;
+	max: number | null;
 }
 
 /** In `owners`: books that belong to no one. */
@@ -65,7 +72,8 @@ export const NO_FILTERS = {
 	yearMax: null,
 	missing: [],
 	reading: [],
-	owners: []
+	owners: [],
+	numbers: {}
 } satisfies Omit<LibraryQuery, 'sort' | 'dir'>;
 
 /** How many filters are on (not counting the search text). */
@@ -81,7 +89,8 @@ export function filterCount(q: LibraryQuery): number {
 		(q.yearMin !== null || q.yearMax !== null ? 1 : 0) +
 		q.missing.length +
 		q.reading.length +
-		q.owners.length
+		q.owners.length +
+		Object.values(q.numbers ?? {}).filter((r) => r.min !== null || r.max !== null).length
 	);
 }
 
@@ -99,7 +108,9 @@ const LACKS: Record<MissingField, (b: Book) => boolean> = {
 	price: (b) => b.price == null,
 	purchaseDate: (b) => !b.purchaseDate,
 	cover: (b) => !b.coverBlobId && !b.coverUrl,
-	labels: (b) => Object.values(b.labels).every((v) => v.length === 0),
+	labels: (b) =>
+		Object.values(b.labels).every((v) => v.length === 0) &&
+		Object.keys(b.numbers ?? {}).length === 0,
 	tags: (b) => b.tags.length === 0
 };
 
@@ -174,6 +185,13 @@ export function libraryFacets(
 		tags: keep(facet(shown.map((b) => b.tags)), q.tags),
 		/** label value id → books shown that have it. */
 		labelValues,
+		/** Number label id → books shown that have a number for it. */
+		numberLabels: (() => {
+			const m = new Map<string, number>();
+			for (const b of shown)
+				for (const k of Object.keys(b.numbers ?? {})) m.set(k, (m.get(k) ?? 0) + 1);
+			return m;
+		})(),
 		/** Owner (person id or NO_OWNER) → books the other filters leave with them. */
 		owners: (() => {
 			const m = new Map<string, number>();
@@ -243,6 +261,13 @@ export function filterBooks(books: Book[], q: LibraryQuery): Book[] {
 		if (q.missing.some((f) => !LACKS[f](b))) return false;
 		if (q.reading.length && !q.reading.includes(b.readingStatus ?? 'none')) return false;
 		if (q.owners.length && !q.owners.includes(ownerOf(b))) return false;
+		for (const [id, r] of Object.entries(q.numbers ?? {})) {
+			if (r.min === null && r.max === null) continue;
+			const n = b.numbers?.[id];
+			if (n == null) return false;
+			if (r.min !== null && n < r.min) return false;
+			if (r.max !== null && n > r.max) return false;
+		}
 		return true;
 	});
 }
@@ -278,4 +303,48 @@ export function totalsByCurrency(books: Book[]): Record<string, number> {
 		out[cur] = (out[cur] ?? 0) + b.price;
 	}
 	return out;
+}
+
+export interface NumberTotal {
+	label: Label;
+	summary: 'sum' | 'average';
+	value: number;
+	/** Books that have a number for the label. */
+	count: number;
+}
+
+/** The summary line's figures for number labels that ask for one, over the books given. */
+export function numberTotals(books: Book[], labels: Label[]): NumberTotal[] {
+	const out: NumberTotal[] = [];
+	for (const label of labels) {
+		if (label.kind !== 'number' || !label.summary || label.summary === 'none') continue;
+		let sum = 0;
+		let count = 0;
+		for (const b of books) {
+			const n = b.numbers?.[label.id];
+			if (n == null) continue;
+			sum += n;
+			count++;
+		}
+		if (!count) continue;
+		out.push({
+			label,
+			summary: label.summary,
+			value: label.summary === 'sum' ? sum : sum / count,
+			count
+		});
+	}
+	return out;
+}
+
+/**
+ * A number typed for a number label: digits with an optional sign and one decimal point or
+ * comma ("4.5", "4,5", "-2"). No thousands separators, so "1.000" is one, not a thousand.
+ * null when it is not a number.
+ */
+export function parseNumber(input: string): number | null {
+	const s = input.trim().replace(/\s+/g, '');
+	if (!/^-?(\d+([.,]\d*)?|[.,]\d+)$/.test(s)) return null;
+	const n = Number(s.replace(',', '.'));
+	return Number.isFinite(n) ? n : null;
 }

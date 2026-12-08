@@ -46,11 +46,12 @@
 		NO_FILTERS,
 		sortBooks,
 		totalsByCurrency,
+		numberTotals,
 		type SortKey
 	} from '#lib/library.js';
 	import { requestPersist } from '#lib/storage.js';
 	import { recordLibraryReady } from '#lib/start-timing.js';
-	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
+	import { formatNumber, formatPrice, t } from '#lib/i18n/index.svelte.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
 	import Ellipsis from '@lucide/svelte/icons/ellipsis';
@@ -378,6 +379,7 @@
 	const facets = $derived(libraryFacets(bookList, query));
 	const shown = $derived(sortBooks(filterBooks(bookList, query), sort, dir));
 	const totals = $derived(Object.entries(totalsByCurrency(shown)));
+	const numberSums = $derived(numberTotals(shown, labels.value));
 	const filterCount = $derived(countFilters(query));
 	const selectedBooks = $derived(selection ? bookList.filter((b) => selection!.has(b.id)) : []);
 
@@ -407,7 +409,16 @@
 				: t('library.count', { count: bookList.length })
 	);
 	const summary = $derived(
-		[countText, ...totals.map(([cur, sum]) => formatPrice(sum, cur))].join(' · ')
+		[
+			countText,
+			...totals.map(([cur, sum]) => formatPrice(sum, cur)),
+			...numberSums.map((n) =>
+				t(n.summary === 'sum' ? 'library.summaryTotal' : 'library.summaryAverage', {
+					name: n.label.name,
+					value: formatNumber(n.value)
+				})
+			)
+		].join(' · ')
 	);
 
 	async function addManually() {

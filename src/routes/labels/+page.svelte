@@ -12,13 +12,15 @@
 	import { Switch } from '#lib/components/ui/switch/index.js';
 	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
-	import { db, type Label, type LabelValue } from '#lib/db/schema.js';
+	import { db, type Label, type LabelValue, type NumberSummary } from '#lib/db/schema.js';
+	import Hash from '@lucide/svelte/icons/hash';
 	import {
 		countBooksWithValue,
 		createLabel,
 		createLabelValue,
 		deleteLabel,
 		deleteLabelValue,
+		isNumberLabel,
 		listLabels,
 		listLabelValues,
 		renameLabelValue,
@@ -37,6 +39,14 @@
 
 	let expanded = $state<string[]>([]);
 	let newLabel = $state('');
+	let newKind = $state<'choice' | 'number'>('choice');
+	const SUMMARIES: NumberSummary[] = ['none', 'sum', 'average'];
+	const summaryKey = (s: NumberSummary) =>
+		s === 'sum'
+			? 'labels.summarySum'
+			: s === 'average'
+				? 'labels.summaryAverage'
+				: 'labels.summaryNone';
 	let newValues = $state<Record<string, string>>({});
 
 	const valuesOf = (labelId: string) => values.value.filter((v) => v.labelId === labelId);
@@ -60,7 +70,7 @@
 		e.preventDefault();
 		const name = newLabel.trim();
 		if (!name) return;
-		if (await run(() => createLabel(name), 'labels.saveFailed')) newLabel = '';
+		if (await run(() => createLabel(name, false, newKind), 'labels.saveFailed')) newLabel = '';
 	}
 
 	async function addValue(e: SubmitEvent, labelId: string) {
@@ -150,7 +160,10 @@
 
 	async function askLabel(l: Label) {
 		const n = valuesOf(l.id).length;
-		ask({ kind: 'label', id: l.id, name: l.name, body: t('labels.deleteLabelBody', { count: n }) });
+		const body = isNumberLabel(l)
+			? t('labels.deleteNumberBody')
+			: t('labels.deleteLabelBody', { count: n });
+		ask({ kind: 'label', id: l.id, name: l.name, body });
 	}
 
 	async function askValue(v: LabelValue) {
@@ -219,6 +232,31 @@
 				<Plus class="size-4" />{t('labels.newLabel')}
 			</Button>
 		</form>
+		<div class="-mt-2 flex flex-col gap-1.5">
+			<div
+				role="radiogroup"
+				aria-label={t('labels.kind')}
+				class="flex flex-wrap items-center gap-2"
+			>
+				<span class="text-sm text-muted-foreground">{t('labels.kind')}:</span>
+				{#each ['choice', 'number'] as const as k (k)}
+					<Button
+						type="button"
+						size="sm"
+						role="radio"
+						aria-checked={newKind === k}
+						variant={newKind === k ? 'default' : 'outline'}
+						onclick={() => (newKind = k)}
+					>
+						{#if k === 'number'}<Hash class="size-4" />{/if}
+						{k === 'number' ? t('labels.kindNumber') : t('labels.kindChoice')}
+					</Button>
+				{/each}
+			</div>
+			{#if newKind === 'number'}
+				<p class="text-xs text-muted-foreground">{t('labels.numberHint')}</p>
+			{/if}
+		</div>
 
 		{#if labels.value === null}
 			<!-- loading -->
@@ -231,32 +269,62 @@
 					{@const vals = valuesOf(label.id)}
 					<li class="rounded-lg border border-border bg-card">
 						<div class="flex flex-wrap items-center gap-2 p-3">
-							<Button
-								variant="ghost"
-								size="icon-sm"
-								aria-expanded={open}
-								aria-label={open
-									? t('labels.collapse', { name: label.name })
-									: t('labels.expand', { name: label.name })}
-								onclick={() => toggle(label.id)}
-							>
-								{#if open}<ChevronDown class="size-4" />{:else}<ChevronRight class="size-4" />{/if}
-							</Button>
+							{#if isNumberLabel(label)}
+								<span class="flex size-8 items-center justify-center text-muted-foreground">
+									<Hash class="size-4" />
+								</span>
+							{:else}
+								<Button
+									variant="ghost"
+									size="icon-sm"
+									aria-expanded={open}
+									aria-label={open
+										? t('labels.collapse', { name: label.name })
+										: t('labels.expand', { name: label.name })}
+									onclick={() => toggle(label.id)}
+								>
+									{#if open}<ChevronDown class="size-4" />{:else}<ChevronRight
+											class="size-4"
+										/>{/if}
+								</Button>
+							{/if}
 							<div class="min-w-0 flex-1">
 								<p class="truncate font-medium">{label.name}</p>
 								<p class="text-xs text-muted-foreground">
-									{countLabel(vals.length, 'labels.valuesCountOne', 'labels.valuesCount')}
+									{isNumberLabel(label)
+										? t('labels.numberKindNote')
+										: countLabel(vals.length, 'labels.valuesCountOne', 'labels.valuesCount')}
 								</p>
 							</div>
-							<label class="flex items-center gap-2 text-sm">
-								<Switch
-									checked={label.multiple}
-									onCheckedChange={(v) =>
-										run(() => updateLabel(label.id, { multiple: v }), 'labels.saveFailed')}
-								/>
-								<span class="hidden sm:inline">{t('labels.multiple')}</span>
-								<span class="sr-only sm:hidden">{t('labels.multiple')}</span>
-							</label>
+							{#if isNumberLabel(label)}
+								<select
+									class="h-8 rounded-md border border-input bg-background px-2 text-sm"
+									aria-label={`${label.name}: ${t('labels.summaryLabel')}`}
+									value={label.summary ?? 'none'}
+									onchange={(e) =>
+										run(
+											() =>
+												updateLabel(label.id, {
+													summary: e.currentTarget.value as NumberSummary
+												}),
+											'labels.saveFailed'
+										)}
+								>
+									{#each SUMMARIES as sm (sm)}
+										<option value={sm}>{t(summaryKey(sm))}</option>
+									{/each}
+								</select>
+							{:else}
+								<label class="flex items-center gap-2 text-sm">
+									<Switch
+										checked={label.multiple}
+										onCheckedChange={(v) =>
+											run(() => updateLabel(label.id, { multiple: v }), 'labels.saveFailed')}
+									/>
+									<span class="hidden sm:inline">{t('labels.multiple')}</span>
+									<span class="sr-only sm:hidden">{t('labels.multiple')}</span>
+								</label>
+							{/if}
 							<div class="flex items-center">
 								<Button
 									variant="ghost"
@@ -297,7 +365,7 @@
 							</div>
 						</div>
 
-						{#if open}
+						{#if open && !isNumberLabel(label)}
 							<div class="flex flex-col gap-3 border-t border-border p-3">
 								{#if vals.length === 0}
 									<p class="text-sm text-muted-foreground">{t('labels.noValues')}</p>

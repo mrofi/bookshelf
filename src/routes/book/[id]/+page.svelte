@@ -50,7 +50,7 @@
 	import { currentTransactionInfo, rawGet } from '#lib/db/raw-read.js';
 	import { isPossibleDuplicate } from '#lib/duplicates.js';
 	import { enqueueLookup } from '#lib/lookup/queue.js';
-	import { formatDate, formatPrice, t } from '#lib/i18n/index.svelte.js';
+	import { formatDate, formatNumber, formatPrice, t } from '#lib/i18n/index.svelte.js';
 
 	const id = $derived(page.params.id ?? '');
 
@@ -154,9 +154,14 @@
 		labels.value
 			.map((l) => ({
 				label: l,
-				names: (book?.labels[l.id] ?? [])
-					.map((vid) => labelValues.value.find((v) => v.id === vid)?.name)
-					.filter((n): n is string => !!n)
+				names:
+					l.kind === 'number'
+						? book?.numbers?.[l.id] != null
+							? [formatNumber(book.numbers[l.id]!)]
+							: []
+						: (book?.labels[l.id] ?? [])
+								.map((vid) => labelValues.value.find((v) => v.id === vid)?.name)
+								.filter((n): n is string => !!n)
 			}))
 			.filter((r) => r.names.length)
 	);

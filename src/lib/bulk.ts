@@ -22,6 +22,8 @@ export interface BulkChanges {
 	onlyEmpty: boolean;
 	addTags: string[];
 	removeTags: string[];
+	/** Number labels: label id → the number to give the books. */
+	numbers?: Record<string, number>;
 	/** label id → values to give the books (a single-value label gets the first). */
 	addLabels: Record<string, string[]>;
 	removeLabelValues: string[];
@@ -42,6 +44,7 @@ export function hasChanges(c: BulkChanges): boolean {
 		c.addTags.length > 0 ||
 		c.removeTags.length > 0 ||
 		Object.values(c.addLabels).some((v) => v.length > 0) ||
+		Object.keys(c.numbers ?? {}).length > 0 ||
 		c.removeLabelValues.length > 0
 	);
 }
@@ -70,6 +73,13 @@ export function bulkPatch(book: Book, changes: BulkChanges, labels: Label[]): Pa
 	if (f.price !== undefined && !(changes.onlyEmpty && book.price != null)) {
 		if (book.price !== f.price) patch.price = f.price;
 		if (f.currency && book.currency !== f.currency) patch.currency = f.currency;
+	}
+
+	const nums = Object.entries(changes.numbers ?? {});
+	if (nums.length) {
+		const next = { ...(book.numbers ?? {}) };
+		for (const [id, n] of nums) if (!(changes.onlyEmpty && next[id] != null)) next[id] = n;
+		if (!same(next, book.numbers ?? {})) patch.numbers = next;
 	}
 
 	if (changes.addTags.length || changes.removeTags.length) {

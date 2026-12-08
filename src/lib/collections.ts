@@ -55,11 +55,27 @@ const KEY = 'collections';
 export function normalizeView(v: Partial<LibraryView>): LibraryView {
 	return {
 		text: typeof v.text === 'string' ? v.text : '',
-		filters: { ...NO_FILTERS, ...(v.filters ?? {}) },
+		filters: withoutEmptyRanges({ ...NO_FILTERS, ...(v.filters ?? {}) }),
 		sort: v.sort ?? 'added',
 		dir: v.dir === 'asc' ? 'asc' : 'desc'
 	};
 }
+
+/** Number ranges with no bound are the same as none. */
+function withoutEmptyRanges(f: FilterSet): FilterSet {
+	const numbers = Object.fromEntries(
+		Object.entries(f.numbers ?? {}).filter(([, r]) => r && (r.min !== null || r.max !== null))
+	);
+	return { ...f, numbers };
+}
+
+/** JSON with every object's keys in order, so equal filters compare equal. */
+const stable = (v: unknown): string =>
+	JSON.stringify(v, (_k, x: unknown) =>
+		x && typeof x === 'object' && !Array.isArray(x)
+			? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+			: x
+	);
 
 export function sameView(a: LibraryView, b: LibraryView): boolean {
 	const x = normalizeView(a);
@@ -68,8 +84,7 @@ export function sameView(a: LibraryView, b: LibraryView): boolean {
 		x.text.trim() === y.text.trim() &&
 		x.sort === y.sort &&
 		x.dir === y.dir &&
-		JSON.stringify(x.filters, Object.keys(NO_FILTERS).sort()) ===
-			JSON.stringify(y.filters, Object.keys(NO_FILTERS).sort())
+		stable(x.filters) === stable(y.filters)
 	);
 }
 

@@ -14,6 +14,8 @@
 	import type { Book, Label, LabelValue } from '#lib/db/schema.js';
 	import { applyBulk, hasChanges, type BulkChanges, type BulkFields } from '#lib/bulk.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import { isNumberLabel } from '#lib/db/labels.js';
+	import { parseNumber } from '#lib/library.js';
 
 	let {
 		open = $bindable(false),
@@ -46,6 +48,10 @@
 	let ownerId = $state<string | null>(null);
 	let onlyEmpty = $state(true);
 	let addLabels = $state<Record<string, string[]>>({});
+	/** Number labels, as typed; empty leaves the books as they are. */
+	let numbers = $state<Record<string, string>>({});
+	const numberLabels = $derived(labels.filter(isNumberLabel));
+	const choiceLabels = $derived(labels.filter((l) => !isNumberLabel(l)));
 	let addTags = $state<string[]>([]);
 	let removeTags = $state<string[]>([]);
 	let removeLabelValues = $state<string[]>([]);
@@ -79,8 +85,14 @@
 		}
 		if (purchaseDate) fields.purchaseDate = purchaseDate;
 		if (ownerId) fields.ownerId = ownerId;
+		const nums: Record<string, number> = {};
+		for (const [k, raw] of Object.entries(numbers)) {
+			const n = parseNumber(raw);
+			if (n !== null) nums[k] = n;
+		}
 		return {
 			fields,
+			numbers: nums,
 			onlyEmpty,
 			addTags,
 			removeTags,
@@ -100,6 +112,7 @@
 		priceValid = true;
 		onlyEmpty = true;
 		addLabels = {};
+		numbers = {};
 		addTags = [];
 		removeTags = [];
 		removeLabelValues = [];
@@ -201,7 +214,20 @@
 						<h3 class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 							{t('library.bulk.addLabels')}
 						</h3>
-						{#each labels as label (label.id)}
+						{#each numberLabels as label (label.id)}
+							{@const raw = numbers[label.id] ?? ''}
+							<div class="flex flex-col gap-1.5">
+								<FieldLabel for={`bulk-num-${label.id}`}>{label.name}</FieldLabel>
+								<Input
+									id={`bulk-num-${label.id}`}
+									inputmode="decimal"
+									value={raw}
+									aria-invalid={raw.trim() !== '' && parseNumber(raw) === null}
+									oninput={(e) => (numbers = { ...numbers, [label.id]: e.currentTarget.value })}
+								/>
+							</div>
+						{/each}
+						{#each choiceLabels as label (label.id)}
 							<LabelPicker
 								{label}
 								values={values.filter((v) => v.labelId === label.id)}

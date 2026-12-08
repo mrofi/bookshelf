@@ -70,6 +70,8 @@ export interface Book {
 	bookmarks: Bookmark[];
 	/** Who the book belongs to: a Person's id (see people.ts); null or absent = no one. */
 	ownerId?: string | null;
+	/** Number labels' values: label id → number (absent = none). */
+	numbers?: Record<string, number>;
 }
 
 export interface Photo {
@@ -84,10 +86,17 @@ export interface Photo {
 	deletedAt: number | null;
 }
 
+/** What a number label adds up to in the library's summary line. */
+export type NumberSummary = 'none' | 'sum' | 'average';
+
 export interface Label {
 	id: string;
 	name: string;
 	multiple: boolean;
+	/** 'choice' (absent on older labels): values to pick. 'number': each book has a number. */
+	kind?: 'choice' | 'number';
+	/** Number labels: shown in the library's (and a collection's) summary line. */
+	summary?: NumberSummary;
 	order: number;
 	createdAt: number;
 	updatedAt: number;

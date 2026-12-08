@@ -331,6 +331,8 @@ export const en = {
 			deleted: 'Deleted “{name}”. Your books are not touched.',
 			failed: 'Could not save the collection.'
 		},
+		summaryTotal: '{name} {value}',
+		summaryAverage: '{name} avg {value}',
 		filters: {
 			owner: 'Owner',
 			noOwner: 'No one',
@@ -572,6 +574,7 @@ export const en = {
 		}
 	},
 	book: {
+		numberInvalid: 'Enter a number.',
 		owner: 'Owner',
 		noOwner: 'No one',
 		loading: 'Loading...',
@@ -691,6 +694,17 @@ export const en = {
 		}
 	},
 	labels: {
+		kind: 'Type',
+		kindChoice: 'Choices',
+		kindNumber: 'Number',
+		numberHint: 'Each book gets a number, such as a rating, volume or weight.',
+		summaryLabel: 'Summary',
+		summaryNone: 'No summary',
+		summarySum: 'Total',
+		summaryAverage: 'Average',
+		numberKindNote: 'Number',
+		deleteNumberBody:
+			'This removes the label and its numbers from every book. The books themselves are kept.',
 		title: 'Labels',
 		blurb: 'Organise your books with labels.',
 		seedSeller: 'Seller',

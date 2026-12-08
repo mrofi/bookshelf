@@ -5,12 +5,19 @@ async function nextLabelOrder(): Promise<number> {
 	return all.reduce((m, l) => Math.max(m, l.order), -1) + 1;
 }
 
-export async function createLabel(name: string, multiple = false): Promise<Label> {
+export const isNumberLabel = (l: Pick<Label, 'kind'>) => l.kind === 'number';
+
+export async function createLabel(
+	name: string,
+	multiple = false,
+	kind: 'choice' | 'number' = 'choice'
+): Promise<Label> {
 	const now = Date.now();
 	const label: Label = {
 		id: crypto.randomUUID(),
 		name,
 		multiple,
+		...(kind === 'number' ? { kind, summary: 'none' as const } : {}),
 		order: await nextLabelOrder(),
 		createdAt: now,
 		updatedAt: now,
@@ -42,10 +49,11 @@ export async function seedLabelsIfEmpty(names: {
 
 export async function updateLabel(
 	id: string,
-	patch: Partial<Pick<Label, 'name' | 'multiple' | 'order'>>
+	patch: Partial<Pick<Label, 'name' | 'multiple' | 'order' | 'summary'>>
 ): Promise<void> {
-	const { name, multiple, order } = patch;
+	const { name, multiple, order, summary } = patch;
 	const clean: Partial<Label> = {};
+	if (summary !== undefined) clean.summary = summary;
 	if (name !== undefined) clean.name = name;
 	if (multiple !== undefined) clean.multiple = multiple;
 	if (order !== undefined) clean.order = order;
@@ -64,9 +72,10 @@ export async function deleteLabel(id: string): Promise<void> {
 				v.updatedAt = now;
 			});
 		await db.books
-			.filter((b) => id in b.labels)
+			.filter((b) => id in b.labels || (!!b.numbers && id in b.numbers))
 			.modify((b) => {
 				delete b.labels[id];
+				if (b.numbers) delete b.numbers[id];
 				b.updatedAt = now;
 			});
 	});

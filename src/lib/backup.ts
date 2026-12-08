@@ -288,7 +288,7 @@ async function dropShadowedLabels(incoming: Label[]): Promise<void> {
 		.filter(
 			(l) =>
 				!values.some((v) => v.labelId === l.id && v.deletedAt === null) &&
-				!liveBooks.some((b) => (b.labels[l.id]?.length ?? 0) > 0)
+				!liveBooks.some((b) => (b.labels[l.id]?.length ?? 0) > 0 || b.numbers?.[l.id] != null)
 		)
 		.map((l) => l.id);
 	if (drop.length === 0) return;

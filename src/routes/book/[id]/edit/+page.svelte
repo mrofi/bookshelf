@@ -19,7 +19,8 @@
 	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
 	import { db, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
 	import { allTags, discardIfBlank, listBooks, normalizeTags, updateBook } from '#lib/db/books.js';
-	import { listLabels, listLabelValues } from '#lib/db/labels.js';
+	import { isNumberLabel, listLabels, listLabelValues } from '#lib/db/labels.js';
+	import { parseNumber } from '#lib/library.js';
 	import { addPhoto, removePhoto } from '#lib/db/photos.js';
 	import { live } from '#lib/db/live.svelte.js';
 	import { findExactDuplicates } from '#lib/duplicates.js';
@@ -75,6 +76,8 @@
 		tags: string[];
 		note: string;
 		ownerId: string | null;
+		/** Number labels, as typed. */
+		numbers: Record<string, string>;
 	}
 
 	function toDraft(b: Book): Draft {
@@ -94,7 +97,8 @@
 			labels: structuredClone($state.snapshot(b.labels)),
 			tags: [...b.tags],
 			note: b.note,
-			ownerId: b.ownerId ?? null
+			ownerId: b.ownerId ?? null,
+			numbers: Object.fromEntries(Object.entries(b.numbers ?? {}).map(([k, n]) => [k, String(n)]))
 		};
 	}
 
@@ -227,6 +231,21 @@
 		if (d.purchaseDate !== o.purchaseDate) patch.purchaseDate = d.purchaseDate || null;
 		if (!sameJson(d.labels, o.labels)) patch.labels = d.labels;
 		if (d.ownerId !== o.ownerId) patch.ownerId = d.ownerId;
+		if (!sameJson(d.numbers, o.numbers)) {
+			const nums: Record<string, number> = { ...(book.numbers ?? {}) };
+			for (const [k, raw] of Object.entries(d.numbers)) {
+				if ((o.numbers[k] ?? '') === raw) continue;
+				if (!raw.trim()) delete nums[k];
+				else {
+					const n = parseNumber(raw);
+					if (n === null) {
+						skipped = true;
+						next.numbers = { ...next.numbers, [k]: o.numbers[k] ?? '' };
+					} else nums[k] = n;
+				}
+			}
+			if (!sameJson(nums, book.numbers ?? {})) patch.numbers = nums;
+		}
 		if (!sameJson(d.tags, o.tags)) patch.tags = normalizeTags(d.tags);
 		if (d.note !== o.note) patch.note = d.note;
 
@@ -414,7 +433,25 @@
 				/>
 			{/if}
 
-			{#each labels.value as label (label.id)}
+			{#each labels.value.filter(isNumberLabel) as label (label.id)}
+				{@const raw = draft.numbers[label.id] ?? ''}
+				{@const bad = raw.trim() !== '' && parseNumber(raw) === null}
+				<div class="flex flex-col gap-1.5">
+					<FieldLabel for={`num-${label.id}`}>{label.name}</FieldLabel>
+					<Input
+						id={`num-${label.id}`}
+						inputmode="decimal"
+						value={raw}
+						aria-invalid={bad}
+						oninput={(e) => {
+							if (draft) draft.numbers = { ...draft.numbers, [label.id]: e.currentTarget.value };
+						}}
+					/>
+					{#if bad}<p class="text-sm text-destructive">{t('book.numberInvalid')}</p>{/if}
+				</div>
+			{/each}
+
+			{#each labels.value.filter((l) => !isNumberLabel(l)) as label (label.id)}
 				<LabelPicker
 					{label}
 					values={labelValues.value.filter((v) => v.labelId === label.id)}
