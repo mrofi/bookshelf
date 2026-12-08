@@ -131,17 +131,21 @@ export const id: Dictionary = {
 			asc: 'Naik',
 			desc: 'Turun'
 		},
+		allBooks: 'Semua buku',
 		collections: {
-			title: 'Koleksi',
-			save: 'Simpan sebagai koleksi',
+			title: 'Folder',
+			save: 'Simpan sebagai folder',
+			new: 'Folder baru',
+			menu: 'Pilihan untuk “{name}”',
+			pickFirst: 'Pilih filter untuk foldermu, lalu ketuk “Simpan sebagai folder”.',
 			saveButton: 'Simpan',
 			saveTo: 'Simpan ke “{name}”',
-			saveTitle: 'Simpan sebagai koleksi',
+			saveTitle: 'Simpan sebagai folder',
 			saveHelp:
 				'Menyimpan pencarian, filter, dan urutan ini dengan sebuah nama, agar bisa dibuka lagi dengan sekali ketuk.',
-			renameTitle: 'Ganti nama koleksi',
-			name: 'Nama koleksi',
-			nameTaken: 'Sudah ada koleksi bernama “{name}”.',
+			renameTitle: 'Ganti nama folder',
+			name: 'Nama folder',
+			nameTaken: 'Sudah ada folder bernama “{name}”.',
 			namePlaceholder: 'Contoh: Bacaan anak',
 			saved: '“{name}” disimpan.',
 			updated: '“{name}” diperbarui.',
@@ -150,9 +154,9 @@ export const id: Dictionary = {
 			revert: 'Batalkan perubahan saya',
 			rename: 'Ganti nama',
 			close: 'Tampilkan semua buku',
-			delete: 'Hapus koleksi',
+			delete: 'Hapus folder',
 			deleted: '“{name}” dihapus. Bukumu tidak berubah.',
-			failed: 'Koleksi tidak dapat disimpan.'
+			failed: 'Folder tidak dapat disimpan.'
 		},
 		filters: {
 			reading: 'Membaca',

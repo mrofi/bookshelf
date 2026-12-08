@@ -129,9 +129,13 @@ export const en = {
 			asc: 'Ascending',
 			desc: 'Descending'
 		},
+		allBooks: 'All books',
 		collections: {
 			title: 'Collections',
 			save: 'Save as collection',
+			new: 'New collection',
+			menu: 'Options for “{name}”',
+			pickFirst: 'Pick the filters for your collection, then tap “Save as collection”.',
 			saveButton: 'Save',
 			saveTo: 'Save to “{name}”',
 			saveTitle: 'Save as collection',

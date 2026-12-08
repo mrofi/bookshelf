@@ -39,9 +39,9 @@
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.js';
-	import FolderHeart from '@lucide/svelte/icons/folder-heart';
+	import Ellipsis from '@lucide/svelte/icons/ellipsis';
+	import CollectionTile from '#lib/components/CollectionTile.svelte';
 	import FolderPlus from '@lucide/svelte/icons/folder-plus';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Pencil from '@lucide/svelte/icons/pencil';
 	import Save from '@lucide/svelte/icons/save';
 	import Eraser from '@lucide/svelte/icons/eraser';
@@ -230,6 +230,31 @@
 		appliedId = null;
 	}
 
+	/** Book count and the first four covers of each collection, for its folder tile. */
+	const collectionPreview = $derived(
+		new Map(
+			collections.value.map((c) => {
+				const hits = sortBooks(
+					filterBooks(bookList, { ...c.filters, text: c.text, sort: c.sort, dir: c.dir }),
+					c.sort,
+					c.dir
+				);
+				return [c.id, { count: hits.length, covers: hits.slice(0, 4) }];
+			})
+		)
+	);
+
+	/** A collection is saved from filters: with some set, name it; otherwise pick them first. */
+	function newCollection() {
+		if (hasView && !applied) {
+			nameDialog = { mode: 'create', name: '' };
+		} else {
+			if (applied) closeCollection();
+			filtersOpen = true;
+			toast.info(t('library.collections.pickFirst'));
+		}
+	}
+
 	let nameDialog = $state<{ mode: 'create' | 'rename'; name: string } | null>(null);
 	async function submitName(e: SubmitEvent) {
 		e.preventDefault();
@@ -398,6 +423,74 @@
 					</button>
 				{/if}
 			</div>
+		</div>
+
+		<section class="flex flex-col gap-2" aria-labelledby="collections-heading">
+			<h2 id="collections-heading" class="text-sm font-semibold text-muted-foreground">
+				{t('library.collections.title')}
+			</h2>
+			<div class="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+				{#each collections.value as c (c.id)}
+					{@const preview = collectionPreview.get(c.id)}
+					<CollectionTile
+						name={c.name}
+						count={preview?.count ?? 0}
+						covers={preview?.covers}
+						active={c.id === appliedId}
+						changed={c.id === appliedId && appliedChanged}
+						onclick={() => (c.id === appliedId ? closeCollection() : openCollection(c))}
+					/>
+				{/each}
+				<CollectionTile name={t('library.collections.new')} onclick={newCollection}>
+					{#snippet icon()}<FolderPlus class="size-7" />{/snippet}
+				</CollectionTile>
+			</div>
+		</section>
+
+		<div class="flex flex-col gap-3">
+			<div class="flex min-h-9 items-center gap-2">
+				<h2 class="min-w-0 flex-1 truncate font-display text-xl font-semibold">
+					{applied ? applied.name : t('library.allBooks')}
+				</h2>
+				{#if applied}
+					<DropdownMenu.Root>
+						<DropdownMenu.Trigger>
+							{#snippet child({ props })}
+								<Button
+									{...props}
+									variant="ghost"
+									size="icon-sm"
+									aria-label={t('library.collections.menu', { name: applied.name })}
+								>
+									<Ellipsis />
+								</Button>
+							{/snippet}
+						</DropdownMenu.Trigger>
+						<DropdownMenu.Content align="end" class="min-w-52">
+							{#if appliedChanged}
+								<DropdownMenu.Item onSelect={saveChanges}>
+									<Save />{t('library.collections.saveChanges')}
+								</DropdownMenu.Item>
+								<DropdownMenu.Item onSelect={() => openCollection(applied)}>
+									<Eraser />{t('library.collections.revert')}
+								</DropdownMenu.Item>
+							{/if}
+							<DropdownMenu.Item
+								onSelect={() => (nameDialog = { mode: 'rename', name: applied.name })}
+							>
+								<Pencil />{t('library.collections.rename')}
+							</DropdownMenu.Item>
+							<DropdownMenu.Separator />
+							<DropdownMenu.Item variant="destructive" onSelect={removeCollection}>
+								<Trash2 />{t('library.collections.delete')}
+							</DropdownMenu.Item>
+						</DropdownMenu.Content>
+					</DropdownMenu.Root>
+					<Button variant="outline" size="sm" onclick={closeCollection}>
+						<X />{t('library.collections.close')}
+					</Button>
+				{/if}
+			</div>
 
 			<div class="flex items-center gap-2">
 				<div class="flex items-center gap-1">
@@ -466,64 +559,6 @@
 					{selection ? t('library.selectDone') : t('library.select')}
 				</Button>
 			</div>
-
-			{#if collections.value.length}
-				<ul
-					class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0"
-					aria-label={t('library.collections.title')}
-				>
-					{#each collections.value as c (c.id)}
-						<li class="shrink-0">
-							{#if c.id === appliedId}
-								<DropdownMenu.Root>
-									<DropdownMenu.Trigger>
-										{#snippet child({ props })}
-											<Button {...props} size="sm" class="rounded-full" aria-current="true">
-												<FolderHeart />{c.name}{#if appliedChanged}<span
-														class="size-1.5 rounded-full bg-primary-foreground"
-														aria-label={t('library.collections.changed')}
-													></span>{/if}
-												<ChevronDown class="opacity-70" />
-											</Button>
-										{/snippet}
-									</DropdownMenu.Trigger>
-									<DropdownMenu.Content align="start" class="min-w-52">
-										{#if appliedChanged}
-											<DropdownMenu.Item onSelect={saveChanges}>
-												<Save />{t('library.collections.saveChanges')}
-											</DropdownMenu.Item>
-											<DropdownMenu.Item onSelect={() => openCollection(c)}>
-												<Eraser />{t('library.collections.revert')}
-											</DropdownMenu.Item>
-										{/if}
-										<DropdownMenu.Item
-											onSelect={() => (nameDialog = { mode: 'rename', name: c.name })}
-										>
-											<Pencil />{t('library.collections.rename')}
-										</DropdownMenu.Item>
-										<DropdownMenu.Item onSelect={closeCollection}>
-											<X />{t('library.collections.close')}
-										</DropdownMenu.Item>
-										<DropdownMenu.Separator />
-										<DropdownMenu.Item variant="destructive" onSelect={removeCollection}>
-											<Trash2 />{t('library.collections.delete')}
-										</DropdownMenu.Item>
-									</DropdownMenu.Content>
-								</DropdownMenu.Root>
-							{:else}
-								<Button
-									size="sm"
-									variant="outline"
-									class="rounded-full"
-									onclick={() => openCollection(c)}
-								>
-									<FolderHeart class="text-muted-foreground" />{c.name}
-								</Button>
-							{/if}
-						</li>
-					{/each}
-				</ul>
-			{/if}
 
 			{#if activeFilters.length}
 				<ul class="flex flex-wrap gap-1.5" aria-label={t('library.filters.active')}>
