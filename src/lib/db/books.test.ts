@@ -6,6 +6,7 @@ import {
 	allTags,
 	createBook,
 	deleteTag,
+	discardIfBlank,
 	findByIsbn13,
 	listBooks,
 	newBook,
@@ -164,5 +165,38 @@ describe('softDeleteBooks / restoreBooks', () => {
 		await restoreBooks([a.id, b.id]);
 		expect((await listBooks()).map((x) => x.title).sort()).toEqual(['A', 'B', 'C']);
 		void c;
+	});
+});
+
+describe('discardIfBlank', () => {
+	it('removes a book with nothing filled in', async () => {
+		const b = await createBook({ lookupStatus: 'manual' });
+		expect(await discardIfBlank(b.id)).toBe(true);
+		expect(await db.books.get(b.id)).toBeUndefined();
+	});
+	it('keeps a book with anything in it', async () => {
+		for (const partial of [
+			{ title: 'A' },
+			{ isbn13: '9780000000002' },
+			{ tags: ['x'] },
+			{ note: 'n' }
+		]) {
+			const b = await createBook({ lookupStatus: 'manual', ...partial });
+			expect(await discardIfBlank(b.id)).toBe(false);
+			expect(await db.books.get(b.id)).toBeDefined();
+		}
+	});
+	it('keeps a blank book that has photos', async () => {
+		const b = await createBook({ lookupStatus: 'manual' });
+		await db.photos.add({
+			id: 'p1',
+			bookId: b.id,
+			kind: 'photo',
+			blob: new Blob(['x']),
+			thumbBlob: new Blob(['x']),
+			createdAt: 1
+		} as never);
+		expect(await discardIfBlank(b.id)).toBe(false);
+		await db.photos.clear();
 	});
 });

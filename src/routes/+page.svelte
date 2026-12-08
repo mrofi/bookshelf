@@ -224,7 +224,8 @@
 		try {
 			const b = await createBook({ lookupStatus: 'manual' });
 			requestPersist().catch(() => {});
-			await goto(`/book/${b.id}/edit`);
+			// ?new: leaving without filling anything in discards it (see the edit page).
+			await goto(`/book/${b.id}/edit?new=1`);
 		} catch {
 			toast.error(t('library.addFailed'));
 		} finally {

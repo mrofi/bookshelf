@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
+	import { beforeNavigate, goto } from '$app/navigation';
 	import { toast } from 'svelte-sonner';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import Camera from '@lucide/svelte/icons/camera';
@@ -16,7 +16,7 @@
 	import PriceInput from '#lib/components/PriceInput.svelte';
 	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
 	import { db, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
-	import { allTags, listBooks, normalizeTags, updateBook } from '#lib/db/books.js';
+	import { allTags, discardIfBlank, listBooks, normalizeTags, updateBook } from '#lib/db/books.js';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { addPhoto, removePhoto } from '#lib/db/photos.js';
 	import { live } from '#lib/db/live.svelte.js';
@@ -27,6 +27,19 @@
 	import { t } from '#lib/i18n/index.svelte.js';
 
 	const id = $derived(page.params.id ?? '');
+
+	/** Just made by "Add manually": leaving without saving takes it away again. */
+	const isNew = $derived(page.url.searchParams.has('new'));
+	let saved = false;
+	beforeNavigate(({ to }) => {
+		if (!isNew || saved || to?.url.pathname === `/book/${id}/edit`) return;
+		void discardIfBlank(id);
+	});
+	/** Back to wherever "Add manually" was pressed (the book page would be empty). */
+	function leave() {
+		if (history.length > 1) history.back();
+		else void goto('/');
+	}
 
 	// null = still loading; { book: null } = not found or soft-deleted.
 	const result = live<{ book: Book | null } | null>(
@@ -221,6 +234,7 @@
 				return;
 			}
 			toast.success(t('book.form.saved'));
+			saved = true;
 			await goto(`/book/${id}`);
 		} catch {
 			toast.error(t('book.form.saveFailed'));
@@ -261,7 +275,13 @@
 		</div>
 	{:else if draft}
 		<div class="flex items-center gap-2">
-			<Button href={`/book/${id}`} variant="ghost" size="sm"><ArrowLeft />{t('book.back')}</Button>
+			{#if isNew}
+				<Button variant="ghost" size="sm" onclick={leave}><ArrowLeft />{t('book.back')}</Button>
+			{:else}
+				<Button href={`/book/${id}`} variant="ghost" size="sm">
+					<ArrowLeft />{t('book.back')}
+				</Button>
+			{/if}
 			<h1 class="font-display text-xl font-semibold">{t('book.form.title')}</h1>
 		</div>
 
@@ -443,7 +463,11 @@
 				<Button type="submit" class="flex-1" disabled={saving}>
 					{saving ? t('book.form.saving') : t('book.form.save')}
 				</Button>
-				<Button href={`/book/${id}`} variant="outline">{t('book.form.cancel')}</Button>
+				{#if isNew}
+					<Button variant="outline" onclick={leave}>{t('book.form.cancel')}</Button>
+				{:else}
+					<Button href={`/book/${id}`} variant="outline">{t('book.form.cancel')}</Button>
+				{/if}
 			</div>
 		</form>
 

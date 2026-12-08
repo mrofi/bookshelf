@@ -118,6 +118,44 @@ export async function updateBook(id: string, patch: Partial<Book>): Promise<Book
 	});
 }
 
+/** Nothing filled in at all: what "Add manually" creates before anything is typed. */
+export function isBlank(b: Book): boolean {
+	return (
+		!b.title.trim() &&
+		!b.subtitle.trim() &&
+		b.authors.length === 0 &&
+		!b.isbn13 &&
+		!b.isbn10 &&
+		!b.publisher.trim() &&
+		!b.publishedDate.trim() &&
+		b.pageCount === null &&
+		!b.description.trim() &&
+		b.price === null &&
+		!b.purchaseDate &&
+		b.tags.length === 0 &&
+		Object.values(b.labels).every((v) => v.length === 0) &&
+		!b.note.trim() &&
+		b.photoIds.length === 0 &&
+		!b.coverBlobId &&
+		!b.coverUrl &&
+		b.bookmarks.length === 0
+	);
+}
+
+/**
+ * Removes a book added by hand and left blank, as if it had never been added (no trash, no
+ * undo: there is nothing in it). Returns whether it was removed.
+ */
+export async function discardIfBlank(id: string): Promise<boolean> {
+	return db.transaction('rw', db.books, db.photos, async () => {
+		const b = await db.books.get(id);
+		if (!b || !isBlank(b)) return false;
+		if ((await db.photos.where('bookId').equals(id).count()) > 0) return false;
+		await db.books.delete(id);
+		return true;
+	});
+}
+
 export async function softDeleteBook(id: string): Promise<void> {
 	const now = Date.now();
 	await db.books.update(id, { deletedAt: now, updatedAt: now });
