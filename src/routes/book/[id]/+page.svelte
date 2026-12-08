@@ -11,7 +11,7 @@
 	import ImageIcon from '@lucide/svelte/icons/image';
 	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
 	import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
-	import { bookTrustUrl } from '#lib/reviews.js';
+	import ReviewsSheet from '#lib/components/ReviewsSheet.svelte';
 	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
 	import {
 		downloadImage,
@@ -85,6 +85,7 @@
 	// ---- paste a cover found on another site ----
 	let pasting = $state(false);
 	let coverSearchOpen = $state(false);
+	let reviewsOpen = $state(false);
 	async function applyPastedCover(p: PastedCover) {
 		if (!book || pasting) return;
 		if (p.kind === 'none') return void toast.info(t('book.coverNoImage'));
@@ -303,16 +304,11 @@
 								? t('reading.bookStatus.finished')
 								: t('reading.startThis')}
 					</Button>
-					{#if bookTrustUrl(book.title)}
-						<Button
-							size="xs"
-							variant="outline"
-							href={bookTrustUrl(book.title)}
-							target="_blank"
-							rel="noopener noreferrer"
-						>
-							<MessageSquareQuote />{t('book.reviewsBookTrust')}
+					{#if book.title.trim() || book.isbn13}
+						<Button size="xs" variant="outline" onclick={() => (reviewsOpen = true)}>
+							<MessageSquareQuote />{t('reviews.button')}
 						</Button>
+						<ReviewsSheet {book} bind:open={reviewsOpen} />
 					{/if}
 				</div>
 

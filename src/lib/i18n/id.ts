@@ -184,6 +184,26 @@ export const id: Dictionary = {
 			clear: 'Reset pencarian dan filter'
 		}
 	},
+	reviews: {
+		button: 'Lihat ulasan',
+		title: 'Ulasan',
+		summaryTitle: 'Kata para pengulas',
+		summarize: 'Cari ulasan dengan AI',
+		refresh: 'Cari lagi',
+		searching: 'Mencari…',
+		searchingHint: 'Mencari ulasan di web. Bisa sampai satu menit.',
+		summaryHint:
+			'AI mencari di Goodreads, Amazon, BookTrust, koran dan blog, lalu merangkum isinya, dengan tautan ke tiap sumber. Memakai kunci AI milikmu.',
+		noKey:
+			'Tambahkan kunci AI di Pengaturan untuk merangkum ulasan. Tautan di bawah tetap bisa dipakai.',
+		failed: 'Tidak bisa mencari ulasan: {message}',
+		ages: 'Usia yang disarankan:',
+		ratings: '{count} penilaian',
+		by: 'Dicari oleh {provider} pada {date}. AI bisa keliru: buka sumbernya untuk memastikan.',
+		readerRating: 'Penilaian pembaca',
+		readOn: 'Baca ulasan di',
+		readOnHint: 'Masing-masing membuka pencarian buku ini di situs tersebut.'
+	},
 	reading: {
 		badge: {
 			reading: 'Dibaca',
@@ -353,7 +373,6 @@ export const id: Dictionary = {
 		retryLookup: 'Coba cari lagi',
 		retryStarted: 'Mencari lagi.',
 		searchGoogle: 'Cari di Google',
-		reviewsBookTrust: 'Ulasan di BookTrust',
 		findCover: 'Cari sampul',
 		coverSearch: {
 			title: 'Pilih sampul',

@@ -182,6 +182,25 @@ export const en = {
 			clear: 'Reset search and filters'
 		}
 	},
+	reviews: {
+		button: 'See reviews',
+		title: 'Reviews',
+		summaryTitle: 'What reviewers say',
+		summarize: 'Find reviews with AI',
+		refresh: 'Search again',
+		searching: 'Searching…',
+		searchingHint: 'Searching the web for reviews. This can take up to a minute.',
+		summaryHint:
+			'The AI searches Goodreads, Amazon, BookTrust, newspapers and blogs, and sums up what they say, with links to each. It uses your own AI key.',
+		noKey: 'Add an AI key in Settings to sum up reviews. The links below work without one.',
+		failed: 'Could not find reviews: {message}',
+		ages: 'Suggested age:',
+		ratings: '{count} ratings',
+		by: 'Found by {provider} on {date}. AI can make mistakes: open a source to check.',
+		readerRating: 'Reader rating',
+		readOn: 'Read reviews on',
+		readOnHint: 'Each opens a search for this book on that site.'
+	},
 	reading: {
 		badge: {
 			reading: 'Reading',
@@ -351,7 +370,6 @@ export const en = {
 		retryLookup: 'Retry lookup',
 		retryStarted: 'Looking up again.',
 		searchGoogle: 'Search on Google',
-		reviewsBookTrust: 'Reviews on BookTrust',
 		findCover: 'Find cover',
 		coverSearch: {
 			title: 'Choose a cover',

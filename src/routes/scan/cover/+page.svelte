@@ -22,7 +22,7 @@
 	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
 	import X from '@lucide/svelte/icons/x';
 	import MessageSquareQuote from '@lucide/svelte/icons/message-square-quote';
-	import { bookTrustUrl } from '#lib/reviews.js';
+	import ReviewsSheet from '#lib/components/ReviewsSheet.svelte';
 	import { formatPrice, t } from '#lib/i18n/index.svelte.js';
 
 	/** Big enough to read small print on a copyright page, small enough to upload quickly. */
@@ -43,6 +43,7 @@
 	let photos = $state.raw<string[]>([]);
 	let reading = $state(false);
 	let checked = $state.raw<Checked | null>(null);
+	let reviewsOpen = $state(false);
 	let shelf = $state.raw<Book[]>([]);
 	let adding = $state(false);
 	/** Fill empty fields from the online catalogues. Off when the photos had the details. */
@@ -312,17 +313,16 @@
 			{#if checked.book.summary}
 				<p class="mt-1 text-sm text-muted-foreground">{checked.book.summary}</p>
 			{/if}
-			{#if bookTrustUrl(checked.book.title)}
+			{#if checked.book.title.trim() || checked.book.isbn13}
 				<Button
 					size="xs"
 					variant="outline"
 					class="mt-1 self-start"
-					href={bookTrustUrl(checked.book.title)}
-					target="_blank"
-					rel="noopener noreferrer"
+					onclick={() => (reviewsOpen = true)}
 				>
-					<MessageSquareQuote />{t('book.reviewsBookTrust')}
+					<MessageSquareQuote />{t('reviews.button')}
 				</Button>
+				<ReviewsSheet book={checked.book} bind:open={reviewsOpen} />
 			{/if}
 		{/if}
 	</div>
