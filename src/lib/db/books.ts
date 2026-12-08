@@ -74,6 +74,12 @@ export function newBook(partial: Partial<Book> = {}): Book {
 		aiTopics: [],
 		aiCheckedAt: null,
 		aiProvider: '',
+		readingStatus: 'none',
+		currentPage: null,
+		readingStartedAt: null,
+		readingFinishedAt: null,
+		lastReadAt: null,
+		bookmarks: [],
 		...defined(partial)
 	});
 }

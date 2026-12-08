@@ -8,6 +8,7 @@ import {
 } from '#lib/zip-reader.js';
 import {
 	db,
+	withReadingDefaults,
 	type Book,
 	type Label,
 	type LabelValue,
@@ -243,7 +244,10 @@ function validate(raw: unknown, blobs: Map<string, Blob>): BackupData {
 	rows(
 		'photos',
 		'photo',
-		(r) => isStr(r.bookId) && (r.kind === 'photo' || r.kind === 'cover') && stamps(r)
+		(r) =>
+			isStr(r.bookId) &&
+			(r.kind === 'photo' || r.kind === 'cover' || r.kind === 'bookmark') &&
+			stamps(r)
 	);
 
 	for (const p of raw.photos as PhotoMeta[]) {
@@ -304,6 +308,8 @@ export async function importBackup(
 		throw new BackupError('invalid_zip', 'data.json is not valid JSON');
 	}
 	const data = validate(parsed, blobs);
+	// Backups from before reading progress existed.
+	data.books = data.books.map((b) => withReadingDefaults(b));
 
 	const photos: Photo[] = data.photos.map(({ size: _s, thumbSize: _t, ...p }) => ({
 		...p,

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import BookOpen from '@lucide/svelte/icons/book-open';
-	import ScanLine from '@lucide/svelte/icons/scan-line';
+	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
 	import Tags from '@lucide/svelte/icons/tags';
 	import CopyCheck from '@lucide/svelte/icons/copy-check';
 	import Settings from '@lucide/svelte/icons/settings';
@@ -10,7 +10,7 @@
 
 	const items = [
 		{ href: '/', labelKey: 'nav.library', icon: BookOpen },
-		{ href: '/scan', labelKey: 'nav.scan', icon: ScanLine },
+		{ href: '/reading', labelKey: 'nav.reading', icon: BookOpenCheck },
 		{ href: '/labels', labelKey: 'nav.labels', icon: Tags },
 		{ href: '/duplicates', labelKey: 'nav.duplicates', icon: CopyCheck },
 		{ href: '/settings', labelKey: 'nav.settings', icon: Settings }

@@ -9,6 +9,7 @@
 	import Search from '@lucide/svelte/icons/search';
 	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 	import ImageIcon from '@lucide/svelte/icons/image';
+	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
 	import CoverSearchDialog from '#lib/components/CoverSearchDialog.svelte';
 	import {
 		downloadImage,
@@ -284,6 +285,22 @@
 						{t('book.isbn')}
 						{book.isbn13}
 					</p>{/if}
+
+				<Button
+					size="xs"
+					variant={book.readingStatus === 'reading' ? 'secondary' : 'outline'}
+					class="mt-1 self-start"
+					href="/reading/{book.id}"
+				>
+					<BookOpenCheck />
+					{book.readingStatus === 'reading'
+						? book.currentPage != null
+							? t('reading.bookStatus.reading', { page: book.currentPage })
+							: t('reading.bookStatus.readingNoPage')
+						: book.readingStatus === 'finished'
+							? t('reading.bookStatus.finished')
+							: t('reading.startThis')}
+				</Button>
 
 				{#if book.lookupStatus === 'pending' || book.lookupStatus === 'not_found' || book.lookupStatus === 'manual'}
 					<div class="mt-1 flex flex-wrap items-center gap-2">

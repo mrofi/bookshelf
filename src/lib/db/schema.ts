@@ -3,6 +3,18 @@ import Dexie, { type EntityTable } from 'dexie';
 
 export type LookupStatus = 'none' | 'pending' | 'found' | 'not_found' | 'manual';
 
+export type ReadingStatus = 'none' | 'reading' | 'finished';
+
+/** A page the reader marked, with an optional note and photo (a Photo of kind 'bookmark'). */
+export interface Bookmark {
+	id: string;
+	page: number | null;
+	note: string;
+	photoId: string | null;
+	createdAt: number;
+	updatedAt: number;
+}
+
 export interface Book {
 	id: string;
 	createdAt: number;
@@ -48,12 +60,21 @@ export interface Book {
 	aiCheckedAt: number | null;
 	/** Which provider answered ('gemini', 'claude', 'openai', 'openrouter'). */
 	aiProvider: string;
+	readingStatus: ReadingStatus;
+	/** The last page read. */
+	currentPage: number | null;
+	readingStartedAt: number | null;
+	readingFinishedAt: number | null;
+	/** When the page or a bookmark last changed; orders the Reading list. */
+	lastReadAt: number | null;
+	bookmarks: Bookmark[];
 }
 
 export interface Photo {
 	id: string;
 	bookId: string;
-	kind: 'photo' | 'cover';
+	/** 'bookmark' photos belong to a bookmark, not the book's gallery. */
+	kind: 'photo' | 'cover' | 'bookmark';
 	blob: Blob;
 	thumbBlob: Blob;
 	createdAt: number;
@@ -139,7 +160,27 @@ export class BookshelfDB extends Dexie {
 					b.aiProvider ??= '';
 				});
 		});
+		// v5: reading progress and bookmarks.
+		this.version(5).upgrade(async (tx) => {
+			await tx
+				.table<Book, string>('books')
+				.toCollection()
+				.modify((b) => {
+					withReadingDefaults(b);
+				});
+		});
 	}
 }
 
 export const db = new BookshelfDB();
+
+/** Fills the reading fields on books from before v5 (or from older backups). */
+export function withReadingDefaults<T extends Partial<Book>>(b: T): T {
+	b.readingStatus ??= 'none';
+	b.currentPage ??= null;
+	b.readingStartedAt ??= null;
+	b.readingFinishedAt ??= null;
+	b.lastReadAt ??= null;
+	b.bookmarks ??= [];
+	return b;
+}
