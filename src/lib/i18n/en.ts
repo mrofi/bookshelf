@@ -315,9 +315,18 @@ export const en = {
 		title: 'Scan',
 		blurb: 'Add books by scanning a barcode.',
 		duplicateFound: 'You already own "{title}".',
-		mode: { label: 'Scan mode', single: 'Single', rapid: 'Rapid' },
-		hint: 'Point the camera at the barcode. You’ll see the book, and whether you own it, before anything is added.',
-		hintRapid: 'Rapid mode: books are added as you scan. Keep going.',
+		mode: {
+			label: 'Scan mode',
+			single: 'Check',
+			rapid: 'Add many',
+			singleHelp:
+				'Scan a book to see it and whether you already own it. Nothing is added until you tap Add.',
+			rapidHelp:
+				'Every book you scan is added to your library straight away. For cataloguing your own shelves.',
+			rapidBadge: 'Adding to library'
+		},
+		hint: 'Point the camera at the barcode on the back of the book.',
+		hintRapid: 'Keep scanning: each book is added as you go.',
 		startingCamera: 'Starting camera...',
 		torchOn: 'Turn the torch on',
 		torchOff: 'Turn the torch off',

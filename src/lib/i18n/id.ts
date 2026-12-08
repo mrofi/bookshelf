@@ -319,9 +319,18 @@ export const id: Dictionary = {
 		title: 'Pindai',
 		blurb: 'Tambah buku dengan memindai barcode.',
 		duplicateFound: 'Kamu sudah punya "{title}".',
-		mode: { label: 'Mode pindai', single: 'Satuan', rapid: 'Cepat' },
-		hint: 'Arahkan kamera ke barcode. Kamu akan melihat bukunya, dan apakah sudah punya, sebelum ada yang ditambahkan.',
-		hintRapid: 'Mode cepat: buku langsung ditambahkan saat dipindai. Lanjutkan saja.',
+		mode: {
+			label: 'Mode pindai',
+			single: 'Cek',
+			rapid: 'Tambah banyak',
+			singleHelp:
+				'Pindai buku untuk melihatnya dan apakah kamu sudah punya. Tidak ada yang ditambahkan sampai kamu menekan Tambah.',
+			rapidHelp:
+				'Setiap buku yang dipindai langsung ditambahkan ke perpustakaan. Untuk mencatat buku-buku di rakmu sendiri.',
+			rapidBadge: 'Menambah ke perpustakaan'
+		},
+		hint: 'Arahkan kamera ke barcode di sampul belakang buku.',
+		hintRapid: 'Lanjutkan memindai: setiap buku ditambahkan saat dipindai.',
 		startingCamera: 'Menyalakan kamera...',
 		torchOn: 'Nyalakan senter',
 		torchOff: 'Matikan senter',

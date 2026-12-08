@@ -6,6 +6,7 @@
 	import ZapOffIcon from '@lucide/svelte/icons/zap-off';
 	import CameraOffIcon from '@lucide/svelte/icons/camera-off';
 	import BookImageIcon from '@lucide/svelte/icons/book-image';
+	import PlusIcon from '@lucide/svelte/icons/plus';
 	import type { Book } from '#lib/db/schema.js';
 	import { createBook as createBookRaw, findByIsbn13 } from '#lib/db/books.js';
 	import { requestPersist } from '#lib/storage.js';
@@ -255,6 +256,10 @@
 		</div>
 	</div>
 
+	<p class="-mt-2 text-sm text-muted-foreground" aria-live="polite">
+		{mode === 'rapid' ? t('scan.mode.rapidHelp') : t('scan.mode.singleHelp')}
+	</p>
+
 	<!-- The video element always exists so a retry can reuse it. -->
 	<div
 		class="relative aspect-[3/4] w-full overflow-hidden rounded-xl bg-black"
@@ -274,6 +279,14 @@
 				class="h-1/3 w-5/6 rounded-lg border-2 border-white/80 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]"
 			></div>
 		</div>
+
+		{#if mode === 'rapid'}
+			<span
+				class="absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground shadow-md"
+			>
+				<PlusIcon class="size-3.5" />{t('scan.mode.rapidBadge')}
+			</span>
+		{/if}
 
 		{#if torchAvailable}
 			<Button
