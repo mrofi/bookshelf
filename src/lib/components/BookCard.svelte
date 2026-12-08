@@ -12,14 +12,59 @@
 		book,
 		view = 'grid',
 		selected = null,
-		ontoggle
+		ontoggle,
+		onlongpress
 	}: {
 		book: Book;
 		view?: 'grid' | 'list';
 		/** null: not selecting, the card opens the book. */
 		selected?: boolean | null;
 		ontoggle?: () => void;
+		/** Press and hold (touch, mouse or pen): starts selecting with this book. */
+		onlongpress?: () => void;
 	} = $props();
+
+	// ---- press and hold ----
+	const HOLD_MS = 500;
+	/** A finger that moves this far is scrolling, not holding. */
+	const MOVE_PX = 10;
+	let holdTimer: ReturnType<typeof setTimeout> | null = null;
+	let holdStart: { x: number; y: number } | null = null;
+	/** When a hold fired; the click that follows the finger lifting is swallowed. */
+	let heldAt = 0;
+
+	function cancelHold() {
+		if (holdTimer) clearTimeout(holdTimer);
+		holdTimer = null;
+		holdStart = null;
+	}
+	function onpointerdown(e: PointerEvent) {
+		if (!onlongpress || e.button !== 0) return;
+		cancelHold();
+		holdStart = { x: e.clientX, y: e.clientY };
+		holdTimer = setTimeout(() => {
+			holdTimer = null;
+			heldAt = Date.now();
+			navigator.vibrate?.(30);
+			onlongpress?.();
+		}, HOLD_MS);
+	}
+	function onpointermove(e: PointerEvent) {
+		if (holdStart && Math.hypot(e.clientX - holdStart.x, e.clientY - holdStart.y) > MOVE_PX)
+			cancelHold();
+	}
+	function onclick(e: MouseEvent) {
+		if (Date.now() - heldAt < 800) {
+			e.preventDefault();
+			heldAt = 0;
+			return;
+		}
+		if (selecting) ontoggle?.();
+	}
+	/** The phone's own long-press menu (open link, save image) would cover the selection. */
+	function oncontextmenu(e: Event) {
+		if (onlongpress) e.preventDefault();
+	}
 	const selecting = $derived(selected !== null);
 
 	const title = $derived(book.title || t('library.untitled'));
@@ -87,8 +132,15 @@
 		type={selecting ? 'button' : undefined}
 		role={selecting ? 'checkbox' : undefined}
 		aria-checked={selecting ? !!selected : undefined}
-		onclick={selecting ? ontoggle : undefined}
-		class="group relative flex w-full min-w-0 flex-col gap-2 text-left"
+		{onclick}
+		{onpointerdown}
+		{onpointermove}
+		onpointerup={cancelHold}
+		onpointercancel={cancelHold}
+		onpointerleave={cancelHold}
+		{oncontextmenu}
+		draggable="false"
+		class="group relative flex w-full min-w-0 touch-manipulation flex-col gap-2 text-left select-none [-webkit-touch-callout:none]"
 	>
 		<BookCover
 			{book}
@@ -114,9 +166,16 @@
 		type={selecting ? 'button' : undefined}
 		role={selecting ? 'checkbox' : undefined}
 		aria-checked={selecting ? !!selected : undefined}
-		onclick={selecting ? ontoggle : undefined}
+		{onclick}
+		{onpointerdown}
+		{onpointermove}
+		onpointerup={cancelHold}
+		onpointercancel={cancelHold}
+		onpointerleave={cancelHold}
+		{oncontextmenu}
+		draggable="false"
 		class={cn(
-			'flex w-full items-center gap-4 rounded-lg border border-border bg-card p-3 text-left transition-colors hover:bg-accent/50',
+			'flex w-full touch-manipulation items-center gap-4 rounded-lg border border-border bg-card p-3 text-left transition-colors select-none [-webkit-touch-callout:none] hover:bg-accent/50',
 			selected && 'border-primary'
 		)}
 	>

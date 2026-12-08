@@ -395,6 +395,9 @@
 							{view}
 							selected={selection ? selection.has(book.id) : null}
 							ontoggle={() => toggleSelected(book.id)}
+							onlongpress={() => {
+								if (!selection) selection = new Set([book.id]);
+							}}
 						/>
 					</li>
 				{/each}
