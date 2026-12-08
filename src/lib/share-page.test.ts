@@ -57,7 +57,7 @@ describe('parseShareInput', () => {
 					description: 'A <b>bold</b><br>tale',
 					coverUrl: 'http://insecure.example/c.jpg',
 					price: 99000,
-					note: 'secret'
+					password: 'secret'
 				},
 				{ title: '   ' },
 				{ title: 'B', coverHash: 'not-a-hash', coverUrl: 'https://ok.example/b.jpg' }
@@ -78,6 +78,29 @@ describe('parseShareInput', () => {
 			cover: null
 		});
 		expect(p.books[1]!.cover).toBe('https://ok.example/b.jpg');
+		const own = parseShareInput({
+			name: 'x',
+			books: [
+				{
+					title: 'a',
+					tags: ['kids', ''],
+					labels: [
+						{ name: 'Shelf', values: ['Top'] },
+						{ name: 'Empty', values: [] }
+					],
+					reading: 'finished',
+					price: 'Rp 120.000',
+					note: 'Signed copy'
+				}
+			]
+		}).books[0]!;
+		expect(own).toMatchObject({
+			tags: ['kids'],
+			labels: [{ name: 'Shelf', values: ['Top'] }],
+			reading: 'finished',
+			price: 'Rp 120.000',
+			note: 'Signed copy'
+		});
 		expect(JSON.stringify(p)).not.toContain('secret');
 		expect(() => parseShareInput({ name: '', books: [] })).toThrow(/name/);
 	});

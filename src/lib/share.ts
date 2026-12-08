@@ -2,8 +2,22 @@ import type { Book } from '#lib/db/schema.js';
 import { db } from '#lib/db/schema.js';
 import { filterBooks, sortBooks } from '#lib/library.js';
 import { resizeImage } from '#lib/images.js';
-import { setCollectionShare, type Collection, type CollectionShare } from '#lib/collections.js';
-import { SHARE_LIMITS, sha256Hex, type ShareBookInput, type ShareInput } from '#lib/share-page.js';
+import {
+	setCollectionShare,
+	type Collection,
+	type CollectionShare,
+	type ShareOptions
+} from '#lib/collections.js';
+import { listLabels, listLabelValues } from '#lib/db/labels.js';
+import { formatPrice } from '#lib/i18n/index.svelte.js';
+import {
+	DEFAULT_SHARE_FIELDS,
+	SHARE_LIMITS,
+	sha256Hex,
+	type ShareBookInput,
+	type ShareField,
+	type ShareInput
+} from '#lib/share-page.js';
 
 /** The books a collection's saved view matches, in its order. */
 export function collectionBooks(c: Collection, books: Book[]): Book[] {
@@ -42,10 +56,31 @@ interface Prepared {
 	covers: Map<string, string>;
 }
 
-async function shareBook(b: Book, covers: Map<string, string>): Promise<ShareBookInput> {
+/** Label and value names, for books' label ids. */
+interface Names {
+	labels: Map<string, string>;
+	values: Map<string, string>;
+}
+
+/** Compares choices regardless of the order they were ticked in. */
+export function optionsKey(o: ShareOptions): string {
+	return JSON.stringify([[...o.fields].sort(), [...o.labelIds].sort()]);
+}
+
+export function shareOptions(c: Collection): ShareOptions {
+	return c.shareFields ?? { fields: [...DEFAULT_SHARE_FIELDS], labelIds: [] };
+}
+
+async function shareBook(
+	b: Book,
+	covers: Map<string, string>,
+	opts: ShareOptions,
+	names: Names
+): Promise<ShareBookInput> {
+	const on = new Set<ShareField>(opts.fields);
 	let coverHash: string | null = null;
 	try {
-		const blob = await localCover(b);
+		const blob = on.has('cover') ? await localCover(b) : null;
 		if (blob) {
 			const small = await resizeImage(blob, COVER_MAX, 0.75);
 			if (small.size <= SHARE_LIMITS.cover) {
@@ -57,18 +92,35 @@ async function shareBook(b: Book, covers: Map<string, string>): Promise<ShareBoo
 	} catch {
 		// no picture rather than no page
 	}
-	return {
-		title: b.title,
-		subtitle: b.subtitle,
-		authors: b.authors,
-		publisher: b.publisher,
-		year: /^\d{4}/.exec(b.publishedDate)?.[0] ?? '',
-		pages: b.pageCount,
-		isbn: b.isbn13 ?? b.isbn10,
-		description: b.description,
-		coverHash,
-		coverUrl: coverHash ? null : b.coverUrl
-	};
+	// Only what the owner ticked leaves the device.
+	const out: ShareBookInput = { title: b.title };
+	if (on.has('subtitle')) out.subtitle = b.subtitle;
+	if (on.has('authors')) out.authors = b.authors;
+	if (on.has('publisher')) out.publisher = b.publisher;
+	if (on.has('year')) out.year = /^\d{4}/.exec(b.publishedDate)?.[0] ?? '';
+	if (on.has('pages')) out.pages = b.pageCount;
+	if (on.has('isbn')) out.isbn = b.isbn13 ?? b.isbn10;
+	if (on.has('description')) out.description = b.description;
+	if (on.has('language')) out.language = b.language;
+	if (on.has('tags')) out.tags = b.tags;
+	if (on.has('labels'))
+		out.labels = opts.labelIds
+			.filter((id) => names.labels.has(id) && b.labels[id]?.length)
+			.map((id) => ({
+				name: names.labels.get(id)!,
+				values: b.labels[id]!.map((v) => names.values.get(v)).filter((v): v is string => !!v)
+			}));
+	if (on.has('reading'))
+		out.reading =
+			b.readingStatus === 'reading' || b.readingStatus === 'finished' ? b.readingStatus : '';
+	if (on.has('price') && b.price !== null) out.price = formatPrice(b.price, b.currency);
+	if (on.has('purchaseDate') && b.purchaseDate) out.purchaseDate = b.purchaseDate;
+	if (on.has('note')) out.note = b.note;
+	if (on.has('cover')) {
+		out.coverHash = coverHash;
+		out.coverUrl = coverHash ? null : b.coverUrl;
+	}
+	return out;
 }
 
 /**
@@ -85,9 +137,17 @@ export async function prepareShare(
 		.slice(0, SHARE_LIMITS.books);
 	const covers = new Map<string, string>();
 	const out: ShareBookInput[] = [];
+	const opts = shareOptions(c);
+	const names: Names = { labels: new Map(), values: new Map() };
+	if (opts.fields.includes('labels') && opts.labelIds.length) {
+		for (const l of await listLabels()) names.labels.set(l.id, l.name);
+		for (const v of await listLabelValues()) names.values.set(v.id, v.name);
+	}
 	// A few at a time: each cover is decoded and re-encoded.
 	for (let i = 0; i < list.length; i += 8) {
-		out.push(...(await Promise.all(list.slice(i, i + 8).map((b) => shareBook(b, covers)))));
+		out.push(
+			...(await Promise.all(list.slice(i, i + 8).map((b) => shareBook(b, covers, opts, names))))
+		);
 	}
 	return { input: { name: c.name, locale: locale === 'id' ? 'id' : 'en', books: out }, covers };
 }
@@ -186,6 +246,7 @@ export async function publishCollection(
 		missing = (r.missing as string[]) ?? [];
 	}
 	share.pending = missing.length;
+	share.options = optionsKey(shareOptions(c));
 	// Kept before the covers go up: the token must survive a failed upload.
 	await setCollectionShare(c.id, share);
 	try {

@@ -1,5 +1,6 @@
 import { getSetting, setSetting } from '#lib/db/settings.js';
 import { NO_FILTERS, type LibraryQuery, type SortKey } from '#lib/library.js';
+import type { ShareField } from '#lib/share-page.js';
 
 /** The library's filters, without the search text and sort. */
 export type FilterSet = Omit<LibraryQuery, 'text' | 'sort' | 'dir'>;
@@ -19,6 +20,14 @@ export interface Collection extends LibraryView {
 	createdAt: number;
 	/** Set while the collection has a public, view-only page (see share.ts). */
 	share?: CollectionShare | null;
+	/** What its shared page shows (default: DEFAULT_SHARE_FIELDS, no labels). */
+	shareFields?: ShareOptions;
+}
+
+export interface ShareOptions {
+	fields: ShareField[];
+	/** Labels (by id) shown when 'labels' is among the fields. */
+	labelIds: string[];
 }
 
 export interface CollectionShare {
@@ -29,6 +38,8 @@ export interface CollectionShare {
 	updatedAt: number;
 	/** How many books the page shows. */
 	count: number;
+	/** The choices (ShareOptions, as optionsKey) the page was last published with. */
+	options?: string;
 	/** Covers not uploaded yet (the day's limit was reached, or the connection dropped). */
 	pending?: number;
 }
@@ -108,6 +119,22 @@ export async function restoreCollection(c: Collection, at: number): Promise<void
 	await write(list);
 }
 
-export async function setCollectionShare(id: string, share: CollectionShare | null): Promise<void> {
-	await write((await listCollections()).map((c) => (c.id === id ? { ...c, share } : c)));
+export function setCollectionShare(id: string, share: CollectionShare | null): Promise<void> {
+	return inTurn(async () => {
+		await write((await listCollections()).map((c) => (c.id === id ? { ...c, share } : c)));
+	});
+}
+
+/** Changes one after another: each reads what the one before wrote. */
+let queue: Promise<unknown> = Promise.resolve();
+function inTurn<T>(fn: () => Promise<T>): Promise<T> {
+	const run = queue.then(fn, fn);
+	queue = run.catch(() => {});
+	return run;
+}
+
+export function setShareOptions(id: string, shareFields: ShareOptions): Promise<void> {
+	return inTurn(async () => {
+		await write((await listCollections()).map((c) => (c.id === id ? { ...c, shareFields } : c)));
+	});
 }

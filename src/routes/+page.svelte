@@ -1,6 +1,18 @@
+<script lang="ts" module>
+	import type { LibraryView as View } from '#lib/collections.js';
+
+	/**
+	 * The library as last left: search, filters, open collection and scroll. Opening a book
+	 * and coming back (its Back button, or Save after editing) are new navigations, so
+	 * SvelteKit's snapshot does not cover them; this does, for this session.
+	 */
+	let remembered: (View & { appliedId: string | null; scrollY: number }) | null = null;
+</script>
+
 <script lang="ts">
 	import InstallButton from '#lib/components/InstallButton.svelte';
-	import { goto } from '$app/navigation';
+	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
+	import { tick } from 'svelte';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Search from '@lucide/svelte/icons/search';
@@ -321,6 +333,37 @@
 	}
 
 	/** Coming back from a book keeps the search, filters, sort and open collection. */
+	beforeNavigate(({ to }) => {
+		if (to?.url.pathname === '/') return;
+		remembered = {
+			...($state.snapshot(currentView) as LibraryView),
+			appliedId,
+			scrollY: window.scrollY
+		};
+	});
+
+	/** Where to scroll once the books are on screen. */
+	let pendingScroll = $state<number | null>(null);
+	afterNavigate(({ from, type }) => {
+		const r = remembered;
+		if (!r) return;
+		// Back from a book or its edit page (Back button, Save, or the back gesture).
+		const fromBook = from?.url.pathname.startsWith('/book/');
+		if (!fromBook && type !== 'popstate') return;
+		text = r.text;
+		filters = { ...NO_FILTERS, ...r.filters };
+		sort = r.sort;
+		dir = r.dir;
+		appliedId = r.appliedId;
+		pendingScroll = r.scrollY;
+	});
+	$effect(() => {
+		if (!loaded || pendingScroll === null) return;
+		const y = pendingScroll;
+		pendingScroll = null;
+		void tick().then(() => requestAnimationFrame(() => window.scrollTo({ top: y })));
+	});
+
 	export const snapshot: Snapshot<LibraryView & { appliedId: string | null }> = {
 		capture: () => ({ ...($state.snapshot(currentView) as LibraryView), appliedId }),
 		restore: (v) => {

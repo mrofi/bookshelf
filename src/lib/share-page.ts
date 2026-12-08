@@ -37,7 +37,47 @@ export interface ShareBookInput {
 	description?: string;
 	coverHash?: string | null;
 	coverUrl?: string | null;
+	/** Sent only when the owner chose to show them (see SHARE_FIELDS). */
+	language?: string;
+	tags?: string[];
+	labels?: { name: string; values: string[] }[];
+	reading?: 'reading' | 'finished' | '';
+	/** Already formatted, e.g. "Rp 120.000". */
+	price?: string;
+	purchaseDate?: string;
+	note?: string;
 }
+
+/** What the owner can choose to show; the title is always shown. */
+export const SHARE_FIELDS = [
+	'cover',
+	'authors',
+	'subtitle',
+	'description',
+	'publisher',
+	'year',
+	'pages',
+	'isbn',
+	'language',
+	'tags',
+	'labels',
+	'reading',
+	'price',
+	'purchaseDate',
+	'note'
+] as const;
+export type ShareField = (typeof SHARE_FIELDS)[number];
+/** Shown unless the owner changes it: catalogue details only, nothing personal. */
+export const DEFAULT_SHARE_FIELDS: ShareField[] = [
+	'cover',
+	'authors',
+	'subtitle',
+	'description',
+	'publisher',
+	'year',
+	'pages',
+	'isbn'
+];
 
 export interface ShareInput {
 	name: string;
@@ -57,6 +97,13 @@ export interface SharedBook {
 	description: string;
 	/** 'k:<hash>' for an uploaded image (served at /s/<id>/c/<hash>), or an https URL. */
 	cover: string | null;
+	language?: string;
+	tags?: string[];
+	labels?: { name: string; values: string[] }[];
+	reading?: 'reading' | 'finished' | '';
+	price?: string;
+	purchaseDate?: string;
+	note?: string;
 }
 
 export interface StoredShare {
@@ -203,8 +250,33 @@ export function parseShareInput(raw: unknown): ParsedShare {
 				typeof b.description === 'string' ? b.description.replace(/<[^>]*>/g, ' ') : '',
 				SHARE_LIMITS.description
 			),
-			cover
+			cover,
+			language: clip(b.language, 40),
+			tags: (Array.isArray(b.tags) ? b.tags : [])
+				.map((x) => clip(x, 60))
+				.filter(Boolean)
+				.slice(0, 30),
+			labels: (Array.isArray(b.labels) ? b.labels : [])
+				.map((l) => ({
+					name: clip(l?.name, 60),
+					values: (Array.isArray(l?.values) ? l.values : [])
+						.map((v) => clip(v, 80))
+						.filter(Boolean)
+						.slice(0, 20)
+				}))
+				.filter((l) => l.name && l.values.length)
+				.slice(0, 20),
+			reading: b.reading === 'reading' || b.reading === 'finished' ? b.reading : '',
+			price: clip(b.price, 40),
+			purchaseDate: clip(b.purchaseDate, 20),
+			note: clip(b.note, SHARE_LIMITS.description)
 		});
+		// Optional fields left out when empty: smaller pages to store.
+		const last = books[books.length - 1]! as unknown as Record<string, unknown>;
+		for (const k of ['language', 'tags', 'labels', 'reading', 'price', 'purchaseDate', 'note']) {
+			const v = last[k];
+			if (v === '' || (Array.isArray(v) && v.length === 0)) delete last[k];
+		}
 	}
 	return { name, locale: input.locale === 'id' ? 'id' : 'en', books };
 }
@@ -433,7 +505,15 @@ const WORDS = {
 		close: 'Close',
 		empty: 'This collection has no books yet.',
 		missingTitle: 'This link no longer works',
-		missingBody: 'The collection was unshared, or the link is mistyped.'
+		missingBody: 'The collection was unshared, or the link is mistyped.',
+		home: 'Open Bookshelf',
+		terms: 'Sharing terms',
+		reading: 'Reading',
+		finished: 'Finished',
+		price: 'Price',
+		bought: 'Bought',
+		note: 'Note',
+		language: 'Language'
 	},
 	id: {
 		books: (n: number) => `${n} buku`,
@@ -444,7 +524,15 @@ const WORDS = {
 		close: 'Tutup',
 		empty: 'Folder ini belum berisi buku.',
 		missingTitle: 'Tautan ini tidak berlaku lagi',
-		missingBody: 'Folder sudah tidak dibagikan, atau tautannya salah ketik.'
+		missingBody: 'Folder sudah tidak dibagikan, atau tautannya salah ketik.',
+		home: 'Buka Bookshelf',
+		terms: 'Ketentuan berbagi',
+		reading: 'Sedang dibaca',
+		finished: 'Selesai',
+		price: 'Harga',
+		bought: 'Dibeli',
+		note: 'Catatan',
+		language: 'Bahasa'
 	}
 };
 
@@ -515,6 +603,11 @@ a.book{color:inherit;text-decoration:none;display:block}
 .x{position:absolute;top:8px;right:12px;color:var(--muted);text-decoration:none;font-size:14px;padding:6px}
 .shade{position:absolute;inset:0;z-index:-1}
 footer{margin-top:40px;color:var(--muted);font-size:12px}
+footer a,.top a{color:var(--accent);text-decoration:none}
+.top{margin:-8px 0 20px;font-size:14px;font-weight:600}
+.rb{position:absolute;top:6px;left:6px;z-index:1;padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--bg);font-size:11px;font-weight:600}
+.tags{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:4px}
+.tags span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted)}
 .empty{color:var(--muted)}
 `;
 
@@ -538,7 +631,7 @@ export function renderSharePage(s: StoredShare, id: string, origin: string): str
 	const cards = s.books
 		.map(
 			(b, i) =>
-				`<li><a class="book" href="#b${i}"><span class="cv">${coverHtml(b, id, origin)}</span><span class="t">${escapeHtml(b.title)}</span><span class="a">${escapeHtml(b.authors.join(', '))}</span></a></li>`
+				`<li><a class="book" href="#b${i}"><span class="cv">${coverHtml(b, id, origin)}${b.reading ? `<span class="rb">${b.reading === 'reading' ? w.reading : w.finished}</span>` : ''}</span><span class="t">${escapeHtml(b.title)}</span><span class="a">${escapeHtml(b.authors.join(', '))}</span></a></li>`
 		)
 		.join('');
 	const details = s.books
@@ -547,15 +640,43 @@ export function renderSharePage(s: StoredShare, id: string, origin: string): str
 				b.publisher,
 				b.year,
 				b.pages ? w.pages(b.pages) : '',
-				b.isbn ? `ISBN ${b.isbn}` : ''
+				b.isbn ? `ISBN ${b.isbn}` : '',
+				b.language ? `${w.language}: ${b.language}` : ''
 			]
 				.filter(Boolean)
 				.join(' · ');
-			return `<section class="d" id="b${i}" aria-label="${escapeHtml(b.title)}"><a class="shade" href="#_" aria-label="${w.close}"></a><div><a class="x" href="#_">${w.close} ✕</a><span class="cv">${coverHtml(b, id, origin)}</span><span><h2>${escapeHtml(b.title)}</h2>${b.subtitle ? `<p class="sub">${escapeHtml(b.subtitle)}</p>` : ''}${b.authors.length ? `<p class="by">${escapeHtml(b.authors.join(', '))}</p>` : ''}${meta ? `<p class="meta">${escapeHtml(meta)}</p>` : ''}${b.description ? `<p class="desc">${escapeHtml(b.description)}</p>` : ''}</span></div></section>`;
+			const own = [
+				b.reading ? (b.reading === 'reading' ? w.reading : w.finished) : '',
+				b.price ? `${w.price}: ${b.price}` : '',
+				b.purchaseDate ? `${w.bought}: ${b.purchaseDate}` : ''
+			]
+				.filter(Boolean)
+				.join(' · ');
+			const labels = (b.labels ?? [])
+				.map(
+					(l) =>
+						`<p class="meta"><b>${escapeHtml(l.name)}:</b> ${escapeHtml(l.values.join(', '))}</p>`
+				)
+				.join('');
+			const tags = b.tags?.length
+				? `<p class="tags">${b.tags.map((x) => `<span>#${escapeHtml(x)}</span>`).join('')}</p>`
+				: '';
+			const parts = [
+				`<h2>${escapeHtml(b.title)}</h2>`,
+				b.subtitle ? `<p class="sub">${escapeHtml(b.subtitle)}</p>` : '',
+				b.authors.length ? `<p class="by">${escapeHtml(b.authors.join(', '))}</p>` : '',
+				meta ? `<p class="meta">${escapeHtml(meta)}</p>` : '',
+				own ? `<p class="meta">${escapeHtml(own)}</p>` : '',
+				labels,
+				tags,
+				b.description ? `<p class="desc">${escapeHtml(b.description)}</p>` : '',
+				b.note ? `<p class="desc"><b>${w.note}:</b> ${escapeHtml(b.note)}</p>` : ''
+			].join('');
+			return `<section class="d" id="b${i}" aria-label="${escapeHtml(b.title)}"><a class="shade" href="#_" aria-label="${w.close}"></a><div><a class="x" href="#_">${w.close} ✕</a><span class="cv">${coverHtml(b, id, origin)}</span><span>${parts}</span></div></section>`;
 		})
 		.join('');
 	const updated = new Date(s.updatedAt).toISOString().slice(0, 10);
-	const body = `<p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<ul>${cards}</ul>${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly}</footer>`;
+	const body = `<nav class="top"><a href="/">← ${w.home}</a></nav><p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<ul>${cards}</ul>${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly} · <a href="/terms">${w.terms}</a> · <a href="/">${w.home}</a></footer>`;
 	return pageShell(s.locale, head, body);
 }
 

@@ -18,6 +18,13 @@
 	import ExternalLink from '@lucide/svelte/icons/external-link';
 	import RefreshCw from '@lucide/svelte/icons/refresh-cw';
 	import LinkIcon from '@lucide/svelte/icons/link';
+	import { Checkbox } from '#lib/components/ui/checkbox/index.js';
+	import { live } from '#lib/db/live.svelte.js';
+	import { listLabels } from '#lib/db/labels.js';
+	import type { Label } from '#lib/db/schema.js';
+	import { setShareOptions, type ShareOptions } from '#lib/collections.js';
+	import { shareOptions, optionsKey } from '#lib/share.js';
+	import type { ShareField } from '#lib/share-page.js';
 
 	let {
 		open = $bindable(false),
@@ -35,6 +42,59 @@
 
 	const share = $derived(collection?.share ?? null);
 	const count = $derived(collection ? collectionBooks(collection, books).length : 0);
+	const labels = live<Label[]>(listLabels, []);
+	/** Edited here and saved as you tick, so quick taps never undo each other. */
+	let options = $state<ShareOptions | null>(null);
+	let optionsFor = '';
+	$effect(() => {
+		const c = collection;
+		if (!c) return;
+		// Fresh from the collection when the dialog opens or switches collection.
+		if (!open || optionsFor === c.id) return;
+		optionsFor = c.id;
+		options = shareOptions(c);
+	});
+	$effect(() => {
+		if (!open) optionsFor = '';
+	});
+	/** The page was published with other choices: Update page applies these. */
+	const optionsChanged = $derived(
+		!!share && !!options && (share.options ?? '') !== optionsKey(options)
+	);
+
+	/** Catalogue details first, then what is about your own copy. */
+	const CATALOGUE: ShareField[] = [
+		'cover',
+		'authors',
+		'subtitle',
+		'description',
+		'publisher',
+		'year',
+		'pages',
+		'isbn',
+		'language'
+	];
+	const PERSONAL: ShareField[] = ['reading', 'tags', 'price', 'purchaseDate', 'note'];
+
+	function saveOptions(next: ShareOptions) {
+		if (!collection) return;
+		// 'labels' is on exactly when some label is chosen.
+		const fields: ShareField[] = next.fields.filter((f) => f !== 'labels');
+		if (next.labelIds.length) fields.push('labels');
+		options = { fields, labelIds: next.labelIds };
+		void setShareOptions(collection.id, $state.snapshot(options));
+	}
+	function toggleField(f: ShareField, on: boolean) {
+		if (!options) return;
+		const fields = options.fields.filter((x) => x !== f);
+		saveOptions({ ...options, fields: on ? [...fields, f] : fields });
+	}
+	function toggleLabel(id: string, on: boolean) {
+		if (!options) return;
+		const ids = options.labelIds.filter((x) => x !== id);
+		saveOptions({ ...options, labelIds: on ? [...ids, id] : ids });
+	}
+
 	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 
 	function failure(e: unknown): string {
@@ -59,9 +119,14 @@
 		busy = 'publish';
 		try {
 			const wasShared = !!collection.share;
-			await publishCollection(collection, books, i18n.locale, (done, total) => {
-				progress = total > 0 ? { done, total } : null;
-			});
+			await publishCollection(
+				options ? { ...collection, shareFields: $state.snapshot(options) } : collection,
+				books,
+				i18n.locale,
+				(done, total) => {
+					progress = total > 0 ? { done, total } : null;
+				}
+			);
 			toast.success(wasShared ? t('share.updated') : t('share.created'));
 		} catch (e) {
 			toast.error(failure(e), { duration: 10_000 });
@@ -105,8 +170,58 @@
 	}
 </script>
 
+{#snippet fieldsChoice()}
+	{#if options}
+		<details class="group rounded-md border px-3 py-2" open={!share}>
+			<summary class="cursor-pointer text-sm font-medium select-none">
+				{t('share.fields.title')}
+			</summary>
+			<div class="mt-2 flex flex-col gap-3 text-sm">
+				<p class="text-xs text-muted-foreground">{t('share.fields.always')}</p>
+				{@render group(t('share.fields.catalogue'), CATALOGUE)}
+				{@render group(t('share.fields.personal'), PERSONAL)}
+				{#if labels.value.length}
+					<fieldset class="flex flex-col gap-1.5">
+						<legend class="mb-1 text-xs font-semibold text-muted-foreground">
+							{t('share.fields.labels')}
+						</legend>
+						<div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+							{#each labels.value as l (l.id)}
+								<label class="flex items-center gap-2">
+									<Checkbox
+										checked={options.labelIds.includes(l.id)}
+										onCheckedChange={(v) => toggleLabel(l.id, v === true)}
+									/>
+									<span class="min-w-0 truncate">{l.name}</span>
+								</label>
+							{/each}
+						</div>
+					</fieldset>
+				{/if}
+			</div>
+		</details>
+	{/if}
+{/snippet}
+
+{#snippet group(title: string, fields: ShareField[])}
+	<fieldset class="flex flex-col gap-1.5">
+		<legend class="mb-1 text-xs font-semibold text-muted-foreground">{title}</legend>
+		<div class="grid grid-cols-2 gap-x-3 gap-y-1.5">
+			{#each fields as f (f)}
+				<label class="flex items-center gap-2">
+					<Checkbox
+						checked={options!.fields.includes(f)}
+						onCheckedChange={(v) => toggleField(f, v === true)}
+					/>
+					<span>{t(`share.fields.${f}`)}</span>
+				</label>
+			{/each}
+		</div>
+	</fieldset>
+{/snippet}
+
 <Dialog.Root bind:open>
-	<Dialog.Content class="sm:max-w-md">
+	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-md">
 		{#if collection}
 			<Dialog.Header>
 				<Dialog.Title>{t('share.title', { name: collection.name })}</Dialog.Title>
@@ -155,6 +270,10 @@
 					{#if unsaved}
 						<p class="text-xs text-muted-foreground">{t('share.unsaved')}</p>
 					{/if}
+					{@render fieldsChoice()}
+					{#if optionsChanged}
+						<p class="text-xs font-medium">{t('share.fields.changed')}</p>
+					{/if}
 				</div>
 				<Dialog.Footer class="gap-2 sm:justify-between">
 					{#if confirmStop}
@@ -190,6 +309,18 @@
 				{#if unsaved}
 					<p class="text-xs text-muted-foreground">{t('share.unsaved')}</p>
 				{/if}
+				{@render fieldsChoice()}
+				<p class="text-xs text-muted-foreground">
+					{t('share.agree')}
+					<a
+						href="/terms"
+						target="_blank"
+						rel="noopener"
+						class="font-medium text-primary underline underline-offset-2"
+					>
+						{t('share.terms')}
+					</a>.
+				</p>
 				<Dialog.Footer>
 					<Button disabled={!!busy || count === 0} onclick={publish}>
 						<LinkIcon />{busy === 'publish' ? t('share.creating') : t('share.create')}
