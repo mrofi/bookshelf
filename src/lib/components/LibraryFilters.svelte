@@ -6,10 +6,13 @@
 	import { parsePrice } from '#lib/currencies.js';
 	import { i18n, t } from '#lib/i18n/index.svelte.js';
 	import type { Label, LabelValue } from '#lib/db/schema.js';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import type { Person } from '#lib/people.js';
 	import {
 		filterCount,
 		MISSING_FIELDS,
 		NO_FILTERS,
+		NO_OWNER,
 		READING_STATES,
 		type Facet,
 		type LibraryFacets,
@@ -21,11 +24,16 @@
 	let {
 		labels,
 		values,
+		people = [],
+		me,
 		facets,
 		filters = $bindable()
 	}: {
 		labels: Label[];
 		values: LabelValue[];
+		people?: Person[];
+		/** Listed first, as "My books". */
+		me?: Person;
 		facets: LibraryFacets;
 		filters: Filters;
 	} = $props();
@@ -53,6 +61,15 @@
 				)
 			}))
 			.filter((g) => g.values.length > 0)
+	);
+
+	/** You first, then everyone else, then books that belong to no one. */
+	const owners = $derived(
+		[
+			...(me ? [{ id: me.id, name: `${me.name} (${t('profile.isYou')})`, person: me }] : []),
+			...people.filter((p) => p.id !== me?.id).map((p) => ({ id: p.id, name: p.name, person: p })),
+			{ id: NO_OWNER, name: t('library.filters.noOwner'), person: null }
+		].filter((o) => (facets.owners.get(o.id) ?? 0) > 0 || filters.owners.includes(o.id))
 	);
 
 	// Range inputs keep their own text so half-typed numbers aren't rewritten.
@@ -143,6 +160,27 @@
 		<Checkbox checked={filters.incomplete} onCheckedChange={(v) => set('incomplete', v === true)} />
 		{t('library.filters.incomplete')}
 	</label>
+
+	{#if people.length && owners.length}
+		<section class="flex flex-col gap-2">
+			{@render heading(t('library.filters.owner'))}
+			<div class="flex flex-wrap gap-2">
+				{#each owners as o (o.id)}
+					{@const on = filters.owners.includes(o.id)}
+					<button
+						type="button"
+						aria-pressed={on}
+						onclick={() => set('owners', toggle(filters.owners, o.id))}
+					>
+						<Badge variant={on ? 'default' : 'outline'} class="h-7 gap-1.5 pr-3 pl-0.5 text-sm">
+							<PersonAvatar avatar={o.person?.avatar} class="size-6" />
+							{o.name}<span class="opacity-60">{facets.owners.get(o.id) ?? 0}</span>
+						</Badge>
+					</button>
+				{/each}
+			</div>
+		</section>
+	{/if}
 
 	<section class="flex flex-col gap-2">
 		{@render heading(t('library.filters.reading'))}

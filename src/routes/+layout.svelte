@@ -4,6 +4,8 @@
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
 	import AppNav from '#lib/components/AppNav.svelte';
 	import UpdatePrompt from '#lib/components/UpdatePrompt.svelte';
+	import ProfilePrompt from '#lib/components/ProfilePrompt.svelte';
+	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
 	import { skipStartTiming } from '#lib/start-timing.js';
@@ -57,3 +59,5 @@
 
 <Toaster />
 <UpdatePrompt />
+<!-- Not on the terms page: visitors from a shared page read it without using the app. -->
+{#if !page.url.pathname.startsWith('/terms')}<ProfilePrompt />{/if}

@@ -12,6 +12,8 @@
 	import { Label as FieldLabel } from '#lib/components/ui/label/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
 	import LabelPicker from '#lib/components/LabelPicker.svelte';
+	import OwnerPicker from '#lib/components/OwnerPicker.svelte';
+	import { listPeople, type Person } from '#lib/people.js';
 	import TagInput from '#lib/components/TagInput.svelte';
 	import PriceInput from '#lib/components/PriceInput.svelte';
 	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
@@ -54,6 +56,7 @@
 	const labels = live<Label[]>(() => listLabels(), []);
 	const labelValues = live<LabelValue[]>(() => listLabelValues(), []);
 	const tagSuggestions = live<string[]>(() => allTags(), []);
+	const people = live<Person[]>(listPeople, []);
 
 	interface Draft {
 		isbn: string;
@@ -71,6 +74,7 @@
 		labels: Record<string, string[]>;
 		tags: string[];
 		note: string;
+		ownerId: string | null;
 	}
 
 	function toDraft(b: Book): Draft {
@@ -89,7 +93,8 @@
 			purchaseDate: b.purchaseDate ?? '',
 			labels: structuredClone($state.snapshot(b.labels)),
 			tags: [...b.tags],
-			note: b.note
+			note: b.note,
+			ownerId: b.ownerId ?? null
 		};
 	}
 
@@ -221,6 +226,7 @@
 		if (d.currency !== o.currency) patch.currency = d.currency;
 		if (d.purchaseDate !== o.purchaseDate) patch.purchaseDate = d.purchaseDate || null;
 		if (!sameJson(d.labels, o.labels)) patch.labels = d.labels;
+		if (d.ownerId !== o.ownerId) patch.ownerId = d.ownerId;
 		if (!sameJson(d.tags, o.tags)) patch.tags = normalizeTags(d.tags);
 		if (d.note !== o.note) patch.note = d.note;
 
@@ -397,6 +403,16 @@
 				<FieldLabel for="purchased">{t('book.purchaseDate')}</FieldLabel>
 				<Input id="purchased" type="date" bind:value={draft.purchaseDate} />
 			</div>
+
+			{#if people.value.length}
+				<OwnerPicker
+					people={people.value}
+					value={draft.ownerId}
+					onchange={(id) => {
+						if (draft) draft.ownerId = id;
+					}}
+				/>
+			{/if}
 
 			{#each labels.value as label (label.id)}
 				<LabelPicker

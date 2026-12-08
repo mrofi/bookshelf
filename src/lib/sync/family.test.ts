@@ -9,6 +9,7 @@ import {
 	renameCollection
 } from '#lib/collections.js';
 import { NO_FILTERS } from '#lib/library.js';
+import { addPerson, peopleAndMe, randomAvatar, updatePerson } from '#lib/people.js';
 import { handleFamilyRequest, memoryFamilyStore, type BlobStore } from '#lib/family-sync.js';
 import {
 	applyRecords,
@@ -103,6 +104,42 @@ describe('family library', () => {
 		expect(feed.some((r) => r.id === own.id)).toBe(true);
 		// Records B took from the family are not sent back.
 		expect(family.pending).toBe(0);
+	});
+
+	it('shares people and folders a phone had before it joined', async () => {
+		await wipe();
+		// Phone A, before the family exists: a profile, a folder and a book.
+		const dad = await addPerson('Dad', randomAvatar(), { isMe: true });
+		await createCollection('Kids', {
+			text: '',
+			filters: { ...NO_FILTERS },
+			sort: 'title',
+			dir: 'asc'
+		});
+		const book = await createBook({ title: 'Si Kancil' });
+		expect(book.ownerId).toBe(dad.id);
+		await createFamily();
+		await syncNow();
+		const invite = inviteFromHash(new URL(await inviteLink()).hash)!;
+
+		// Phone B has its own profile; joining keeps it and adds the family's people.
+		await leaveFamily();
+		await wipe();
+		const mum = await addPerson('Mum', randomAvatar(), { isMe: true });
+		await joinFamily(invite);
+		await syncNow();
+		const { people, me } = await peopleAndMe();
+		expect(people.map((p) => p.name).sort()).toEqual(['Dad', 'Mum']);
+		expect(me?.id).toBe(mum.id);
+		expect((await listCollections()).map((c) => c.name)).toEqual(['Kids']);
+		expect((await db.books.get(book.id))?.ownerId).toBe(dad.id);
+
+		// A rename on B reaches the family.
+		await updatePerson(dad.id, { name: 'Ayah' });
+		await syncNow();
+		const feed = await server.changes(invite.split('.')[0]!, 0, 100);
+		const rec = feed.find((r) => r.kind === 'person' && r.id === dad.id)!;
+		expect(JSON.parse(rec.data).name).toBe('Ayah');
 	});
 
 	it('keeps collections changed on two phones at once', async () => {

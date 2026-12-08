@@ -29,6 +29,8 @@
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import type { Book } from '#lib/db/schema.js';
 	import BookCard from '#lib/components/BookCard.svelte';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import { peopleAndMe, type Person } from '#lib/people.js';
 	import LibraryFilters, { type Filters } from '#lib/components/LibraryFilters.svelte';
 	import BulkEditSheet from '#lib/components/BulkEditSheet.svelte';
 	import ListChecks from '@lucide/svelte/icons/list-checks';
@@ -83,6 +85,14 @@
 	const labels = live(listLabels, []);
 	const labelValues = live(() => listLabelValues(), []);
 	const tags = live(allTags, [] as string[]);
+	const profile = live(peopleAndMe, {
+		people: [] as Person[],
+		me: undefined as Person | undefined
+	});
+	const people = $derived(profile.value.people);
+	const peopleById = $derived(new Map(people.map((p) => [p.id, p])));
+	/** Owners are only worth showing on the cards when there is more than one person. */
+	const showOwners = $derived(people.length > 1);
 
 	let text = $state('');
 	let sort = $state<SortKey>('added');
@@ -422,8 +432,15 @@
 			<h1 class="font-display text-3xl font-semibold tracking-tight md:text-4xl">
 				{t('library.title')}
 			</h1>
-			<!-- Mobile only; on desktop the option lives in Settings. -->
-			<InstallButton class="md:hidden" />
+			<div class="flex items-center gap-2 md:hidden">
+				<!-- Mobile only; on desktop the option lives in Settings. -->
+				<InstallButton />
+				{#if profile.value.me}
+					<a href="/profile" class="rounded-full" aria-label={t('profile.title')}>
+						<PersonAvatar avatar={profile.value.me.avatar} class="size-9" />
+					</a>
+				{/if}
+			</div>
 		</div>
 		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ''}</p>
 	</header>
@@ -674,6 +691,7 @@
 						<BookCard
 							{book}
 							{view}
+							owner={showOwners && book.ownerId ? peopleById.get(book.ownerId) : undefined}
 							selected={selection ? selection.has(book.id) : null}
 							ontoggle={() => toggleSelected(book.id)}
 							onlongpress={() => {
@@ -758,7 +776,14 @@
 			<Sheet.Title>{t('library.filters.title')}</Sheet.Title>
 			<Sheet.Description>{t('library.filters.description')}</Sheet.Description>
 		</Sheet.Header>
-		<LibraryFilters labels={labels.value} values={labelValues.value} {facets} bind:filters />
+		<LibraryFilters
+			labels={labels.value}
+			values={labelValues.value}
+			{people}
+			me={profile.value.me}
+			{facets}
+			bind:filters
+		/>
 	</Sheet.Content>
 </Sheet.Root>
 
@@ -768,6 +793,7 @@
 	labels={labels.value}
 	values={labelValues.value}
 	tags={tags.value}
+	{people}
 	ondone={() => (selection = null)}
 />
 

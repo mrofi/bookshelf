@@ -78,11 +78,17 @@ carry it) to update the page or stop sharing.
 **Family library** (`src/lib/family-sync.ts`, `src/lib/sync/family.svelte.ts`): Settings →
 Family library starts one, and its invite link (`/family#join=…`, the secret stays in the part
 after `#`, which browsers never send) adds other phones. Each phone keeps the whole library
-offline; changed records (books, photos' details, labels, label values, collections and the
+offline; changed records (books, photos' details, labels, label values, collections, people and the
 default currency) are sent to `/api/family` and kept in a D1 database, newest change winning;
 photos' images go to KV once each. Phones ask for changes when the app opens or comes back to
 the screen, a few seconds after an edit, and every minute while open. AI keys, the app
 language and other phone settings are not shared.
+
+**People and owners** (`src/lib/people.ts`): on first start the app asks who uses the phone (a
+name, and a photo or a random icon); which person that is stays on the phone. Each book has an
+owner (`ownerId`), set to the phone's person when the book is added, changed on the book's edit
+page or for many books at once, and usable as a library filter (so also in collections). People
+without a phone, such as young children, are added under Settings → Profile and people.
 
 ### Hosting
 

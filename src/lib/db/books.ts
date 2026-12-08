@@ -1,6 +1,6 @@
 import { db, type Book } from '#lib/db/schema.js';
 import { authorKey, titleKey } from '#lib/duplicates.js';
-import { getSetting } from '#lib/db/settings.js';
+import { getSetting, PROFILE_SETTING } from '#lib/db/settings.js';
 
 function defined<T extends object>(o: T): Partial<T> {
 	return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
@@ -88,7 +88,12 @@ export async function createBook(partial: Partial<Book> = {}): Promise<Book> {
 	const given = defined(partial);
 	const currency =
 		given.currency !== undefined ? given.currency : await getSetting('defaultCurrency', 'IDR');
-	const book = newBook({ ...given, currency });
+	// New books belong to whoever uses this phone, unless the caller says otherwise.
+	const ownerId =
+		given.ownerId !== undefined
+			? given.ownerId
+			: (await getSetting<string>(PROFILE_SETTING, '')) || null;
+	const book = newBook({ ...given, currency, ownerId });
 	await db.books.add(book);
 	return book;
 }

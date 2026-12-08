@@ -26,7 +26,13 @@ export interface LibraryQuery {
 	missing: MissingField[];
 	/** Any of these reading states. */
 	reading: ReadingStatus[];
+	/** Any of these owners (person ids; NO_OWNER for books that belong to no one). */
+	owners: string[];
 }
+
+/** In `owners`: books that belong to no one. */
+export const NO_OWNER = 'none';
+const ownerOf = (b: Book) => b.ownerId || NO_OWNER;
 
 export const READING_STATES = ['reading', 'finished', 'none'] as const satisfies ReadingStatus[];
 
@@ -58,7 +64,8 @@ export const NO_FILTERS = {
 	yearMin: null,
 	yearMax: null,
 	missing: [],
-	reading: []
+	reading: [],
+	owners: []
 } satisfies Omit<LibraryQuery, 'sort' | 'dir'>;
 
 /** How many filters are on (not counting the search text). */
@@ -73,7 +80,8 @@ export function filterCount(q: LibraryQuery): number {
 		(q.priceMin !== null || q.priceMax !== null ? 1 : 0) +
 		(q.yearMin !== null || q.yearMax !== null ? 1 : 0) +
 		q.missing.length +
-		q.reading.length
+		q.reading.length +
+		q.owners.length
 	);
 }
 
@@ -166,6 +174,13 @@ export function libraryFacets(
 		tags: keep(facet(shown.map((b) => b.tags)), q.tags),
 		/** label value id → books shown that have it. */
 		labelValues,
+		/** Owner (person id or NO_OWNER) → books the other filters leave with them. */
+		owners: (() => {
+			const m = new Map<string, number>();
+			for (const b of filterBooks(books, { ...q, owners: [] }))
+				m.set(ownerOf(b), (m.get(ownerOf(b)) ?? 0) + 1);
+			return m;
+		})(),
 		/** Reading state → books the other filters leave in it. */
 		reading: new Map(
 			READING_STATES.map((r) => [r, filterBooks(books, { ...q, reading: [r] }).length])
@@ -227,6 +242,7 @@ export function filterBooks(books: Book[], q: LibraryQuery): Book[] {
 		}
 		if (q.missing.some((f) => !LACKS[f](b))) return false;
 		if (q.reading.length && !q.reading.includes(b.readingStatus ?? 'none')) return false;
+		if (q.owners.length && !q.owners.includes(ownerOf(b))) return false;
 		return true;
 	});
 }

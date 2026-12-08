@@ -7,6 +7,12 @@
 	import Settings from '@lucide/svelte/icons/settings';
 	import { cn } from '#lib/utils.js';
 	import { t } from '#lib/i18n/index.svelte.js';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import { live } from '#lib/db/live.svelte.js';
+	import { peopleAndMe } from '#lib/people.js';
+
+	const profile = live(peopleAndMe, null);
+	const me = $derived(profile.value?.me);
 
 	const items = [
 		{ href: '/', labelKey: 'nav.library', icon: BookOpen },
@@ -52,6 +58,21 @@
 			</a>
 		{/each}
 	</nav>
+	{#if me}
+		<a
+			href="/profile"
+			aria-current={isActive('/profile') ? 'page' : undefined}
+			class={cn(
+				'mx-3 mt-auto mb-5 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+				isActive('/profile')
+					? 'bg-sidebar-accent text-sidebar-accent-foreground'
+					: 'text-muted-foreground hover:bg-sidebar-accent/60 hover:text-sidebar-foreground'
+			)}
+		>
+			<PersonAvatar avatar={me.avatar} class="size-7" />
+			<span class="truncate">{me.name}</span>
+		</a>
+	{/if}
 </aside>
 
 <!-- Bottom tab bar (below md) -->

@@ -1,6 +1,8 @@
 <script lang="ts">
 	import Users from '@lucide/svelte/icons/users';
 	import { family } from '#lib/sync/family.svelte.js';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import { peopleAndMe } from '#lib/people.js';
 	import AiSettings from '#lib/components/AiSettings.svelte';
 	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { installer } from '#lib/install.svelte.js';
@@ -215,6 +217,8 @@
 		clearDiagnostics();
 		diagText = '';
 	}
+
+	const profile = live(peopleAndMe, null);
 </script>
 
 <div class="flex max-w-2xl flex-col gap-10">
@@ -224,6 +228,15 @@
 		</h1>
 		<p class="text-sm text-muted-foreground">{t('settings.blurb')}</p>
 	</header>
+
+	<section class="flex items-center gap-3 rounded-xl border bg-card p-4">
+		<PersonAvatar avatar={profile.value?.me?.avatar} class="size-10" />
+		<div class="min-w-0 flex-1">
+			<h2 class="truncate font-semibold">{profile.value?.me?.name ?? t('profile.card')}</h2>
+			<p class="text-sm text-muted-foreground">{t('profile.cardBody')}</p>
+		</div>
+		<Button variant="outline" href="/profile">{t('profile.edit')}</Button>
+	</section>
 
 	<section class="flex items-center gap-3 rounded-xl border bg-card p-4">
 		<Users class="size-6 shrink-0 text-primary" />

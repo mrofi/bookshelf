@@ -81,6 +81,45 @@ export const en = {
 		duplicates: 'Duplicates',
 		settings: 'Settings'
 	},
+	profile: {
+		title: 'Profile',
+		back: 'Settings',
+		welcomeTitle: 'Who is using this phone?',
+		welcomeBody:
+			'Choose a name and a picture. They show who each book belongs to, and everyone in a family library sees them.',
+		pickExisting: 'Already in this library? Tap your name:',
+		orNew: 'Or make a new profile:',
+		name: 'Name',
+		namePlaceholder: 'For example Dad',
+		shuffle: 'Another icon',
+		choosePhoto: 'Choose photo',
+		removePhoto: 'Remove photo',
+		photoFailed: 'Could not use that picture.',
+		start: 'Start',
+		save: 'Save',
+		saved: 'Saved.',
+		saveFailed: 'Could not save.',
+		you: 'You',
+		people: 'People',
+		peopleBlurb:
+			'Everyone books can belong to. Add people without their own phone, such as young children, here.',
+		addPerson: 'Add person',
+		addTitle: 'Add a person',
+		editTitle: 'Edit {name}',
+		thisIsMe: 'This is me',
+		isYou: 'you',
+		books: '{count} books',
+		booksOne: '1 book',
+		deleteTitle: 'Remove {name}?',
+		deleteBody: 'Their {count} books will belong to no one. The books are kept.',
+		remove: 'Remove',
+		removed: '{name} removed.',
+		cancel: 'Cancel',
+		add: 'Add',
+		edit: 'Edit',
+		card: 'Profile and people',
+		cardBody: 'Your name and picture, and the people books belong to.'
+	},
 	family: {
 		title: 'Family library',
 		back: 'Settings',
@@ -213,6 +252,7 @@ export const en = {
 		selectAll: 'Select all {count}',
 		selectNone: 'Clear',
 		bulk: {
+			owner: 'Owner',
 			delete: 'Delete {count}',
 			deleteTitle: 'Delete {count} books?',
 			deleteBody: 'They are removed from your library. You can undo it right after.',
@@ -285,6 +325,8 @@ export const en = {
 			failed: 'Could not save the collection.'
 		},
 		filters: {
+			owner: 'Owner',
+			noOwner: 'No one',
 			reading: 'Reading',
 			readingState: { reading: 'Reading now', finished: 'Finished', none: 'Not started' },
 			incompleteShort: 'Incomplete',
@@ -523,6 +565,8 @@ export const en = {
 		}
 	},
 	book: {
+		owner: 'Owner',
+		noOwner: 'No one',
 		loading: 'Loading...',
 		isbn: 'ISBN',
 		notFound: 'Book not found',

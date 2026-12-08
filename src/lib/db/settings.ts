@@ -30,8 +30,13 @@ export const DEVICE_LOCAL_SETTINGS: ReadonlySet<string> = new Set([
 	'aiModels',
 	'aiOrder',
 	// The family library's secret: this phone's membership, not part of the library.
-	'familyToken'
+	'familyToken',
+	// Which person (see people.ts) uses this phone.
+	'profileId'
 ]);
+
+/** Which person in the library uses this device; device-local. */
+export const PROFILE_SETTING = 'profileId';
 
 /** The user's Google Books API key, else the optional build-time default, else ''. */
 export async function getGoogleBooksApiKey(): Promise<string> {

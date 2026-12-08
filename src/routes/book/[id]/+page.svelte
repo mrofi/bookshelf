@@ -42,6 +42,8 @@
 	import { db, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
 	import { listBooks, softDeleteBook, updateBook } from '#lib/db/books.js';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import { listPeople, type Person } from '#lib/people.js';
 	import { live } from '#lib/db/live.svelte.js';
 	import { recordLibraryReady } from '#lib/start-timing.js';
 	import { diag } from '#lib/diagnostics.js';
@@ -138,11 +140,15 @@
 	}
 
 	const allBooks = live<Book[]>(() => listBooks(), []);
+	const people = live<Person[]>(listPeople, []);
 	const labels = live<Label[]>(() => listLabels(), []);
 	const labelValues = live<LabelValue[]>(() => listLabelValues(), []);
 
 	const duplicateOf = $derived(
 		book ? (allBooks.value.find((o) => isPossibleDuplicate(book, o)) ?? null) : null
+	);
+	const owner = $derived(
+		book?.ownerId ? people.value.find((p) => p.id === book?.ownerId) : undefined
 	);
 	const labelRows = $derived(
 		labels.value
@@ -472,6 +478,12 @@
 		{/if}
 
 		<dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+			{#if owner}
+				<dt class="self-center text-muted-foreground">{t('book.owner')}</dt>
+				<dd class="flex items-center gap-2">
+					<PersonAvatar avatar={owner.avatar} class="size-6" />{owner.name}
+				</dd>
+			{/if}
 			{#each labelRows as r (r.label.id)}
 				<dt class="text-muted-foreground">{r.label.name}</dt>
 				<dd class="flex flex-wrap gap-1">

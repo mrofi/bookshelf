@@ -35,6 +35,32 @@ export async function resizeImage(file: Blob, max: number, quality = 0.8): Promi
 	}
 }
 
+/** A centred square crop of an image as a small JPEG data URL (profile pictures). */
+export async function squareImage(file: Blob, size = 192, quality = 0.8): Promise<string> {
+	const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });
+	try {
+		const side = Math.min(bmp.width, bmp.height);
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = Math.min(size, side);
+		const ctx = canvas.getContext('2d');
+		if (!ctx) throw new Error('2d context unavailable');
+		ctx.drawImage(
+			bmp,
+			(bmp.width - side) / 2,
+			(bmp.height - side) / 2,
+			side,
+			side,
+			0,
+			0,
+			canvas.width,
+			canvas.height
+		);
+		return canvas.toDataURL('image/jpeg', quality);
+	} finally {
+		bmp.close();
+	}
+}
+
 export function photoUrl(blob: Blob): string {
 	return URL.createObjectURL(blob);
 }

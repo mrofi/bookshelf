@@ -68,6 +68,8 @@ export interface Book {
 	/** When the page or a bookmark last changed; orders the Reading list. */
 	lastReadAt: number | null;
 	bookmarks: Bookmark[];
+	/** Who the book belongs to: a Person's id (see people.ts); null or absent = no one. */
+	ownerId?: string | null;
 }
 
 export interface Photo {

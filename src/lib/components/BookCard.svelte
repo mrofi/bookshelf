@@ -7,15 +7,20 @@
 	import CheckIcon from '@lucide/svelte/icons/check';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import { readingProgress } from '#lib/db/reading.js';
+	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import type { Person } from '#lib/people.js';
 
 	let {
 		book,
+		owner,
 		view = 'grid',
 		selected = null,
 		ontoggle,
 		onlongpress
 	}: {
 		book: Book;
+		/** Shown as a small picture on the cover. */
+		owner?: Person;
 		view?: 'grid' | 'list';
 		/** null: not selecting, the card opens the book. */
 		selected?: boolean | null;
@@ -142,14 +147,20 @@
 		draggable="false"
 		class="group relative flex w-full min-w-0 touch-manipulation flex-col gap-2 text-left select-none [-webkit-touch-callout:none]"
 	>
-		<BookCover
-			{book}
-			size="thumb"
-			class={cn(
-				'shadow-sm ring-1 ring-border transition-transform group-hover:-translate-y-0.5',
-				selected && 'ring-2 ring-primary'
-			)}
-		/>
+		<span class="relative block transition-transform group-hover:-translate-y-0.5">
+			<BookCover
+				{book}
+				size="thumb"
+				class={cn('shadow-sm ring-1 ring-border', selected && 'ring-2 ring-primary')}
+			/>
+			{#if owner}
+				<PersonAvatar
+					avatar={owner.avatar}
+					name={`${t('book.owner')}: ${owner.name}`}
+					class="absolute bottom-1.5 left-1.5 size-6 shadow-sm ring-2 ring-background"
+				/>
+			{/if}
+		</span>
 		{#if selecting}<span class="absolute top-1.5 left-1.5">{@render mark()}</span>{/if}
 		{@render readingBadge('absolute top-1.5 right-1.5 max-w-[calc(100%-0.75rem)]')}
 		<div class="min-w-0">
@@ -180,7 +191,16 @@
 		)}
 	>
 		{#if selecting}{@render mark()}{/if}
-		<BookCover {book} size="thumb" class="w-12 shrink-0" />
+		<span class="relative w-12 shrink-0">
+			<BookCover {book} size="thumb" class="w-12" />
+			{#if owner}
+				<PersonAvatar
+					avatar={owner.avatar}
+					name={`${t('book.owner')}: ${owner.name}`}
+					class="absolute -right-1.5 -bottom-1.5 size-5 shadow-sm ring-2 ring-background"
+				/>
+			{/if}
+		</span>
 		<div class="min-w-0 flex-1">
 			<p class="truncate font-medium">{title}</p>
 			{#if authors}

@@ -12,6 +12,8 @@ export interface BulkFields {
 	price?: number;
 	currency?: string;
 	purchaseDate?: string;
+	/** A person's id (see people.ts). */
+	ownerId?: string;
 }
 
 export interface BulkChanges {
@@ -63,6 +65,7 @@ export function bulkPatch(book: Book, changes: BulkChanges, labels: Label[]): Pa
 	fill('publishedDate', f.publishedDate);
 	fill('language', f.language);
 	fill('purchaseDate', f.purchaseDate);
+	fill('ownerId', f.ownerId);
 	// A price only means something with its currency, so both move together.
 	if (f.price !== undefined && !(changes.onlyEmpty && book.price != null)) {
 		if (book.price !== f.price) patch.price = f.price;

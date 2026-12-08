@@ -7,6 +7,8 @@
 	import { Badge } from '#lib/components/ui/badge/index.js';
 	import { Label as FieldLabel } from '#lib/components/ui/label/index.js';
 	import LabelPicker from '#lib/components/LabelPicker.svelte';
+	import OwnerPicker from '#lib/components/OwnerPicker.svelte';
+	import type { Person } from '#lib/people.js';
 	import TagInput from '#lib/components/TagInput.svelte';
 	import PriceInput from '#lib/components/PriceInput.svelte';
 	import type { Book, Label, LabelValue } from '#lib/db/schema.js';
@@ -19,8 +21,10 @@
 		labels,
 		values,
 		tags,
+		people = [],
 		ondone
 	}: {
+		people?: Person[];
 		open?: boolean;
 		/** The selected books. */
 		books: Book[];
@@ -39,6 +43,7 @@
 	let currency = $state('');
 	let priceValid = $state(true);
 	let purchaseDate = $state('');
+	let ownerId = $state<string | null>(null);
 	let onlyEmpty = $state(true);
 	let addLabels = $state<Record<string, string[]>>({});
 	let addTags = $state<string[]>([]);
@@ -73,6 +78,7 @@
 			fields.currency = currency || 'IDR';
 		}
 		if (purchaseDate) fields.purchaseDate = purchaseDate;
+		if (ownerId) fields.ownerId = ownerId;
 		return {
 			fields,
 			onlyEmpty,
@@ -90,6 +96,7 @@
 	function reset() {
 		authors = publisher = publishedDate = language = purchaseDate = currency = '';
 		price = null;
+		ownerId = null;
 		priceValid = true;
 		onlyEmpty = true;
 		addLabels = {};
@@ -178,6 +185,15 @@
 						<FieldLabel for="bulk-purchased">{t('book.purchaseDate')}</FieldLabel>
 						<Input id="bulk-purchased" type="date" bind:value={purchaseDate} />
 					</div>
+					{#if people.length}
+						<OwnerPicker
+							{people}
+							value={ownerId}
+							allowNone={false}
+							label={t('library.bulk.owner')}
+							onchange={(id) => (ownerId = id)}
+						/>
+					{/if}
 				</section>
 
 				{#if labels.length}

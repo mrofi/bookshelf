@@ -83,6 +83,45 @@ export const id: Dictionary = {
 		duplicates: 'Duplikat',
 		settings: 'Pengaturan'
 	},
+	profile: {
+		title: 'Profil',
+		back: 'Pengaturan',
+		welcomeTitle: 'Siapa yang memakai HP ini?',
+		welcomeBody:
+			'Pilih nama dan gambar. Keduanya menunjukkan pemilik setiap buku, dan terlihat oleh semua anggota perpustakaan keluarga.',
+		pickExisting: 'Sudah ada di perpustakaan ini? Ketuk namamu:',
+		orNew: 'Atau buat profil baru:',
+		name: 'Nama',
+		namePlaceholder: 'Misalnya Ayah',
+		shuffle: 'Ikon lain',
+		choosePhoto: 'Pilih foto',
+		removePhoto: 'Hapus foto',
+		photoFailed: 'Gambar itu tidak bisa dipakai.',
+		start: 'Mulai',
+		save: 'Simpan',
+		saved: 'Tersimpan.',
+		saveFailed: 'Gagal menyimpan.',
+		you: 'Kamu',
+		people: 'Orang',
+		peopleBlurb:
+			'Semua orang yang bisa memiliki buku. Tambahkan di sini orang yang tidak punya HP sendiri, misalnya anak kecil.',
+		addPerson: 'Tambah orang',
+		addTitle: 'Tambah orang',
+		editTitle: 'Ubah {name}',
+		thisIsMe: 'Ini saya',
+		isYou: 'kamu',
+		books: '{count} buku',
+		booksOne: '1 buku',
+		deleteTitle: 'Hapus {name}?',
+		deleteBody: '{count} bukunya tidak akan punya pemilik. Bukunya tetap ada.',
+		remove: 'Hapus',
+		removed: '{name} dihapus.',
+		cancel: 'Batal',
+		add: 'Tambah',
+		edit: 'Ubah',
+		card: 'Profil dan orang',
+		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
+	},
 	family: {
 		title: 'Perpustakaan keluarga',
 		back: 'Pengaturan',
@@ -216,6 +255,7 @@ export const id: Dictionary = {
 		selectAll: 'Pilih semua {count}',
 		selectNone: 'Hapus pilihan',
 		bulk: {
+			owner: 'Pemilik',
 			delete: 'Hapus {count}',
 			deleteTitle: 'Hapus {count} buku?',
 			deleteBody: 'Buku dihapus dari perpustakaanmu. Kamu bisa membatalkannya sesaat setelahnya.',
@@ -288,6 +328,8 @@ export const id: Dictionary = {
 			failed: 'Folder tidak dapat disimpan.'
 		},
 		filters: {
+			owner: 'Pemilik',
+			noOwner: 'Tidak ada',
 			reading: 'Membaca',
 			readingState: { reading: 'Sedang dibaca', finished: 'Selesai dibaca', none: 'Belum dibaca' },
 			incompleteShort: 'Belum lengkap',
@@ -528,6 +570,8 @@ export const id: Dictionary = {
 		}
 	},
 	book: {
+		owner: 'Pemilik',
+		noOwner: 'Tidak ada',
 		loading: 'Memuat...',
 		isbn: 'ISBN',
 		notFound: 'Buku tidak ditemukan',

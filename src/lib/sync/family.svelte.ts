@@ -19,24 +19,34 @@ import {
 	type SyncRecord
 } from '#lib/family-sync.js';
 
-/**
- * Settings that are about the library, so the family shares them. Collections are kept in
- * the 'collections' setting too, but travel one by one (kind 'collection').
- */
+/** Settings that are about the library, so the family shares them. */
 export const SYNCED_SETTINGS: ReadonlySet<string> = new Set(['defaultCurrency']);
-const COLLECTIONS = 'collections';
+/**
+ * Settings that hold a list (collections, people): each item travels on its own, so two
+ * phones changing different items both keep their change.
+ */
+const LISTS = { collections: 'collection', people: 'person' } as const satisfies Record<
+	string,
+	RecordKind
+>;
+type ListKey = keyof typeof LISTS;
+const LIST_OF: Partial<Record<RecordKind, ListKey>> = {
+	collection: 'collections',
+	person: 'people'
+};
+const isList = (key: string): key is ListKey => key in LISTS;
 /** Set once collections have been sent one by one (phones that synced the whole list before). */
 const COLLECTIONS_V2 = 'bookshelf:family:collections-v2';
 
-type CollectionItem = { id: string; createdAt?: number; updatedAt?: number };
-const itemsOf = (v: unknown): CollectionItem[] =>
-	Array.isArray(v) ? v.filter((c) => c && typeof (c as CollectionItem).id === 'string') : [];
-const changedAt = (c: CollectionItem) => c.updatedAt ?? c.createdAt ?? 0;
+type ListItem = { id: string; createdAt?: number; updatedAt?: number };
+const itemsOf = (v: unknown): ListItem[] =>
+	Array.isArray(v) ? v.filter((c) => c && typeof (c as ListItem).id === 'string') : [];
+const changedAt = (c: ListItem) => c.updatedAt ?? c.createdAt ?? 0;
 
-/** Marks the collections that differ between two versions of the list. */
-function markCollections(before: unknown, after: unknown) {
+/** Marks the items that differ between two versions of a list. */
+function markItems(key: ListKey, before: unknown, after: unknown) {
 	const old = new Map(itemsOf(before).map((c) => [c.id, JSON.stringify(c)]));
-	for (const c of itemsOf(after)) if (old.get(c.id) !== JSON.stringify(c)) mark('collection', c.id);
+	for (const c of itemsOf(after)) if (old.get(c.id) !== JSON.stringify(c)) mark(LISTS[key], c.id);
 }
 /** This phone's `<familyId>.<secret>`; device-local (see DEVICE_LOCAL_SETTINGS). */
 export const TOKEN_SETTING = 'familyToken';
@@ -139,17 +149,17 @@ export function installFamilyHooks(): void {
 	}
 	db.settings.hook('creating', (_key, obj, tx) => {
 		if (fromSync(tx)) return;
-		if (obj.key === COLLECTIONS) return markCollections([], obj.value);
+		if (isList(obj.key)) return markItems(obj.key, [], obj.value);
 		if (!SYNCED_SETTINGS.has(obj.key)) return;
 		obj.updatedAt = Date.now();
 		mark('setting', obj.key);
 	});
 	db.settings.hook('updating', (mods, key, obj, tx) => {
 		if (fromSync(tx)) return;
-		if (key === COLLECTIONS) {
+		if (isList(String(key))) {
 			// A changed list arrives whole: Dexie only splits plain objects into parts.
 			const next = (mods as Record<string, unknown>).value;
-			if (next !== undefined) markCollections(obj.value, next);
+			if (next !== undefined) markItems(String(key) as ListKey, obj.value, next);
 			return;
 		}
 		if (!SYNCED_SETTINGS.has(String(key))) return;
@@ -201,8 +211,9 @@ async function load(kind: RecordKind, id: string): Promise<{ updatedAt?: number 
 			return db.labelValues.get(id);
 		case 'setting':
 			return db.settings.get(id);
-		case 'collection': {
-			const c = itemsOf((await db.settings.get(COLLECTIONS))?.value).find((x) => x.id === id);
+		case 'collection':
+		case 'person': {
+			const c = itemsOf((await db.settings.get(LIST_OF[kind]!))?.value).find((x) => x.id === id);
 			return c ? { ...c, updatedAt: changedAt(c) } : undefined;
 		}
 	}
@@ -331,13 +342,15 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 						if (SYNCED_SETTINGS.has(r.id))
 							await db.settings.put({ key: r.id, value: data.value, updatedAt: r.updatedAt });
 						break;
-					case 'collection': {
-						const list = itemsOf((await db.settings.get(COLLECTIONS))?.value);
+					case 'collection':
+					case 'person': {
+						const key = LIST_OF[r.kind]!;
+						const list = itemsOf((await db.settings.get(key))?.value);
 						const at = list.findIndex((c) => c.id === r.id);
-						const item = { ...data, updatedAt: r.updatedAt } as CollectionItem;
+						const item = { ...data, updatedAt: r.updatedAt } as ListItem;
 						if (at >= 0) list[at] = item;
 						else list.push(item);
-						await db.settings.put({ key: COLLECTIONS, value: list });
+						await db.settings.put({ key, value: list });
 						break;
 					}
 					case 'photo': {
@@ -383,8 +396,9 @@ async function pull(): Promise<void> {
 // ---- when to sync ----
 
 let timer: ReturnType<typeof setTimeout> | null = null;
-let running = false;
-let again = false;
+/** The sync under way, and the one asked for while it runs (one, however often asked). */
+let current: Promise<void> | null = null;
+let next: Promise<void> | null = null;
 let ticker: ReturnType<typeof setInterval> | null = null;
 
 function schedule(ms: number) {
@@ -396,14 +410,27 @@ function schedule(ms: number) {
 	}, ms);
 }
 
-/** Sends this phone's changes, then takes the family's. Safe to call any time. */
-export async function syncNow(): Promise<void> {
-	if (!enabled) return;
-	if (running) {
-		again = true;
-		return;
+/**
+ * Sends this phone's changes, then takes the family's. Safe to call any time: asked while a
+ * sync runs, it runs once more after it (changes made meanwhile may have been missed), and
+ * resolves when that is done.
+ */
+export function syncNow(): Promise<void> {
+	if (!enabled) return Promise.resolve();
+	if (current) {
+		next ??= current.then(() => {
+			next = null;
+			return syncNow();
+		});
+		return next;
 	}
-	running = true;
+	current = run().finally(() => {
+		current = null;
+	});
+	return current;
+}
+
+async function run(): Promise<void> {
 	family.status = 'syncing';
 	try {
 		await push();
@@ -426,12 +453,6 @@ export async function syncNow(): Promise<void> {
 						? 'idle'
 						: 'error';
 		if (code === 'slow-down') schedule(60_000);
-	} finally {
-		running = false;
-		if (again && enabled) {
-			again = false;
-			schedule(1000);
-		}
 	}
 }
 
@@ -478,9 +499,13 @@ export async function initFamilySync(): Promise<void> {
 }
 
 async function markAllCollections() {
-	for (const c of itemsOf((await db.settings.get(COLLECTIONS))?.value))
-		dirty[`collection:${c.id}`] = ++version;
+	await markList('collections');
 	writeJson(COLLECTIONS_V2, true);
+}
+
+async function markList(key: ListKey) {
+	for (const c of itemsOf((await db.settings.get(key))?.value))
+		dirty[`${LISTS[key]}:${c.id}`] = ++version;
 }
 
 /** Everything here is to be sent: on creating or joining. */
@@ -497,6 +522,8 @@ async function markEverything() {
 	});
 	for (const key of SYNCED_SETTINGS)
 		if (await db.settings.get(key)) dirty[`setting:${key}`] = ++version;
+	for (const key of Object.keys(LISTS) as ListKey[]) await markList(key);
+	writeJson(COLLECTIONS_V2, true);
 	saveDirty();
 }
 
