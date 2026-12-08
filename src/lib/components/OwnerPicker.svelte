@@ -37,7 +37,7 @@
 	>
 		<PersonAvatar avatar={person?.avatar} class="size-7" />
 		{text}
-		{#if on}<Check class="-ml-0.5 size-4" aria-hidden="true" />{/if}
+		{#if on}<Check class="-ml-0.5 size-[1.125rem]" strokeWidth={3.5} aria-hidden="true" />{/if}
 	</button>
 {/snippet}
 
