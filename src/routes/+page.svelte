@@ -170,6 +170,7 @@
 	async function deleteSelected() {
 		if (!selection || selection.size === 0) return;
 		const ids = [...selection];
+		deleteOpen = false;
 		try {
 			await softDeleteBooks(ids);
 			selection = null;

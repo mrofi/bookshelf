@@ -221,6 +221,7 @@
 
 	async function remove() {
 		if (!book) return;
+		deleteOpen = false;
 		try {
 			await softDeleteBook(book.id);
 			await goto('/');

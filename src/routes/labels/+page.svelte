@@ -223,6 +223,7 @@
 	async function confirmDelete() {
 		const target = deleting;
 		if (!target) return;
+		deleteOpen = false;
 		await run(async () => {
 			if (target.kind === 'label') await deleteLabel(target.id);
 			else if (target.kind === 'value') await deleteLabelValue(target.id);

@@ -172,6 +172,7 @@
 	async function runImport() {
 		const f = file;
 		if (!f || importing) return;
+		confirmOpen = false;
 		importing = true;
 		try {
 			const r = await importBackup(f, mode);
