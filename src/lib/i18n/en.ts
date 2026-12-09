@@ -779,6 +779,11 @@ export const en = {
 		deleted: 'Book deleted',
 		deleteFailed: 'Could not delete the book.'
 	},
+	app: {
+		pageFailed: 'This page couldn’t open',
+		reload: 'Reload',
+		tryAgain: 'Try again'
+	},
 	settings: {
 		colorTheme: 'Colour theme',
 		customColor: 'Pick a colour',

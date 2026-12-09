@@ -18,8 +18,21 @@
 	import { applyTheme, readTheme } from '#lib/theme.js';
 	import { showAppIcon } from '#lib/app-icon.svelte.js';
 	import type { LayoutProps } from './$types';
+	import { diag } from '#lib/diagnostics.js';
+	import { Button } from '#lib/components/ui/button/index.js';
 
 	let { children }: LayoutProps = $props();
+
+	const errorText = (e: unknown) =>
+		e instanceof Error
+			? `${e.name}: ${e.message}\n${(e.stack ?? '').split('\n').slice(1, 4).join('\n')}`
+			: String(e);
+
+	// Errors outside a page's rendering (event handlers, timers) go to the log too.
+	if (typeof window !== 'undefined') {
+		window.addEventListener('error', (e) => diag(`error: ${e.message}`));
+		window.addEventListener('unhandledrejection', (e) => diag(`unhandled: ${errorText(e.reason)}`));
+	}
 
 	// Before anything writes, so every change to the library is noticed.
 	installFamilyHooks();
@@ -61,7 +74,22 @@
 
 <div class="min-h-dvh pb-20 md:pb-0 md:pl-56">
 	<main class="mx-auto w-full max-w-5xl px-5 py-8 md:px-10 md:py-12">
-		{@render children()}
+		<!-- A page that fails shows why (and is logged) instead of staying blank. -->
+		<svelte:boundary onerror={(e) => diag(`page error at ${location.pathname}: ${errorText(e)}`)}>
+			{@render children()}
+			{#snippet failed(error, reset)}
+				<div class="flex flex-col gap-3 rounded-xl border border-destructive/40 p-4">
+					<h1 class="text-lg font-semibold">{t('app.pageFailed')}</h1>
+					<pre class="overflow-x-auto text-xs whitespace-pre-wrap text-muted-foreground">{errorText(
+							error
+						)}</pre>
+					<div class="flex gap-2">
+						<Button onclick={() => location.reload()}>{t('app.reload')}</Button>
+						<Button variant="outline" onclick={reset}>{t('app.tryAgain')}</Button>
+					</div>
+				</div>
+			{/snippet}
+		</svelte:boundary>
 	</main>
 </div>
 

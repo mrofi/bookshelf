@@ -785,6 +785,11 @@ export const id: Dictionary = {
 		deleted: 'Buku dihapus',
 		deleteFailed: 'Buku tidak dapat dihapus.'
 	},
+	app: {
+		pageFailed: 'Halaman ini tidak bisa dibuka',
+		reload: 'Muat ulang',
+		tryAgain: 'Coba lagi'
+	},
 	settings: {
 		colorTheme: 'Tema warna',
 		customColor: 'Pilih warna',
