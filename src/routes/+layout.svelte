@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { countAppCopies } from '#lib/db/tx-watch.js';
 	import './layout.css';
 	import { ModeWatcher } from 'mode-watcher';
 	import { Toaster } from '#lib/components/ui/sonner/index.js';
@@ -47,6 +48,7 @@
 	});
 
 	onMount(() => {
+		countAppCopies();
 		// app.html already painted these; this refreshes what it keeps for next time.
 		applyTheme(readTheme());
 		showAppIcon();

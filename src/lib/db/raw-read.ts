@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { answered, track } from './tx-watch.js';
 
 /**
  * Reads one row with the browser's own IndexedDB API, bypassing Dexie (and its promise
@@ -31,8 +32,13 @@ function open(): Promise<IDBDatabase> {
 export async function rawGet<T>(store: string, key: string): Promise<T | undefined> {
 	const d = await open();
 	return new Promise<T | undefined>((resolve, reject) => {
-		const req = d.transaction(store, 'readonly').objectStore(store).get(key);
-		req.onsuccess = () => resolve(req.result as T | undefined);
+		const tx = d.transaction(store, 'readonly');
+		track(tx, true);
+		const req = tx.objectStore(store).get(key);
+		req.onsuccess = () => {
+			answered(tx);
+			resolve(req.result as T | undefined);
+		};
 		req.onerror = () => reject(req.error);
 	});
 }
@@ -41,8 +47,13 @@ export async function rawGet<T>(store: string, key: string): Promise<T | undefin
 export async function rawGetAll<T>(store: string): Promise<T[]> {
 	const d = await open();
 	return new Promise<T[]>((resolve, reject) => {
-		const req = d.transaction(store, 'readonly').objectStore(store).getAll();
-		req.onsuccess = () => resolve(req.result as T[]);
+		const tx = d.transaction(store, 'readonly');
+		track(tx, true);
+		const req = tx.objectStore(store).getAll();
+		req.onsuccess = () => {
+			answered(tx);
+			resolve(req.result as T[]);
+		};
 		req.onerror = () => reject(req.error);
 	});
 }

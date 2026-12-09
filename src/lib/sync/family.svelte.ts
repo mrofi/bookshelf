@@ -9,7 +9,7 @@
  */
 import { db, withReadingDefaults, type Book, type Photo } from '#lib/db/schema.js';
 import { diag } from '#lib/diagnostics.js';
-import { openTransactions } from '#lib/db/tx-watch.js';
+import { appCopies, openTransactions } from '#lib/db/tx-watch.js';
 import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
 import { touchMe } from '#lib/people.js';
@@ -358,7 +358,9 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 		const ms = Math.round(performance.now() - started);
 		if (ms > 400) {
 			const photos = b.filter((r) => r.kind === 'photo').length;
-			diag(`family: saving ${b.length} records (${photos} pictures) took ${ms} ms`);
+			diag(
+				`family: saving ${b.length} records (${photos} pictures) took ${ms} ms, ${lastBatchWait} ms of it waiting to start (${appCopies()} app copies open)`
+			);
 		}
 	}
 	saveDirty();
@@ -369,6 +371,9 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 const APPLY_BATCH = 25;
 /** Pictures in one batch at most. */
 const APPLY_PHOTOS = 3;
+
+/** For the log: how long the last batch waited before storage let it start. */
+let lastBatchWait = 0;
 
 async function applyBatch(records: StoredRecord[]): Promise<StoredRecord[]> {
 	const waiting: StoredRecord[] = [];
@@ -388,9 +393,15 @@ async function applyBatch(records: StoredRecord[]): Promise<StoredRecord[]> {
 		[db.books, db.photos, db.labels, db.labelValues, db.settings],
 		async (tx) => {
 			(tx as unknown as { __familySync: boolean }).__familySync = true;
+			const began = performance.now();
+			let first = true;
 			for (const r of records) {
 				const data = JSON.parse(r.data) as Record<string, unknown>;
 				const local = await load(r.kind, r.id);
+				if (first) {
+					lastBatchWait = Math.round(performance.now() - began);
+					first = false;
+				}
 				// Last change wins; a newer change here is sent on the next push.
 				if (local && (local.updatedAt ?? 0) >= r.updatedAt) continue;
 				const key = `${r.kind}:${r.id}`;
@@ -495,7 +506,24 @@ export function syncNow(): Promise<void> {
 	return current;
 }
 
+/**
+ * Runs a sync, unless another copy of the app on this device is syncing right now (the
+ * installed app and a browser tab share the storage): writing the same records twice at
+ * once only keeps both waiting.
+ */
 async function run(): Promise<void> {
+	const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+	if (!locks) return runSync();
+	await locks.request('bookshelf-family-sync', { ifAvailable: true }, async (lock) => {
+		if (!lock) {
+			diag('family: another copy of the app is syncing; skipped');
+			return;
+		}
+		await runSync();
+	});
+}
+
+async function runSync(): Promise<void> {
 	family.status = 'syncing';
 	const started = performance.now();
 	let last = started;
