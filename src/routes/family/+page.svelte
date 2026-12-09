@@ -18,8 +18,15 @@
 		inviteLink,
 		joinFamily,
 		leaveFamily,
-		syncNow
+		syncNow,
+		canManageFamily,
+		claimOwner,
+		refreshFamily,
+		removeMember,
+		setMemberRole
 	} from '#lib/sync/family.svelte.js';
+	import type { MemberInfo, Role } from '#lib/family-sync.js';
+	import Crown from '@lucide/svelte/icons/crown';
 	import Users from '@lucide/svelte/icons/users';
 	import Smartphone from '@lucide/svelte/icons/smartphone';
 	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
@@ -34,6 +41,32 @@
 		people: [] as Person[],
 		me: undefined as Person | undefined
 	});
+	const personOf = (m: MemberInfo) => profile.value.people.find((p) => p.id === m.personId);
+	/** Phones: this one first, then the owner, managers, members. */
+	const phones = $derived(
+		[...family.members].sort(
+			(a, b) =>
+				Number(b.id === family.memberId) - Number(a.id === family.memberId) ||
+				ROLE_ORDER[a.role] - ROLE_ORDER[b.role] ||
+				a.createdAt - b.createdAt
+		)
+	);
+	const ROLE_ORDER: Record<Role, number> = { owner: 0, manager: 1, member: 2 };
+	/** People no phone is using (young children, say). */
+	const withoutPhone = $derived(
+		profile.value.people.filter((p) => !family.members.some((m) => m.personId === p.id))
+	);
+	const manager = $derived(family.joined && family.role !== null && family.role !== 'member');
+
+	async function act(f: () => Promise<void>, done?: string) {
+		try {
+			await f();
+			if (done) toast.success(done);
+		} catch (e) {
+			toast.error(failure(e));
+		}
+	}
+
 	/** You first, then people with a phone (most recently active first), then the rest. */
 	const members = $derived(
 		[...profile.value.people].sort(
@@ -48,7 +81,7 @@
 	let invite = $state<string | null>(null);
 	let link = $state('');
 	let busy = $state<'create' | 'join' | 'rotate' | 'leave' | null>(null);
-	let confirm = $state<'rotate' | 'leave' | null>(null);
+	let confirm = $state<'rotate' | 'leave' | { remove: string; name: string } | null>(null);
 	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 
 	/**
@@ -86,14 +119,21 @@
 	});
 
 	$effect(() => {
+		// Again when the role is known: members don't get the link.
+		void family.role;
 		if (family.joined) void inviteLink().then((l) => (link = l));
 		else link = '';
+	});
+	onMount(() => {
+		if (family.joined) refreshFamily().catch(() => {});
 	});
 
 	function failure(e: unknown): string {
 		const code = e instanceof FamilyFailed ? e.code : '';
 		if (code === 'offline' || code === 'network') return t('family.offline');
 		if (code === 'forbidden') return t('family.badInvite');
+		if (code === 'not-allowed') return t('family.notAllowed');
+		if (code === 'has-owner') return t('family.hasOwner');
 		if (code === 'daily-limit') return t('family.limit');
 		return t('family.failed');
 	}
@@ -127,8 +167,7 @@
 	async function rotate() {
 		busy = 'rotate';
 		try {
-			await changeInvite();
-			link = await inviteLink();
+			link = await changeInvite();
 			toast.success(t('family.rotated'));
 		} catch (e) {
 			toast.error(failure(e));
@@ -226,6 +265,18 @@
 		<p class="rounded-md border p-3 text-sm">{t('family.alreadyIn')}</p>
 	{/if}
 
+	{#if family.joined && !family.hasOwner && family.status !== 'removed'}
+		<section class="flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4">
+			<h2 class="flex items-center gap-2 text-lg font-semibold">
+				<Crown class="size-5" />{t('family.claimTitle')}
+			</h2>
+			<p class="text-sm">{t('family.claimBody')}</p>
+			<Button class="self-start" onclick={() => act(claimOwner, t('family.claimed'))}>
+				{t('family.claim')}
+			</Button>
+		</section>
+	{/if}
+
 	{#if family.joined}
 		<section class="flex flex-col gap-3">
 			<h2 class="font-display text-xl font-semibold">{t('family.syncTitle')}</h2>
@@ -255,31 +306,105 @@
 		<section class="flex flex-col gap-3">
 			<h2 class="font-display text-xl font-semibold">{t('family.membersTitle')}</h2>
 			<p class="text-sm text-muted-foreground">{t('family.membersBody')}</p>
-			<ul class="flex flex-col divide-y rounded-xl border">
-				{#each members as p (p.id)}
-					{@const isMe = p.id === profile.value.me?.id}
-					<li class="flex items-center gap-3 p-3">
-						<PersonAvatar avatar={p.avatar} class="size-10" />
-						<div class="min-w-0 flex-1">
-							<p class="truncate font-medium">{p.name}</p>
-							<p class="flex items-center gap-1.5 text-sm text-muted-foreground">
-								{#if isMe || p.seenAt}<Smartphone class="size-3.5 shrink-0" />{/if}
-								{isMe
-									? t('family.thisPhone')
-									: p.seenAt
-										? t('family.lastActive', { date: when(p.seenAt) })
-										: t('family.noPhone')}
-							</p>
-						</div>
-					</li>
-				{/each}
-			</ul>
+			{#if phones.length}
+				<ul class="flex flex-col divide-y rounded-xl border">
+					{#each phones as m (m.id)}
+						{@const p = personOf(m)}
+						{@const self = m.id === family.memberId}
+						<li class="flex flex-wrap items-center gap-3 p-3">
+							<PersonAvatar avatar={p?.avatar} class="size-10" />
+							<div class="min-w-0 flex-1">
+								<p class="flex items-center gap-2 truncate font-medium">
+									{p?.name ?? t('family.unnamedPhone')}
+									<span
+										class={[
+											'rounded-full px-2 py-0.5 text-xs font-medium',
+											m.role === 'owner'
+												? 'bg-primary text-primary-foreground'
+												: m.role === 'manager'
+													? 'bg-secondary text-secondary-foreground'
+													: 'border text-muted-foreground'
+										]}
+									>
+										{t(`family.roles.${m.role}`)}
+									</span>
+								</p>
+								<p class="flex items-center gap-1.5 text-sm text-muted-foreground">
+									<Smartphone class="size-3.5 shrink-0" />
+									{self
+										? t('family.thisPhone')
+										: m.seenAt
+											? t('family.lastActive', { date: when(m.seenAt) })
+											: ''}
+								</p>
+							</div>
+							{#if manager && !self && m.role !== 'owner'}
+								<div class="flex items-center gap-2">
+									<select
+										aria-label={t('family.roleLabel')}
+										value={m.role}
+										onchange={(e) =>
+											act(() => setMemberRole(m.id, e.currentTarget.value as 'manager' | 'member'))}
+										class="h-9 rounded-md border border-input bg-background px-2 text-sm"
+									>
+										<option value="manager">{t('family.roles.manager')}</option>
+										<option value="member">{t('family.roles.member')}</option>
+									</select>
+									<Button
+										variant="ghost"
+										size="sm"
+										class="text-destructive"
+										onclick={() => (confirm = { remove: m.id, name: p?.name ?? '' })}
+									>
+										{t('family.removePhone')}
+									</Button>
+								</div>
+							{/if}
+						</li>
+					{/each}
+					{#each withoutPhone as p (p.id)}
+						<li class="flex items-center gap-3 p-3">
+							<PersonAvatar avatar={p.avatar} class="size-10" />
+							<div class="min-w-0 flex-1">
+								<p class="truncate font-medium">{p.name}</p>
+								<p class="text-sm text-muted-foreground">{t('family.noPhone')}</p>
+							</div>
+						</li>
+					{/each}
+				</ul>
+				<p class="text-xs text-muted-foreground">{t('family.rolesHelp')}</p>
+			{:else}
+				<ul class="flex flex-col divide-y rounded-xl border">
+					{#each members as p (p.id)}
+						{@const isMe = p.id === profile.value.me?.id}
+						<li class="flex items-center gap-3 p-3">
+							<PersonAvatar avatar={p.avatar} class="size-10" />
+							<div class="min-w-0 flex-1">
+								<p class="truncate font-medium">{p.name}</p>
+								<p class="flex items-center gap-1.5 text-sm text-muted-foreground">
+									{#if isMe || p.seenAt}<Smartphone class="size-3.5 shrink-0" />{/if}
+									{isMe
+										? t('family.thisPhone')
+										: p.seenAt
+											? t('family.lastActive', { date: when(p.seenAt) })
+											: t('family.noPhone')}
+								</p>
+							</div>
+						</li>
+					{/each}
+				</ul>
+			{/if}
 			<Button variant="outline" href="/profile" class="self-start">
 				{t('family.managePeople')}
 			</Button>
 		</section>
 
-		{#if family.status !== 'removed'}
+		{#if family.status !== 'removed' && !canManageFamily()}
+			<section class="flex flex-col gap-2">
+				<h2 class="font-display text-xl font-semibold">{t('family.inviteTitle')}</h2>
+				<p class="text-sm text-muted-foreground">{t('family.inviteAskManager')}</p>
+			</section>
+		{:else if family.status !== 'removed'}
 			<section class="flex flex-col gap-3">
 				<h2 class="font-display text-xl font-semibold">{t('family.inviteTitle')}</h2>
 				<p class="text-sm text-muted-foreground">{t('family.inviteBody')}</p>
@@ -307,7 +432,7 @@
 		<section class="flex flex-col gap-3">
 			<h2 class="font-display text-xl font-semibold">{t('family.manageTitle')}</h2>
 			<div class="flex flex-wrap gap-2">
-				{#if family.status !== 'removed'}
+				{#if family.status !== 'removed' && canManageFamily()}
 					<Button variant="outline" disabled={!!busy} onclick={() => (confirm = 'rotate')}>
 						{t('family.rotate')}
 					</Button>
@@ -348,24 +473,37 @@
 	<AlertDialog.Content>
 		<AlertDialog.Header>
 			<AlertDialog.Title>
-				{confirm === 'rotate' ? t('family.rotateTitle') : t('family.leaveTitle')}
+				{typeof confirm === 'object' && confirm
+					? t('family.removePhoneTitle', { name: confirm.name || t('family.unnamedPhone') })
+					: confirm === 'rotate'
+						? t('family.rotateTitle')
+						: t('family.leaveTitle')}
 			</AlertDialog.Title>
 			<AlertDialog.Description>
-				{confirm === 'rotate' ? t('family.rotateBody') : t('family.leaveBody')}
+				{typeof confirm === 'object' && confirm
+					? t('family.removePhoneBody')
+					: confirm === 'rotate'
+						? t('family.rotateBody')
+						: t('family.leaveBody')}
 			</AlertDialog.Description>
 		</AlertDialog.Header>
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel>{t('book.cancel')}</AlertDialog.Cancel>
 			<AlertDialog.Action
-				variant={confirm === 'leave' ? 'destructive' : 'default'}
+				variant={confirm === 'rotate' ? 'default' : 'destructive'}
 				onclick={() => {
 					const what = confirm;
 					confirm = null;
 					if (what === 'rotate') void rotate();
 					else if (what === 'leave') void leave().then(() => goto('/family'));
+					else if (what) void act(() => removeMember(what.remove), t('family.phoneRemoved'));
 				}}
 			>
-				{confirm === 'rotate' ? t('family.rotate') : t('family.leave')}
+				{typeof confirm === 'object' && confirm
+					? t('family.removePhone')
+					: confirm === 'rotate'
+						? t('family.rotate')
+						: t('family.leave')}
 			</AlertDialog.Action>
 		</AlertDialog.Footer>
 	</AlertDialog.Content>

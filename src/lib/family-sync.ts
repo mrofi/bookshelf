@@ -7,15 +7,28 @@
  * `updatedAt` replaces the earlier one ("last change wins"), and deletions are records too
  * (`deletedAt`). Photos' images travel separately, once each: they never change once taken.
  *
- * A family is an id and a secret; phones hold `<id>.<secret>` (the invite link carries it).
+ * A family has an invite (`<id>.<secret>`, carried by the invite link), and each phone in it
+ * has its own key (`<id>.<memberId>~<key>`, a "member token") and a role:
+ *   owner    everything; one per family, never demoted or removed by others
+ *   manager  everything but touching the owner: people, the invite, phones and their roles
+ *   member   the library, and only their own person: can't add or remove people
+ * The invite only joins; families from before roles have no owner until a phone claims it.
  *
- * Endpoints (all but creation need `Authorization: Bearer <id>.<secret>`):
- *   POST /api/family                  create a family: { token }
- *   GET  /api/family                  check the token: { createdAt, records }
- *   GET  /api/family/changes?since=N  records after N, in order: { records, last, more }
- *   POST /api/family/push             { records: [{ kind, id, data, updatedAt }] }
- *   PUT  /api/family/blobs/<photoId>  a photo's images (see packPhoto); GET reads them
- *   POST /api/family/rotate           new secret, so the old invite link stops working
+ * Endpoints (all but creation need `Authorization: Bearer <token>`; a member token unless
+ * said otherwise):
+ *   POST   /api/family                  create a family: { token, invite } (the caller owns it)
+ *   GET    /api/family                  invite or member token: { createdAt, records? , me?, ... }
+ *   POST   /api/family/join             invite token: a new phone, as a member: { token }
+ *   GET    /api/family/changes?since=N  records after N, in order: { records, last, more }
+ *   POST   /api/family/push             { records: [{ kind, id, data, updatedAt }] }
+ *                                       → { applied, rejected, restore } (see filterRecords)
+ *   PUT    /api/family/me               { personId }: who uses this phone
+ *   POST   /api/family/claim            become the owner of a family that has none
+ *   GET    /api/family/invite           owner/manager: { invite }
+ *   POST   /api/family/rotate           owner/manager: a new invite (old links stop joining)
+ *   PATCH  /api/family/members/<id>     owner/manager: { role: 'manager' | 'member' }
+ *   DELETE /api/family/members/<id>     owner/manager, or the phone itself (leaving)
+ *   PUT    /api/family/blobs/<photoId>  a photo's images (see packPhoto); GET reads them
  *
  * No imports: the Worker and the dev server both use it.
  */
@@ -45,19 +58,52 @@ export interface StoredRecord extends SyncRecord {
 
 export interface Family {
 	id: string;
+	/** Hash of the invite's secret. */
 	secretHash: string;
 	createdAt: number;
 }
+
+export const ROLES = ['owner', 'manager', 'member'] as const;
+export type Role = (typeof ROLES)[number];
+
+/** A phone in a family. */
+export interface Member {
+	id: string;
+	keyHash: string;
+	role: Role;
+	/** The person ('person' record id) using this phone; null until chosen. */
+	personId: string | null;
+	createdAt: number;
+	seenAt: number | null;
+	removedAt: number | null;
+}
+
+/** What the app is told about a phone (no key). */
+export type MemberInfo = Omit<Member, 'keyHash' | 'removedAt'>;
 
 /** The family's records: D1 in production, memory in dev and tests. */
 export interface FamilyStore {
 	getFamily(id: string): Promise<Family | null>;
 	createFamily(f: Family): Promise<void>;
 	setSecretHash(id: string, hash: string): Promise<void>;
+	/** The invite's secret (null for families from before roles, until a phone joins with it). */
+	getInvite(id: string): Promise<string | null>;
+	setInvite(id: string, secret: string): Promise<void>;
 	/** Keeps each record unless the stored one is as new or newer. Returns how many changed. */
 	upsert(familyId: string, records: SyncRecord[]): Promise<number>;
 	changes(familyId: string, since: number, limit: number): Promise<StoredRecord[]>;
 	count(familyId: string): Promise<number>;
+	/** The stored records of one kind with these ids. */
+	getRecords(familyId: string, kind: RecordKind, ids: string[]): Promise<StoredRecord[]>;
+	addMember(familyId: string, m: Member): Promise<void>;
+	getMember(familyId: string, id: string): Promise<Member | null>;
+	/** Phones not removed. */
+	listMembers(familyId: string): Promise<Member[]>;
+	updateMember(
+		familyId: string,
+		id: string,
+		patch: Partial<Pick<Member, 'role' | 'personId' | 'seenAt' | 'removedAt'>>
+	): Promise<void>;
 }
 
 /** Photos' images, by key: Workers KV in production. */
@@ -132,12 +178,72 @@ export function parseRecords(raw: unknown): SyncRecord[] {
 	});
 }
 
-async function authorize(req: Request, store: FamilyStore): Promise<Family> {
+interface Caller {
+	family: Family;
+	/** Null when the caller holds the invite (only joining and checking it are allowed). */
+	member: Member | null;
+}
+
+async function authorize(req: Request, store: FamilyStore): Promise<Caller> {
 	const m = /^Bearer\s+([A-Za-z0-9]{6,40})\.(\S+)$/.exec(req.headers.get('authorization') ?? '');
 	if (!m) throw new FamilyError('forbidden', 403);
 	const f = await store.getFamily(m[1]!);
-	if (!f || (await sha256Hex(m[2]!)) !== f.secretHash) throw new FamilyError('forbidden', 403);
-	return f;
+	if (!f) throw new FamilyError('forbidden', 403);
+	const mt = /^([A-Za-z0-9]{6,20})~([A-Za-z0-9]{16,64})$/.exec(m[2]!);
+	if (mt) {
+		const member = await store.getMember(f.id, mt[1]!);
+		if (!member || member.removedAt !== null || (await sha256Hex(mt[2]!)) !== member.keyHash)
+			throw new FamilyError('forbidden', 403);
+		return { family: f, member };
+	}
+	if ((await sha256Hex(m[2]!)) !== f.secretHash) throw new FamilyError('forbidden', 403);
+	return { family: f, member: null };
+}
+
+const canManage = (m: Member) => m.role === 'owner' || m.role === 'manager';
+
+async function newMember(
+	store: FamilyStore,
+	familyId: string,
+	role: Role,
+	now: number
+): Promise<string> {
+	const id = randomString(10);
+	const key = randomString(32);
+	await store.addMember(familyId, {
+		id,
+		keyHash: await sha256Hex(key),
+		role,
+		personId: null,
+		createdAt: now,
+		seenAt: now,
+		removedAt: null
+	});
+	return `${familyId}.${id}~${key}`;
+}
+
+const info = ({ keyHash: _k, removedAt: _r, ...m }: Member): MemberInfo => m;
+
+/**
+ * What a member may not send: people other than their own person, and removing anyone.
+ * Owners and managers may send everything.
+ */
+export function filterRecords(
+	member: Member,
+	records: SyncRecord[]
+): { allowed: SyncRecord[]; rejected: SyncRecord[] } {
+	if (canManage(member)) return { allowed: records, rejected: [] };
+	const allowed: SyncRecord[] = [];
+	const rejected: SyncRecord[] = [];
+	for (const r of records) {
+		let ok = true;
+		if (r.kind === 'person') {
+			const data = JSON.parse(r.data) as { deletedAt?: unknown };
+			ok = r.id === member.personId && (data.deletedAt ?? null) === null;
+		}
+		(ok ? allowed : rejected).push(r);
+	}
+	return { allowed, rejected };
 }
 
 async function readJson(req: Request, max: number): Promise<unknown> {
@@ -192,11 +298,84 @@ async function route(
 		const id = randomString(12);
 		const secret = randomString(32);
 		await store.createFamily({ id, secretHash: await sha256Hex(secret), createdAt: now });
-		return json({ token: `${id}.${secret}` }, 201);
+		await store.setInvite(id, secret);
+		const token = await newMember(store, id, 'owner', now);
+		return json({ token, invite: `${id}.${secret}` }, 201);
 	}
-	const family = await authorize(req, store);
+	const { family, member } = await authorize(req, store);
+	if (!member) {
+		// The invite: check it, or join with it.
+		if (path === '/api/family' && req.method === 'GET')
+			return json({ createdAt: family.createdAt, records: await store.count(family.id) });
+		if (path === '/api/family/join' && req.method === 'POST') {
+			// Families from before roles: learn the invite from the first phone that shows it.
+			const secret = (req.headers.get('authorization') ?? '').split('.').slice(1).join('.');
+			if (!(await store.getInvite(family.id))) await store.setInvite(family.id, secret);
+			return json({ token: await newMember(store, family.id, 'member', now) }, 201);
+		}
+		throw new FamilyError('forbidden', 403);
+	}
+	// At most one write a day per phone for "last seen".
+	if (!member.seenAt || now - member.seenAt > 86_400_000)
+		await store.updateMember(family.id, member.id, { seenAt: now });
 	if (path === '/api/family' && req.method === 'GET') {
-		return json({ createdAt: family.createdAt, records: await store.count(family.id) });
+		const members = await store.listMembers(family.id);
+		return json({
+			createdAt: family.createdAt,
+			me: info(member),
+			members: members.map(info),
+			hasOwner: members.some((m) => m.role === 'owner')
+		});
+	}
+	if (path === '/api/family/me' && req.method === 'PUT') {
+		const body = (await readJson(req, 1000)) as { personId?: unknown } | null;
+		const personId = body?.personId;
+		if (typeof personId !== 'string' || !ID.test(personId)) throw new FamilyError('bad person');
+		if (personId !== member.personId && !canManage(member)) {
+			// A member may be someone already in the family, or add themselves once.
+			const ids = [personId, ...(member.personId ? [member.personId] : [])];
+			const have = new Map(
+				(await store.getRecords(family.id, 'person', ids)).map((r) => [r.id, r])
+			);
+			const target = have.get(personId);
+			const exists =
+				!!target && (JSON.parse(target.data) as { deletedAt?: unknown }).deletedAt == null;
+			const hasOwn = !!member.personId && have.has(member.personId);
+			if (!exists && hasOwn) throw new FamilyError('not-allowed', 403);
+		}
+		await store.updateMember(family.id, member.id, { personId });
+		return json({ ok: true });
+	}
+	if (path === '/api/family/claim' && req.method === 'POST') {
+		const members = await store.listMembers(family.id);
+		if (members.some((m) => m.role === 'owner')) throw new FamilyError('has-owner', 409);
+		await store.updateMember(family.id, member.id, { role: 'owner' });
+		return json({ ok: true });
+	}
+	if (path === '/api/family/invite' && req.method === 'GET') {
+		if (!canManage(member)) throw new FamilyError('not-allowed', 403);
+		const invite = await store.getInvite(family.id);
+		if (!invite) throw new FamilyError('no-invite', 404);
+		return json({ invite: `${family.id}.${invite}` });
+	}
+	const memberPath = /^\/api\/family\/members\/([A-Za-z0-9]{6,20})$/.exec(path);
+	if (memberPath) {
+		const target = await store.getMember(family.id, memberPath[1]!);
+		if (!target || target.removedAt !== null) throw new FamilyError('not-found', 404);
+		const self = target.id === member.id;
+		if (req.method === 'DELETE') {
+			if (!self && (!canManage(member) || target.role === 'owner'))
+				throw new FamilyError('not-allowed', 403);
+			await store.updateMember(family.id, target.id, { removedAt: now });
+			return json({ ok: true });
+		}
+		if (req.method === 'PATCH') {
+			const role = ((await readJson(req, 1000)) as { role?: unknown } | null)?.role;
+			if (role !== 'manager' && role !== 'member') throw new FamilyError('bad role');
+			if (!canManage(member) || target.role === 'owner') throw new FamilyError('not-allowed', 403);
+			await store.updateMember(family.id, target.id, { role });
+			return json({ ok: true });
+		}
 	}
 	if (path === '/api/family/changes' && req.method === 'GET') {
 		const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
@@ -211,13 +390,28 @@ async function route(
 	}
 	if (path === '/api/family/push' && req.method === 'POST') {
 		const records = parseRecords(await readJson(req, FAMILY_LIMITS.pushBytes));
-		const applied = records.length ? await store.upsert(family.id, records) : 0;
-		return json({ applied });
+		const { allowed, rejected } = filterRecords(member, records);
+		const applied = allowed.length ? await store.upsert(family.id, allowed) : 0;
+		// The family's own version of what was refused, so the phone can put it back.
+		const restore = rejected.length
+			? await store.getRecords(
+					family.id,
+					'person',
+					rejected.map((r) => r.id)
+				)
+			: [];
+		return json({
+			applied,
+			rejected: rejected.map(({ kind, id }) => ({ kind, id })),
+			restore
+		});
 	}
 	if (path === '/api/family/rotate' && req.method === 'POST') {
+		if (!canManage(member)) throw new FamilyError('not-allowed', 403);
 		const secret = randomString(32);
 		await store.setSecretHash(family.id, await sha256Hex(secret));
-		return json({ token: `${family.id}.${secret}` });
+		await store.setInvite(family.id, secret);
+		return json({ invite: `${family.id}.${secret}` });
 	}
 	const blob = /^\/api\/family\/blobs\/([A-Za-z0-9_-]{1,100})$/.exec(path);
 	if (blob) {
@@ -299,9 +493,42 @@ export function unpackPhoto(buf: ArrayBuffer | Uint8Array): PackedPhoto | null {
 
 /** Keeps everything in memory: the dev server and tests. */
 export function memoryFamilyStore(): FamilyStore {
-	const families = new Map<string, Family & { seq: number }>();
+	const families = new Map<string, Family & { seq: number; invite?: string }>();
 	const records = new Map<string, StoredRecord & { familyId: string }>();
+	const members = new Map<string, Member & { familyId: string }>();
 	return {
+		async getInvite(id) {
+			return families.get(id)?.invite ?? null;
+		},
+		async setInvite(id, secret) {
+			const f = families.get(id);
+			if (f) f.invite = secret;
+		},
+		async getRecords(familyId, kind, ids) {
+			return ids
+				.map((id) => records.get(`${familyId}|${kind}|${id}`))
+				.filter((r) => r !== undefined)
+				.map(({ kind, id, data, updatedAt, seq }) => ({ kind, id, data, updatedAt, seq }));
+		},
+		async addMember(familyId, m) {
+			members.set(`${familyId}|${m.id}`, { ...m, familyId });
+		},
+		async getMember(familyId, id) {
+			const m = members.get(`${familyId}|${id}`);
+			if (!m) return null;
+			const { familyId: _f, ...rest } = m;
+			return rest;
+		},
+		async listMembers(familyId) {
+			return [...members.values()]
+				.filter((m) => m.familyId === familyId && m.removedAt === null)
+				.map(({ familyId: _f, ...rest }) => rest)
+				.sort((a, b) => a.createdAt - b.createdAt);
+		},
+		async updateMember(familyId, id, patch) {
+			const m = members.get(`${familyId}|${id}`);
+			if (m) Object.assign(m, patch);
+		},
 		async getFamily(id) {
 			const f = families.get(id);
 			return f ? { id: f.id, secretHash: f.secretHash, createdAt: f.createdAt } : null;
@@ -352,7 +579,85 @@ interface D1Statement {
 
 /** Tables: see migrations/0001_family.sql. */
 export function d1FamilyStore(db: D1Like): FamilyStore {
+	type Row = {
+		id: string;
+		key_hash: string;
+		role: Role;
+		person_id: string | null;
+		created_at: number;
+		seen_at: number | null;
+		removed_at: number | null;
+	};
+	const member = (r: Row): Member => ({
+		id: r.id,
+		keyHash: r.key_hash,
+		role: r.role,
+		personId: r.person_id,
+		createdAt: r.created_at,
+		seenAt: r.seen_at,
+		removedAt: r.removed_at
+	});
+	const COLS = 'id, key_hash, role, person_id, created_at, seen_at, removed_at';
 	return {
+		async getInvite(id) {
+			const r = await db
+				.prepare('SELECT invite FROM families WHERE id = ?1')
+				.bind(id)
+				.first<{ invite: string | null }>();
+			return r?.invite ?? null;
+		},
+		async setInvite(id, secret) {
+			await db.prepare('UPDATE families SET invite = ?2 WHERE id = ?1').bind(id, secret).run();
+		},
+		async getRecords(familyId, kind, ids) {
+			if (!ids.length) return [];
+			const { results } = await db
+				.prepare(
+					`SELECT kind, id, data, updated_at AS updatedAt, seq FROM records
+					 WHERE family_id = ?1 AND kind = ?2 AND id IN (SELECT value FROM json_each(?3))`
+				)
+				.bind(familyId, kind, JSON.stringify(ids))
+				.all<StoredRecord>();
+			return results;
+		},
+		async addMember(familyId, m) {
+			await db
+				.prepare(`INSERT INTO members (family_id, ${COLS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`)
+				.bind(familyId, m.id, m.keyHash, m.role, m.personId, m.createdAt, m.seenAt, m.removedAt)
+				.run();
+		},
+		async getMember(familyId, id) {
+			const r = await db
+				.prepare(`SELECT ${COLS} FROM members WHERE family_id = ?1 AND id = ?2`)
+				.bind(familyId, id)
+				.first<Row>();
+			return r ? member(r) : null;
+		},
+		async listMembers(familyId) {
+			const { results } = await db
+				.prepare(
+					`SELECT ${COLS} FROM members WHERE family_id = ?1 AND removed_at IS NULL
+					 ORDER BY created_at`
+				)
+				.bind(familyId)
+				.all<Row>();
+			return results.map(member);
+		},
+		async updateMember(familyId, id, patch) {
+			const cols: Record<string, string> = {
+				role: 'role',
+				personId: 'person_id',
+				seenAt: 'seen_at',
+				removedAt: 'removed_at'
+			};
+			const keys = Object.keys(patch).filter((k) => k in cols) as (keyof typeof patch)[];
+			if (!keys.length) return;
+			const set = keys.map((k, i) => `${cols[k]} = ?${i + 3}`).join(', ');
+			await db
+				.prepare(`UPDATE members SET ${set} WHERE family_id = ?1 AND id = ?2`)
+				.bind(familyId, id, ...keys.map((k) => patch[k] ?? null))
+				.run();
+		},
 		async getFamily(id) {
 			const r = await db
 				.prepare('SELECT id, secret_hash, created_at FROM families WHERE id = ?1')

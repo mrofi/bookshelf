@@ -136,12 +136,18 @@ describe('family library', () => {
 		expect((await listCollections()).map((c) => c.name)).toEqual(['Kids']);
 		expect(ownersOf((await db.books.get(book.id))!)).toEqual([dad.id]);
 
-		// A rename on B reaches the family.
+		// B joined as a member: renaming someone else is refused and put back.
 		await updatePerson(dad.id, { name: 'Ayah' });
 		await syncNow();
 		const feed = await server.changes(invite.split('.')[0]!, 0, 100);
 		const rec = feed.find((r) => r.kind === 'person' && r.id === dad.id)!;
-		expect(JSON.parse(rec.data).name).toBe('Ayah');
+		expect(JSON.parse(rec.data).name).toBe('Dad');
+		expect((await peopleAndMe()).people.find((p) => p.id === dad.id)?.name).toBe('Dad');
+		// Their own name they may change.
+		await updatePerson(mum.id, { name: 'Ibu' });
+		await syncNow();
+		const after = await server.changes(invite.split('.')[0]!, 0, 100);
+		expect(JSON.parse(after.find((r) => r.id === mum.id)!.data).name).toBe('Ibu');
 	});
 
 	it('keeps collections changed on two phones at once', async () => {

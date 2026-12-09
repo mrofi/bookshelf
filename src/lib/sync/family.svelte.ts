@@ -8,14 +8,16 @@
  * "kind:id" → a counter, so a record changed again while being sent is sent again.
  */
 import { db, withReadingDefaults, type Book, type Photo } from '#lib/db/schema.js';
-import { getSetting, setSetting } from '#lib/db/settings.js';
+import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
 import { touchMe } from '#lib/people.js';
 import {
 	FAMILY_LIMITS,
 	packPhoto,
 	unpackPhoto,
+	type MemberInfo,
 	type RecordKind,
+	type Role,
 	type StoredRecord,
 	type SyncRecord
 } from '#lib/family-sync.js';
@@ -49,15 +51,21 @@ function markItems(key: ListKey, before: unknown, after: unknown) {
 	const old = new Map(itemsOf(before).map((c) => [c.id, JSON.stringify(c)]));
 	for (const c of itemsOf(after)) if (old.get(c.id) !== JSON.stringify(c)) mark(LISTS[key], c.id);
 }
-/** This phone's `<familyId>.<secret>`; device-local (see DEVICE_LOCAL_SETTINGS). */
+/**
+ * This phone's member token, `<familyId>.<memberId>~<key>` (or, on a phone from before
+ * roles, the invite `<familyId>.<secret>` until it is swapped); device-local.
+ */
 export const TOKEN_SETTING = 'familyToken';
 
 const LS = {
 	dirty: 'bookshelf:family:dirty',
 	cursor: 'bookshelf:family:cursor',
 	uploaded: 'bookshelf:family:uploaded',
-	waiting: 'bookshelf:family:waiting'
+	waiting: 'bookshelf:family:waiting',
+	/** The person this phone last told the server it is. */
+	me: 'bookshelf:family:me'
 };
+const isMemberToken = (t: string) => t.includes('~');
 
 export type FamilyStatus =
 	| 'off'
@@ -75,8 +83,18 @@ export const family = $state({
 	status: 'off' as FamilyStatus,
 	lastSyncedAt: null as number | null,
 	/** Changes on this phone not sent yet. */
-	pending: 0
+	pending: 0,
+	/** This phone's role; null until the server has said. */
+	role: null as Role | null,
+	memberId: null as string | null,
+	/** The phones in the family. */
+	members: [] as MemberInfo[],
+	/** False for a family from before roles, until a phone claims it. */
+	hasOwner: true
 });
+
+/** Owners and managers: people, the invite, phones and roles. */
+export const canManageFamily = () => !family.joined || family.role !== 'member';
 
 // ---- what to send ----
 
@@ -246,11 +264,15 @@ async function push(): Promise<void> {
 	let bytes = 0;
 	const flush = async () => {
 		if (chunk.length) {
-			await api('/api/family/push', {
+			const res = await apiJson<{
+				rejected?: { kind: RecordKind; id: string }[];
+				restore?: StoredRecord[];
+			}>('/api/family/push', {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ records: chunk })
 			});
+			if (res.rejected?.length) await undoRejected(res.rejected, res.restore ?? []);
 		}
 		for (const [key, ver] of sent) if (dirty[key] === ver) delete dirty[key];
 		saveDirty();
@@ -447,8 +469,11 @@ export function syncNow(): Promise<void> {
 async function run(): Promise<void> {
 	family.status = 'syncing';
 	try {
+		await ensureMemberToken();
+		await sendMe();
 		await push();
 		await pull();
+		if (Date.now() - infoAt > 5 * 60_000) await refreshFamily();
 		// After taking the family's changes, so the note is made on the latest of this person.
 		if (await touchMe()) await push();
 		family.status = 'idle';
@@ -485,6 +510,8 @@ function start(firstSyncAfter?: Promise<unknown>) {
 	version = Math.max(0, ...Object.values(dirty));
 	uploaded = new Set(readJson<string[]>(LS.uploaded, []));
 	family.pending = Object.keys(dirty).length;
+	const role = readJson<{ role: Role; memberId: string; hasOwner: boolean } | null>(LS_ROLE, null);
+	if (role) Object.assign(family, role);
 	// Phones that sent collections as one list before: send each one now.
 	if (!readJson(COLLECTIONS_V2, false))
 		void markAllCollections().then(() => {
@@ -552,15 +579,106 @@ async function begin(newToken: string) {
 	version = 0;
 	await setSetting(TOKEN_SETTING, newToken);
 	token = newToken;
+	localStorage.removeItem(LS_ROLE);
+	infoAt = 0;
+	Object.assign(family, { role: null, memberId: null, members: [], hasOwner: true });
 	await markEverything();
 	writeJson(LS.dirty, dirty);
 	start();
 }
 
-/** Starts a family library with this phone's library in it. */
+/** Starts a family library with this phone's library in it; this phone owns it. */
 export async function createFamily(): Promise<void> {
 	const { token: t } = await apiJson<{ token: string }>('/api/family', { method: 'POST' }, '');
 	await begin(t);
+}
+
+// ---- roles ----
+
+let infoAt = 0;
+
+/** The phones in the family and this phone's role. */
+export async function refreshFamily(): Promise<void> {
+	if (!token || !isMemberToken(token)) return;
+	const r = await apiJson<{ me: MemberInfo; members: MemberInfo[]; hasOwner: boolean }>(
+		'/api/family'
+	);
+	infoAt = Date.now();
+	family.role = r.me.role;
+	family.memberId = r.me.id;
+	family.members = r.members;
+	family.hasOwner = r.hasOwner;
+	writeJson(LS_ROLE, { role: r.me.role, memberId: r.me.id, hasOwner: r.hasOwner });
+}
+const LS_ROLE = 'bookshelf:family:role';
+
+/** A phone from before roles holds the invite: swaps it for its own key (as a member). */
+async function ensureMemberToken() {
+	if (!token || isMemberToken(token)) return;
+	const { token: t } = await apiJson<{ token: string }>('/api/family/join', { method: 'POST' });
+	token = t;
+	await setSetting(TOKEN_SETTING, t);
+	localStorage.removeItem(LS.me);
+	await refreshFamily();
+}
+
+/** Tells the server which person uses this phone, when that changed. */
+async function sendMe() {
+	const id = await getSetting<string>(PROFILE_SETTING, '');
+	if (!id || readJson<string>(LS.me, '') === id) return;
+	try {
+		await api('/api/family/me', {
+			method: 'PUT',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ personId: id })
+		});
+	} catch (e) {
+		// A member choosing a new person when they already have one: the app doesn't offer it.
+		if (!(e instanceof FamilyFailed && e.code === 'not-allowed')) throw e;
+	}
+	writeJson(LS.me, id);
+}
+
+/**
+ * Puts back what the server refused (a member changing other people): the family's version
+ * where it has one, otherwise the item is taken off this phone.
+ */
+async function undoRejected(rejected: { kind: RecordKind; id: string }[], restore: StoredRecord[]) {
+	const kept = new Map(restore.map((r) => [`${r.kind}:${r.id}`, r]));
+	await db.transaction('rw', db.settings, async (tx) => {
+		(tx as unknown as { __familySync: boolean }).__familySync = true;
+		for (const { kind, id } of rejected) {
+			const key = LIST_OF[kind];
+			if (!key) continue;
+			const list = itemsOf((await db.settings.get(key))?.value);
+			const r = kept.get(`${kind}:${id}`);
+			const next = r
+				? list.map((c) => (c.id === id ? { ...JSON.parse(r.data), updatedAt: r.updatedAt } : c))
+				: list.filter((c) => c.id !== id);
+			await db.settings.put({ key, value: next });
+		}
+	});
+}
+
+/** Become the owner of a family that has none (families from before roles). */
+export async function claimOwner(): Promise<void> {
+	await api('/api/family/claim', { method: 'POST' });
+	await refreshFamily();
+}
+
+export async function setMemberRole(id: string, role: 'manager' | 'member'): Promise<void> {
+	await api(`/api/family/members/${encodeURIComponent(id)}`, {
+		method: 'PATCH',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ role })
+	});
+	await refreshFamily();
+}
+
+/** Takes a phone out of the family: it stops syncing (its library stays on it). */
+export async function removeMember(id: string): Promise<void> {
+	await api(`/api/family/members/${encodeURIComponent(id)}`, { method: 'DELETE' });
+	await refreshFamily();
 }
 
 /** The labels a new phone starts with, still empty: dropped so the family's are used. */
@@ -579,14 +697,24 @@ async function dropUnusedLabels() {
 
 /** Joins with an invite's token; this phone's books are added to the family library. */
 export async function joinFamily(invite: string): Promise<void> {
-	// Checks the token before anything changes here.
+	// Checks the invite before anything changes here.
 	await apiJson('/api/family', {}, invite);
+	const { token: t } = await apiJson<{ token: string }>(
+		'/api/family/join',
+		{ method: 'POST' },
+		invite
+	);
 	await dropUnusedLabels();
-	await begin(invite);
+	await begin(t);
 }
 
 /** This phone stops syncing; its library stays as it is. */
 export async function leaveFamily(): Promise<void> {
+	// Off the family's list of phones too (best effort: leaving works offline).
+	if (family.memberId && isMemberToken(token))
+		await api(`/api/family/members/${encodeURIComponent(family.memberId)}`, {
+			method: 'DELETE'
+		}).catch(() => {});
 	stop();
 	for (const k of Object.values(LS)) localStorage.removeItem(k);
 	dirty = {};
@@ -596,18 +724,29 @@ export async function leaveFamily(): Promise<void> {
 	family.status = 'off';
 	family.pending = 0;
 	family.lastSyncedAt = null;
+	family.role = null;
+	family.memberId = null;
+	family.members = [];
+	family.hasOwner = true;
+	localStorage.removeItem(LS_ROLE);
 }
 
-/** A new secret: old invite links, and phones that joined with them, stop working. */
-export async function changeInvite(): Promise<void> {
-	const { token: t } = await apiJson<{ token: string }>('/api/family/rotate', { method: 'POST' });
-	token = t;
-	await setSetting(TOKEN_SETTING, t);
+/** A new invite: old invite links stop working (phones already in keep their own keys). */
+export async function changeInvite(): Promise<string> {
+	const { invite } = await apiJson<{ invite: string }>('/api/family/rotate', { method: 'POST' });
+	return `${location.origin}/family#join=${invite}`;
 }
 
+/** The invite link, for owners and managers ('' for members or when it can't be read). */
 export async function inviteLink(): Promise<string> {
-	const t = token || (await getSetting<string>(TOKEN_SETTING, ''));
-	return t ? `${location.origin}/family#join=${t}` : '';
+	if (!token || family.role === 'member') return '';
+	try {
+		await ensureMemberToken();
+		const { invite } = await apiJson<{ invite: string }>('/api/family/invite');
+		return `${location.origin}/family#join=${invite}`;
+	} catch {
+		return '';
+	}
 }
 
 /** The token in an invite link (`/family#join=<token>`), if it looks like one. */

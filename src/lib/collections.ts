@@ -1,5 +1,5 @@
 import type { ThemeChoice } from '#lib/theme.js';
-import { getSetting, setSetting } from '#lib/db/settings.js';
+import { getSetting, setSetting, type SettingReader } from '#lib/db/settings.js';
 import { NO_FILTERS, type LibraryQuery, type SortKey } from '#lib/library.js';
 import type { ShareField } from '#lib/share-page.js';
 
@@ -92,15 +92,15 @@ export function sameView(a: LibraryView, b: LibraryView): boolean {
 }
 
 /** Every collection, deleted ones included (see `deletedAt`). */
-export async function allCollections(): Promise<Collection[]> {
-	const list = await getSetting<Collection[]>(KEY, []);
+export async function allCollections(read: SettingReader = getSetting): Promise<Collection[]> {
+	const list = await read<Collection[]>(KEY, []);
 	return (Array.isArray(list) ? list : [])
 		.filter((c) => c && typeof c.id === 'string' && typeof c.name === 'string')
 		.map((c) => ({ ...c, ...normalizeView(c) }));
 }
 
-export async function listCollections(): Promise<Collection[]> {
-	return (await allCollections()).filter((c) => !c.deletedAt);
+export async function listCollections(read: SettingReader = getSetting): Promise<Collection[]> {
+	return (await allCollections(read)).filter((c) => !c.deletedAt);
 }
 
 async function write(list: Collection[]): Promise<void> {

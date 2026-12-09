@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { canManageFamily } from '#lib/sync/family.svelte.js';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
@@ -71,6 +72,8 @@
 			toast.error(t('profile.saveFailed'));
 		}
 	}
+	/** In a family, members can't add or remove people, or change anyone but themselves. */
+	const canManage = $derived(canManageFamily());
 </script>
 
 <svelte:head><title>{t('profile.title')} | Bookshelf</title></svelte:head>
@@ -102,7 +105,9 @@
 
 	<section class="flex flex-col gap-3">
 		<h2 class="font-display text-xl font-semibold">{t('profile.people')}</h2>
-		<p class="text-sm text-muted-foreground">{t('profile.peopleBlurb')}</p>
+		<p class="text-sm text-muted-foreground">
+			{canManage ? t('profile.peopleBlurb') : t('profile.memberBlurb')}
+		</p>
 		<ul class="flex flex-col divide-y rounded-xl border">
 			{#each profile.value.people as p (p.id)}
 				{@const isMe = p.id === profile.value.me?.id}
@@ -122,8 +127,10 @@
 								{t('profile.thisIsMe')}
 							</Button>
 						{/if}
-						<Button variant="ghost" size="sm" onclick={() => edit(p)}>{t('profile.edit')}</Button>
-						{#if !isMe}
+						{#if canManage || isMe}
+							<Button variant="ghost" size="sm" onclick={() => edit(p)}>{t('profile.edit')}</Button>
+						{/if}
+						{#if !isMe && canManage}
 							<Button
 								variant="ghost"
 								size="sm"
@@ -137,13 +144,15 @@
 				</li>
 			{/each}
 		</ul>
-		<Button
-			variant="outline"
-			class="self-start"
-			onclick={() => (editing = { id: '', name: '', avatar: randomAvatar() })}
-		>
-			<Plus />{t('profile.addPerson')}
-		</Button>
+		{#if canManage}
+			<Button
+				variant="outline"
+				class="self-start"
+				onclick={() => (editing = { id: '', name: '', avatar: randomAvatar() })}
+			>
+				<Plus />{t('profile.addPerson')}
+			</Button>
+		{/if}
 	</section>
 </div>
 

@@ -18,7 +18,9 @@ export function live<T>(
 	initial: T,
 	deps?: () => unknown,
 	/** Named: a slow first answer (over 1 s), or none after 3 s, goes to the diagnostics log. */
-	name?: string
+	name?: string,
+	/** Another way to read the same once (e.g. raw IndexedDB), raced with the others. */
+	also?: () => Promise<T>
 ): { readonly value: T; readonly error: unknown } {
 	let value = $state.raw(initial);
 	let error = $state.raw<unknown>(null);
@@ -31,8 +33,23 @@ export function live<T>(
 					if (!answered) diag(`live ${name}: no answer after 3 s (${currentTransactionInfo()})`);
 				}, 3000)
 			: undefined;
+		// Also read once directly: on some phones the live query's first answer came seconds
+		// late, so the page showed nothing meanwhile. Whichever answers first is shown; after
+		// that the live query keeps it up to date.
+		let live = false;
+		let cancelled = false;
+		for (const read of also ? [query, also] : [query])
+			read().then(
+				(v) => {
+					if (live || cancelled) return;
+					value = v;
+					error = null;
+				},
+				() => {} // the live query reports errors
+			);
 		const sub = liveQuery(query).subscribe({
 			next: (v) => {
+				live = true;
 				if (!answered) {
 					answered = true;
 					clearTimeout(slow);
@@ -49,6 +66,7 @@ export function live<T>(
 			}
 		});
 		return () => {
+			cancelled = true;
 			clearTimeout(slow);
 			sub.unsubscribe();
 		};

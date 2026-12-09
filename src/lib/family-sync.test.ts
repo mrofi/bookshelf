@@ -48,8 +48,9 @@ describe('family sync', () => {
 		const { call } = setup();
 		const res = await call('/api/family', { method: 'POST' });
 		expect(res.status).toBe(201);
-		const { token } = (await res.json()) as { token: string };
-		expect(token).toMatch(/^\w{12}\.\w{32}$/);
+		const { token, invite } = (await res.json()) as { token: string; invite: string };
+		expect(token).toMatch(/^\w{12}\.\w{10}~\w{32}$/);
+		expect(invite).toMatch(/^\w{12}\.\w{32}$/);
 		expect((await call('/api/family', { token })).status).toBe(200);
 		expect((await call('/api/family', { token: token.slice(0, -1) + 'x' })).status).toBe(403);
 		expect((await call('/api/family')).status).toBe(403);
@@ -63,14 +64,14 @@ describe('family sync', () => {
 		const push = (records: unknown[]) =>
 			call('/api/family/push', { method: 'POST', token, json: { records } });
 
-		expect(await (await push([book('a', 'A', 10), book('b', 'B', 10)])).json()).toEqual({
+		expect(await (await push([book('a', 'A', 10), book('b', 'B', 10)])).json()).toMatchObject({
 			applied: 2
 		});
 		// An older or equal change loses; a newer one wins and moves to the end of the feed.
-		expect(await (await push([book('a', 'A old', 5), book('b', 'B same', 10)])).json()).toEqual({
-			applied: 0
-		});
-		expect(await (await push([book('a', 'A new', 20)])).json()).toEqual({ applied: 1 });
+		expect(
+			await (await push([book('a', 'A old', 5), book('b', 'B same', 10)])).json()
+		).toMatchObject({ applied: 0 });
+		expect(await (await push([book('a', 'A new', 20)])).json()).toMatchObject({ applied: 1 });
 
 		const page = (await (await call('/api/family/changes?since=0', { token })).json()) as {
 			records: { id: string; data: string; seq: number }[];
@@ -126,12 +127,120 @@ describe('family sync', () => {
 		expect(got).toMatchObject({ thumbType: 'image/jpeg', fullType: 'image/png' });
 		expect([...got!.full]).toEqual([3, 4, 5]);
 
-		const rotated = (await (
-			await call('/api/family/rotate', { method: 'POST', token })
-		).json()) as {
-			token: string;
+		const { invite: old } = (await (await call('/api/family/invite', { token })).json()) as {
+			invite: string;
 		};
-		expect((await call('/api/family', { token })).status).toBe(403);
-		expect((await call('/api/family', { token: rotated.token })).status).toBe(200);
+		const { invite } = (await (
+			await call('/api/family/rotate', { method: 'POST', token })
+		).json()) as { invite: string };
+		// The old link no longer joins; phones already in keep their keys.
+		expect((await call('/api/family/join', { method: 'POST', token: old })).status).toBe(403);
+		expect((await call('/api/family/join', { method: 'POST', token: invite })).status).toBe(201);
+		expect((await call('/api/family', { token })).status).toBe(200);
+	});
+});
+
+const person = (id: string, name: string, updatedAt: number, deletedAt: number | null = null) => ({
+	kind: 'person',
+	id,
+	data: JSON.stringify({ id, name, updatedAt, deletedAt }),
+	updatedAt
+});
+
+describe('family roles', () => {
+	async function family() {
+		const s = setup();
+		const { token: owner, invite } = (await (
+			await s.call('/api/family', { method: 'POST' })
+		).json()) as { token: string; invite: string };
+		const join = async () =>
+			(
+				(await (await s.call('/api/family/join', { method: 'POST', token: invite })).json()) as {
+					token: string;
+				}
+			).token;
+		const info = async (token: string) =>
+			(await (await s.call('/api/family', { token })).json()) as {
+				me: { id: string; role: string; personId: string | null };
+				members: { id: string; role: string }[];
+				hasOwner: boolean;
+			};
+		const push = async (token: string, records: unknown[]) =>
+			(await (
+				await s.call('/api/family/push', { method: 'POST', token, json: { records } })
+			).json()) as { applied: number; rejected: { id: string }[]; restore: { id: string }[] };
+		const me = (token: string, personId: string) =>
+			s.call('/api/family/me', { method: 'PUT', token, json: { personId } });
+		return { ...s, owner, invite, join, info, push, me };
+	}
+
+	it('the creator owns it; phones joining are members; the invite only joins', async () => {
+		const f = await family();
+		expect((await f.info(f.owner)).me.role).toBe('owner');
+		const kid = await f.join();
+		expect((await f.info(kid)).me.role).toBe('member');
+		expect((await f.info(kid)).members).toHaveLength(2);
+		expect((await f.call('/api/family/changes?since=0', { token: f.invite })).status).toBe(403);
+		expect((await f.call('/api/family/invite', { token: kid })).status).toBe(403);
+		expect((await f.call('/api/family/rotate', { method: 'POST', token: kid })).status).toBe(403);
+	});
+
+	it("a member can't add or remove people, only change their own", async () => {
+		const f = await family();
+		await f.push(f.owner, [person('dad', 'Dad', 1), person('mum', 'Mum', 1)]);
+		const kid = await f.join();
+		// Chooses who they are once (a new person: themselves).
+		expect((await f.me(kid, 'kid')).status).toBe(200);
+		const r = await f.push(kid, [
+			person('kid', 'Kid', 2),
+			person('aunt', 'Aunt', 2),
+			person('dad', 'Daddy', 2),
+			person('mum', 'Mum', 3, 3),
+			book('b1', 'A book', 2)
+		]);
+		expect(r.applied).toBe(2); // themselves and the book
+		expect(r.rejected.map((x) => x.id).sort()).toEqual(['aunt', 'dad', 'mum']);
+		// The family's versions come back to put on the phone.
+		expect(r.restore.map((x) => x.id).sort()).toEqual(['dad', 'mum']);
+		// Can't make up another person to be, but can be someone already there.
+		expect((await f.me(kid, 'stranger')).status).toBe(403);
+		expect((await f.me(kid, 'dad')).status).toBe(200);
+	});
+
+	it('owners and managers change roles and remove phones; nobody touches the owner', async () => {
+		const f = await family();
+		const a = await f.join();
+		const b = await f.join();
+		const idOf = async (t: string) => (await f.info(t)).me.id;
+		const role = (token: string, id: string, r: string) =>
+			f.call(`/api/family/members/${id}`, { method: 'PATCH', token, json: { role: r } });
+		const ownerId = await idOf(f.owner);
+		expect((await role(a, await idOf(b), 'manager')).status).toBe(403);
+		expect((await role(f.owner, await idOf(a), 'manager')).status).toBe(200);
+		expect((await role(a, await idOf(b), 'manager')).status).toBe(200);
+		expect((await role(a, ownerId, 'member')).status).toBe(403);
+		expect(
+			(await f.call(`/api/family/members/${ownerId}`, { method: 'DELETE', token: a })).status
+		).toBe(403);
+		const bId = await idOf(b);
+		expect(
+			(await f.call(`/api/family/members/${bId}`, { method: 'DELETE', token: a })).status
+		).toBe(200);
+		expect((await f.call('/api/family', { token: b })).status).toBe(403);
+		expect((await f.info(f.owner)).members).toHaveLength(2);
+	});
+
+	it('a family from before roles: phones swap the invite for a key, one claims it', async () => {
+		const f = await family();
+		// Simulate an old family: no owner, the invite unknown to the server.
+		const ownerId = (await f.info(f.owner)).me.id;
+		await f.call(`/api/family/members/${ownerId}`, { method: 'DELETE', token: f.owner });
+		const a = await f.join();
+		const b = await f.join();
+		expect((await f.info(a)).hasOwner).toBe(false);
+		expect((await f.call('/api/family/claim', { method: 'POST', token: a })).status).toBe(200);
+		expect((await f.call('/api/family/claim', { method: 'POST', token: b })).status).toBe(409);
+		expect((await f.info(b)).hasOwner).toBe(true);
+		expect((await f.info(a)).me.role).toBe('owner');
 	});
 });

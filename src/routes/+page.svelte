@@ -38,6 +38,7 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
+	import { getSettingRaw } from '#lib/db/settings.js';
 	import { family } from '#lib/sync/family.svelte.js';
 	import { currentTransactionInfo, rawGet, rawGetAll } from '#lib/db/raw-read.js';
 	import { diag } from '#lib/diagnostics.js';
@@ -148,7 +149,8 @@
 		peopleAndMe,
 		{ people: [] as Person[], me: undefined as Person | undefined },
 		undefined,
-		'people'
+		'people',
+		() => peopleAndMe(getSettingRaw)
 	);
 	const people = $derived(profile.value.people);
 	const peopleById = $derived(new Map(people.map((p) => [p.id, p])));
@@ -290,7 +292,9 @@
 	const query = $derived({ ...filters, text, sort, dir });
 
 	// ---- collections: named views (search, filters and sort) ----
-	const collections = live<Collection[]>(listCollections, [], undefined, 'collections');
+	const collections = live<Collection[]>(listCollections, [], undefined, 'collections', () =>
+		listCollections(getSettingRaw)
+	);
 	/** The collection last opened; its chip stays lit while you adjust its filters. */
 	let appliedId = $state<string | null>(null);
 	const currentView = $derived<LibraryView>({ text, filters, sort, dir });

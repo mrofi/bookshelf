@@ -1,3 +1,4 @@
+import { rawGet } from '#lib/db/raw-read.js';
 import { db } from '#lib/db/schema.js';
 
 export interface SettingsMap {
@@ -10,6 +11,14 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
 	const row = await db.settings.get(key);
 	return row === undefined ? fallback : (row.value as T);
 }
+
+/** Like getSetting, with IndexedDB's own API (see raw-read.ts): not queued behind Dexie. */
+export async function getSettingRaw<T>(key: string, fallback: T): Promise<T> {
+	const row = await rawGet<{ value: unknown }>('settings', key);
+	return row === undefined ? fallback : (row.value as T);
+}
+
+export type SettingReader = <T>(key: string, fallback: T) => Promise<T>;
 
 export async function setSetting<T>(key: string, value: T): Promise<void> {
 	await db.settings.put({ key, value });

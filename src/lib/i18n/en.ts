@@ -82,6 +82,8 @@ export const en = {
 		settings: 'Settings'
 	},
 	profile: {
+		memberBlurb:
+			'Everyone books can belong to. Only the family’s owner or a manager can add or remove people; you can change your own name and picture.',
 		title: 'Profile',
 		back: 'Settings',
 		welcomeTitle: 'Who is using this phone?',
@@ -121,6 +123,24 @@ export const en = {
 		cardBody: 'Your name and picture, and the people books belong to.'
 	},
 	family: {
+		claimTitle: 'Make this phone the owner?',
+		claimBody:
+			'This family library has no owner yet. The owner can do everything: add and remove people, invite and remove phones, and choose who is a manager. Every phone starts as a member.',
+		claim: 'Make this phone the owner',
+		claimed: 'This phone is now the owner.',
+		hasOwner: 'Another phone already became the owner.',
+		notAllowed: 'Only the owner or a manager can do that.',
+		unnamedPhone: 'A phone',
+		roleLabel: 'Role',
+		removePhone: 'Remove',
+		removePhoneTitle: 'Remove {name}’s phone?',
+		removePhoneBody:
+			'That phone stops syncing and keeps its own copy of the library. It can join again with a new invite.',
+		phoneRemoved: 'Phone removed.',
+		rolesHelp:
+			'Owner and managers can add and remove people, invite and remove phones, and change roles. Members can change the books and their own name and picture.',
+		inviteAskManager: 'Ask the owner or a manager for an invite link.',
+		roles: { owner: 'Owner', manager: 'Manager', member: 'Member' },
 		membersTitle: "Who's in",
 		membersBody:
 			'Everyone in the family library. People with their own phone show when it last synced.',
@@ -174,7 +194,7 @@ export const en = {
 		rotate: 'Change invite link',
 		rotateTitle: 'Change the invite link?',
 		rotateBody:
-			'The old link stops working, and every other phone stops syncing until it opens the new link. Use this if a link reached the wrong person or a phone was lost.',
+			'The old link stops working, so it can no longer add phones. Phones already in the family keep syncing. Use this if a link reached the wrong person.',
 		rotated: 'Invite link changed. Send the new one to your family.',
 		leave: 'Leave family library',
 		leaveTitle: 'Leave the family library?',

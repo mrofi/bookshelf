@@ -84,6 +84,8 @@ export const id: Dictionary = {
 		settings: 'Pengaturan'
 	},
 	profile: {
+		memberBlurb:
+			'Semua orang pemilik buku. Hanya pemilik atau pengelola keluarga yang bisa menambah atau menghapus orang; kamu bisa mengubah nama dan fotomu sendiri.',
 		title: 'Profil',
 		back: 'Pengaturan',
 		welcomeTitle: 'Siapa yang memakai HP ini?',
@@ -123,6 +125,24 @@ export const id: Dictionary = {
 		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
 	},
 	family: {
+		claimTitle: 'Jadikan ponsel ini pemilik?',
+		claimBody:
+			'Perpustakaan keluarga ini belum punya pemilik. Pemilik bisa melakukan semuanya: menambah dan menghapus orang, mengundang dan mengeluarkan ponsel, dan memilih siapa yang jadi pengelola. Setiap ponsel awalnya anggota.',
+		claim: 'Jadikan ponsel ini pemilik',
+		claimed: 'Ponsel ini sekarang pemilik.',
+		hasOwner: 'Ponsel lain sudah menjadi pemilik.',
+		notAllowed: 'Hanya pemilik atau pengelola yang bisa melakukannya.',
+		unnamedPhone: 'Sebuah ponsel',
+		roleLabel: 'Peran',
+		removePhone: 'Keluarkan',
+		removePhoneTitle: 'Keluarkan ponsel {name}?',
+		removePhoneBody:
+			'Ponsel itu berhenti sinkron dan tetap menyimpan salinan perpustakaannya sendiri. Bisa bergabung lagi dengan undangan baru.',
+		phoneRemoved: 'Ponsel dikeluarkan.',
+		rolesHelp:
+			'Pemilik dan pengelola bisa menambah dan menghapus orang, mengundang dan mengeluarkan ponsel, dan mengubah peran. Anggota bisa mengubah buku serta nama dan foto mereka sendiri.',
+		inviteAskManager: 'Minta tautan undangan ke pemilik atau pengelola.',
+		roles: { owner: 'Pemilik', manager: 'Pengelola', member: 'Anggota' },
 		membersTitle: 'Anggota',
 		membersBody:
 			'Semua orang di perpustakaan keluarga. Yang punya HP sendiri menampilkan kapan terakhir tersinkron.',
@@ -177,7 +197,7 @@ export const id: Dictionary = {
 		rotate: 'Ganti tautan undangan',
 		rotateTitle: 'Ganti tautan undangan?',
 		rotateBody:
-			'Tautan lama tidak berfungsi lagi, dan semua ponsel lain berhenti sinkron sampai membuka tautan baru. Gunakan ini jika tautan sampai ke orang yang salah atau ponsel hilang.',
+			'Tautan lama tidak berfungsi lagi, jadi tidak bisa menambah ponsel. Ponsel yang sudah ada di keluarga tetap sinkron. Gunakan ini jika tautan sampai ke orang yang salah.',
 		rotated: 'Tautan undangan diganti. Kirim yang baru ke keluargamu.',
 		leave: 'Keluar dari perpustakaan keluarga',
 		leaveTitle: 'Keluar dari perpustakaan keluarga?',

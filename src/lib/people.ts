@@ -6,7 +6,7 @@
  * Which person uses this phone is device-local (PROFILE_SETTING).
  */
 import { db, ownersOf } from '#lib/db/schema.js';
-import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
+import { getSetting, PROFILE_SETTING, setSetting, type SettingReader } from '#lib/db/settings.js';
 
 export interface Avatar {
 	/** One of AVATAR_ICONS, shown when there is no photo. */
@@ -111,23 +111,27 @@ function clean(p: Person): Person {
 }
 
 /** Everyone, removed people included (for sync). */
-export async function allPeople(): Promise<Person[]> {
-	const v = await getSetting<unknown>(PEOPLE, []);
+export async function allPeople(read: SettingReader = getSetting): Promise<Person[]> {
+	const v = await read<unknown>(PEOPLE, []);
 	return Array.isArray(v) ? v.filter(valid).map(clean) : [];
 }
 
 /** The people books can belong to, oldest first. */
-export async function listPeople(): Promise<Person[]> {
-	return (await allPeople()).filter((p) => !p.deletedAt).sort((a, b) => a.createdAt - b.createdAt);
+export async function listPeople(read: SettingReader = getSetting): Promise<Person[]> {
+	return (await allPeople(read))
+		.filter((p) => !p.deletedAt)
+		.sort((a, b) => a.createdAt - b.createdAt);
 }
 
-export async function myId(): Promise<string> {
-	return getSetting<string>(PROFILE_SETTING, '');
+export async function myId(read: SettingReader = getSetting): Promise<string> {
+	return read<string>(PROFILE_SETTING, '');
 }
 
 /** The people, and who uses this phone (undefined: not chosen yet, or removed). */
-export async function peopleAndMe(): Promise<{ people: Person[]; me: Person | undefined }> {
-	const [people, id] = await Promise.all([listPeople(), myId()]);
+export async function peopleAndMe(
+	read: SettingReader = getSetting
+): Promise<{ people: Person[]; me: Person | undefined }> {
+	const [people, id] = await Promise.all([listPeople(read), myId(read)]);
 	return { people, me: people.find((p) => p.id === id) };
 }
 
