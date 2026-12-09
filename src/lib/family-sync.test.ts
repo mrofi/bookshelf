@@ -233,12 +233,16 @@ describe('family roles', () => {
 		expect(r.rejected.map((x) => x.id).sort()).toEqual(['aunt', 'dad', 'mum']);
 		// The family's versions come back to put on the phone.
 		expect(r.restore.map((x) => x.id).sort()).toEqual(['dad', 'mum']);
-		// Can't make up another person to be, but can be someone already there.
+		// Once they are someone, a member can't switch: not to a new person, not to anyone.
 		expect((await f.me(kid, 'stranger')).status).toBe(403);
-		// Nor someone another phone uses; someone without a phone is fine.
-		expect((await f.me(f.owner, 'dad')).status).toBe(200);
-		expect((await f.me(kid, 'dad')).status).toBe(409);
-		expect((await f.me(kid, 'mum')).status).toBe(200);
+		expect((await f.me(kid, 'mum')).status).toBe(403);
+		// A phone just joined may still be someone already there (a child's first phone)...
+		const kid2 = await f.join();
+		expect((await f.me(kid2, 'mum')).status).toBe(200);
+		// ...but not someone another phone uses.
+		await f.me(f.owner, 'dad');
+		const kid3 = await f.join();
+		expect((await f.me(kid3, 'dad')).status).toBe(409);
 	});
 
 	it('owners and managers change roles and remove phones; nobody touches the owner', async () => {

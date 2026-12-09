@@ -75,9 +75,6 @@
 	}
 	/** In a family, members can't add or remove people, or change anyone but themselves. */
 	const canManage = $derived(canManageFamily());
-	/** Someone another phone in the family uses: a member can't become them. */
-	const usedByPhone = (id: string) =>
-		family.members.some((m) => m.id !== family.memberId && m.personId === id);
 	onMount(() => {
 		if (family.joined) refreshFamily().catch(() => {});
 	});
@@ -129,7 +126,7 @@
 						<p class="text-sm text-muted-foreground">{countText(p.id)}</p>
 					</div>
 					<div class="flex gap-1">
-						{#if !isMe && (canManage || !usedByPhone(p.id))}
+						{#if !isMe && canManage}
 							<Button variant="ghost" size="sm" onclick={() => setMe(p.id)}>
 								{t('profile.thisIsMe')}
 							</Button>

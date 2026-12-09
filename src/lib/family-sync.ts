@@ -365,16 +365,12 @@ async function route(
 		const personId = body?.personId;
 		if (typeof personId !== 'string' || !ID.test(personId)) throw new FamilyError('bad person');
 		if (personId !== member.personId && !canManage(member)) {
-			// A member may be someone already in the family, or add themselves once.
-			const ids = [personId, ...(member.personId ? [member.personId] : [])];
-			const have = new Map(
-				(await store.getRecords(family.id, 'person', ids)).map((r) => [r.id, r])
-			);
-			const target = have.get(personId);
-			const exists =
-				!!target && (JSON.parse(target.data) as { deletedAt?: unknown }).deletedAt == null;
-			const hasOwn = !!member.personId && have.has(member.personId);
-			if (!exists && hasOwn) throw new FamilyError('not-allowed', 403);
+			// A member chooses once, when the phone joins: an existing person (a child's first
+			// phone, say) or a new one. Once that person is in the family, the member stays them.
+			const own = member.personId
+				? await store.getRecords(family.id, 'person', [member.personId])
+				: [];
+			if (own.length) throw new FamilyError('not-allowed', 403);
 			// Nor someone another phone is using: they could then change that person.
 			const others = await store.listMembers(family.id);
 			if (others.some((m) => m.id !== member.id && m.personId === personId))
