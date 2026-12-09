@@ -37,6 +37,16 @@ export async function rawGet<T>(store: string, key: string): Promise<T | undefin
 	});
 }
 
+/** Every row of a store, with IndexedDB's own API (see rawGet). */
+export async function rawGetAll<T>(store: string): Promise<T[]> {
+	const d = await open();
+	return new Promise<T[]>((resolve, reject) => {
+		const req = d.transaction(store, 'readonly').objectStore(store).getAll();
+		req.onsuccess = () => resolve(req.result as T[]);
+		req.onerror = () => reject(req.error);
+	});
+}
+
 /** For the diagnostics log: is code running inside a Dexie transaction zone right now? */
 export function currentTransactionInfo(): string {
 	const tx = Dexie.currentTransaction;

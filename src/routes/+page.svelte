@@ -12,8 +12,7 @@
 <script lang="ts">
 	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
-	import { tick } from 'svelte';
-	import { onMount } from 'svelte';
+	import { onMount, tick } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import Search from '@lucide/svelte/icons/search';
 	import X from '@lucide/svelte/icons/x';
@@ -39,6 +38,9 @@
 	import Trash2 from '@lucide/svelte/icons/trash-2';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
+	import { family } from '#lib/sync/family.svelte.js';
+	import { currentTransactionInfo, rawGetAll } from '#lib/db/raw-read.js';
+	import { diag } from '#lib/diagnostics.js';
 	import {
 		filterBooks,
 		filterCount as countFilters,
@@ -78,7 +80,55 @@
 
 	const VIEW_KEY = 'library.view';
 
-	const books = live<Book[] | null>(listBooks, null);
+	const liveBooks = live<Book[] | null>(listBooks, null);
+	// Also read the books once directly, outside the live query, and log how long each took:
+	// on a phone the library could stay blank after a reload (see Settings > About). The
+	// first to answer is shown; the live query takes over once it has answered.
+	let directBooks = $state.raw<Book[] | null>(null);
+	onMount(() => {
+		const opened = performance.now();
+		const ms = () => Math.round(performance.now() - opened);
+		const zone = currentTransactionInfo();
+		let liveAt = -1;
+		const stopWatch = $effect.root(() => {
+			$effect(() => {
+				if (liveBooks.value && liveAt < 0) {
+					liveAt = ms();
+					diag(`library: live read ${liveAt} ms`);
+				}
+			});
+		});
+		listBooks()
+			.then((b) => {
+				diag(`library: dexie read ${ms()} ms, ${b.length} books (${zone}, sync ${family.status})`);
+				directBooks ??= b;
+			})
+			.catch((e) => diag(`library: dexie read failed: ${String(e)}`));
+		rawGetAll<Book>('books')
+			.then((rows) => {
+				diag(`library: raw read ${ms()} ms`);
+				directBooks ??= rows.filter((b) => b.deletedAt === null);
+			})
+			.catch((e) => diag(`library: raw read failed: ${String(e)}`));
+		const slow = setTimeout(() => {
+			if (liveAt < 0)
+				diag(
+					`library: no live read after 3 s (${currentTransactionInfo()}, sync ${family.status})`
+				);
+		}, 3000);
+		return () => {
+			clearTimeout(slow);
+			stopWatch();
+		};
+	});
+	const books = {
+		get value() {
+			return liveBooks.value ?? directBooks;
+		},
+		get error() {
+			return liveBooks.error;
+		}
+	};
 	const bookList = $derived(books.value ?? []);
 	const loaded = $derived(books.value !== null);
 	$effect(() => {
