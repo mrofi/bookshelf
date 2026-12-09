@@ -51,10 +51,38 @@
 	let confirm = $state<'rotate' | 'leave' | null>(null);
 	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
 
-	onMount(() => {
-		invite = inviteFromHash(location.hash);
+	/**
+	 * Kept for this visit until joined or cancelled: the app may reload itself right after
+	 * opening (a new version), and the secret is taken out of the address once read.
+	 */
+	const INVITE_KEY = 'bookshelf:pendingInvite';
+	function setInvite(v: string | null) {
+		invite = v;
+		try {
+			if (v) sessionStorage.setItem(INVITE_KEY, v);
+			else sessionStorage.removeItem(INVITE_KEY);
+		} catch {
+			// private mode: this page only
+		}
+	}
+	function readInvite() {
+		const fromLink = inviteFromHash(location.hash);
 		// The secret stays out of history once read.
 		if (location.hash) history.replaceState(history.state, '', location.pathname);
+		let kept: string | null = null;
+		try {
+			kept = sessionStorage.getItem(INVITE_KEY);
+		} catch {
+			// ignore
+		}
+		if (fromLink || kept) setInvite(fromLink ?? kept);
+	}
+
+	onMount(() => {
+		readInvite();
+		// A link opened while this page is already showing changes only the #part.
+		window.addEventListener('hashchange', readInvite);
+		return () => window.removeEventListener('hashchange', readInvite);
 	});
 
 	$effect(() => {
@@ -87,7 +115,7 @@
 		busy = 'join';
 		try {
 			await joinFamily(invite);
-			invite = null;
+			setInvite(null);
 			toast.success(t('family.joined'));
 		} catch (e) {
 			toast.error(failure(e));
@@ -191,7 +219,7 @@
 				<Button onclick={join} disabled={!!busy}>
 					{busy === 'join' ? t('family.joining') : t('family.join')}
 				</Button>
-				<Button variant="outline" onclick={() => (invite = null)}>{t('book.cancel')}</Button>
+				<Button variant="outline" onclick={() => setInvite(null)}>{t('book.cancel')}</Button>
 			</div>
 		</section>
 	{:else if invite}
