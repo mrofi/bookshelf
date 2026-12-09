@@ -15,9 +15,16 @@
 		label,
 		values,
 		selected,
-		onchange
-	}: { label: Label; values: LabelValue[]; selected: string[]; onchange: (ids: string[]) => void } =
-		$props();
+		onchange,
+		showLabel = true
+	}: {
+		label: Label;
+		values: LabelValue[];
+		selected: string[];
+		onchange: (ids: string[]) => void;
+		/** false: the caller shows its own heading. */
+		showLabel?: boolean;
+	} = $props();
 
 	let open = $state(false);
 	let query = $state('');
@@ -53,7 +60,7 @@
 </script>
 
 <div class="flex flex-col gap-1.5">
-	<span class="text-sm font-medium">{label.name}</span>
+	{#if showLabel}<span class="text-sm font-medium">{label.name}</span>{/if}
 	<Popover.Root bind:open onOpenChange={(o) => !o && (query = '')}>
 		<Popover.Trigger>
 			{#snippet child({ props })}

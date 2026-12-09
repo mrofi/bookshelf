@@ -27,6 +27,11 @@ export interface BulkChanges {
 	/** label id → values to give the books (a single-value label gets the first). */
 	addLabels: Record<string, string[]>;
 	removeLabelValues: string[];
+	/**
+	 * Emptied on every book (whatever onlyEmpty says): a BulkFields key ('authors', 'price'
+	 * and so on), 'label:<id>' for all of a label's values, or 'number:<id>'.
+	 */
+	clear?: string[];
 }
 
 export const NO_CHANGES: BulkChanges = {
@@ -45,7 +50,8 @@ export function hasChanges(c: BulkChanges): boolean {
 		c.removeTags.length > 0 ||
 		Object.values(c.addLabels).some((v) => v.length > 0) ||
 		Object.keys(c.numbers ?? {}).length > 0 ||
-		c.removeLabelValues.length > 0
+		c.removeLabelValues.length > 0 ||
+		(c.clear?.length ?? 0) > 0
 	);
 }
 
@@ -107,7 +113,39 @@ export function bulkPatch(book: Book, changes: BulkChanges, labels: Label[]): Pa
 		}
 		if (!same(next, book.labels)) patch.labels = next;
 	}
+	for (const key of changes.clear ?? []) clearOne(book, patch, key);
 	return patch;
+}
+
+const EMPTY: Partial<Book> = {
+	authors: [],
+	publisher: '',
+	publishedDate: '',
+	language: '',
+	price: null,
+	purchaseDate: null,
+	ownerId: null
+};
+
+/** Empties one field (see BulkChanges.clear) in `patch`, on top of what it already holds. */
+function clearOne(book: Book, patch: Partial<Book>, key: string) {
+	const [kind, id] = key.split(':') as [string, string | undefined];
+	if (kind === 'label' && id) {
+		const labels = { ...(patch.labels ?? book.labels) };
+		if (!(id in labels)) return;
+		delete labels[id];
+		patch.labels = labels;
+	} else if (kind === 'number' && id) {
+		const numbers = { ...(patch.numbers ?? book.numbers ?? {}) };
+		if (!(id in numbers)) return;
+		delete numbers[id];
+		patch.numbers = numbers;
+	} else if (key in EMPTY) {
+		const k = key as keyof Book;
+		const empty = EMPTY[k];
+		if (same(book[k] ?? null, empty)) delete patch[k];
+		else (patch as Record<string, unknown>)[k] = empty;
+	}
 }
 
 /** Applies `changes` to the books in one transaction. Returns how many books changed. */

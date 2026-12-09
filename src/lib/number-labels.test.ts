@@ -97,3 +97,34 @@ describe('number labels', () => {
 		expect(sameView(plain, empty)).toBe(true);
 	});
 });
+
+describe('clearing in bulk', () => {
+	it('empties fields, a label’s values and a number, whatever onlyEmpty says', async () => {
+		const vol = await createLabel('Volume', false, 'number');
+		const seller = await createLabel('Seller');
+		const a = await createBook({
+			title: 'A',
+			publisher: 'Mizan',
+			price: 10000,
+			ownerId: 'p1',
+			labels: { [seller.id]: ['v1'] },
+			numbers: { [vol.id]: 3 }
+		});
+		const b = await createBook({ title: 'B', ownerId: null });
+		const n = await applyBulk([a.id, b.id], {
+			...NO_CHANGES,
+			onlyEmpty: true,
+			clear: ['publisher', 'price', 'ownerId', `label:${seller.id}`, `number:${vol.id}`]
+		});
+		expect(n).toBe(1); // B had nothing to clear
+		const got = (await db.books.get(a.id))!;
+		expect(got).toMatchObject({
+			publisher: '',
+			price: null,
+			ownerId: null,
+			labels: {},
+			numbers: {}
+		});
+		expect(got.title).toBe('A');
+	});
+});

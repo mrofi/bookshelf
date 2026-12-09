@@ -11,7 +11,8 @@
 		onchange,
 		label = t('book.owner'),
 		/** Offer "No one" (the book form); bulk edit has nothing to clear to. */
-		allowNone = true
+		allowNone = true,
+		showLabel = true
 	}: {
 		people: Person[];
 		/** A person's id, or null for no one. */
@@ -19,6 +20,8 @@
 		onchange: (id: string | null) => void;
 		label?: string;
 		allowNone?: boolean;
+		/** false: the caller shows its own heading (the label stays for screen readers). */
+		showLabel?: boolean;
 	} = $props();
 </script>
 
@@ -42,7 +45,7 @@
 {/snippet}
 
 <div class="flex flex-col gap-1.5">
-	<span class="text-sm font-medium" id="owner-label">{label}</span>
+	<span class={showLabel ? 'text-sm font-medium' : 'sr-only'} id="owner-label">{label}</span>
 	<div role="radiogroup" aria-labelledby="owner-label" class="flex flex-wrap gap-2">
 		{#each people as p (p.id)}
 			{@render option(value === p.id, p.name, () => onchange(value === p.id ? null : p.id), p)}

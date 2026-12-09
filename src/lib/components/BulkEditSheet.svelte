@@ -55,6 +55,40 @@
 	let addTags = $state<string[]>([]);
 	let removeTags = $state<string[]>([]);
 	let removeLabelValues = $state<string[]>([]);
+	/** Fields to empty on every selected book (see BulkChanges.clear). */
+	let clear = $state<string[]>([]);
+	const isClear = (key: string) => clear.includes(key);
+	/** Whether some selected book has something in the field, so Clear means something. */
+	function hasValue(key: string): boolean {
+		const [kind, id] = key.split(':') as [string, string | undefined];
+		return books.some((b) => {
+			if (kind === 'label') return (b.labels[id!]?.length ?? 0) > 0;
+			if (kind === 'number') return b.numbers?.[id!] != null;
+			const v = (b as unknown as Record<string, unknown>)[key];
+			return !(v == null || v === '' || (Array.isArray(v) && v.length === 0));
+		});
+	}
+	function markClear(key: string) {
+		clear = toggle(clear, key);
+		// What was typed for the field no longer applies.
+		const [kind, id] = key.split(':') as [string, string | undefined];
+		if (kind === 'label') {
+			const { [id!]: _, ...rest } = addLabels;
+			addLabels = rest;
+		} else if (kind === 'number') {
+			const { [id!]: _, ...rest } = numbers;
+			numbers = rest;
+		} else if (key === 'authors') authors = '';
+		else if (key === 'publisher') publisher = '';
+		else if (key === 'publishedDate') publishedDate = '';
+		else if (key === 'language') language = '';
+		else if (key === 'purchaseDate') purchaseDate = '';
+		else if (key === 'ownerId') ownerId = null;
+		else if (key === 'price') {
+			price = null;
+			priceValid = true;
+		}
+	}
 	let saving = $state(false);
 	/** Remounts the inputs after a reset, so their own text clears too. */
 	let formKey = $state(0);
@@ -97,7 +131,8 @@
 			addTags,
 			removeTags,
 			addLabels: $state.snapshot(addLabels),
-			removeLabelValues
+			removeLabelValues,
+			clear: [...clear]
 		};
 	});
 
@@ -116,6 +151,7 @@
 		addTags = [];
 		removeTags = [];
 		removeLabelValues = [];
+		clear = [];
 		formKey++;
 	}
 
@@ -138,6 +174,35 @@
 		}
 	}
 </script>
+
+{#snippet head(key: string, text: string, forId?: string)}
+	<div class="flex min-h-6 items-center justify-between gap-2">
+		{#if forId && !isClear(key)}
+			<FieldLabel for={forId}>{text}</FieldLabel>
+		{:else}
+			<span class="text-sm font-medium">{text}</span>
+		{/if}
+		{#if isClear(key) || hasValue(key)}
+			<button
+				type="button"
+				aria-pressed={isClear(key)}
+				aria-label={isClear(key) ? undefined : t('library.bulk.clearField', { name: text })}
+				class="rounded px-1.5 py-0.5 text-xs font-medium text-destructive hover:bg-destructive/10"
+				onclick={() => markClear(key)}
+			>
+				{isClear(key) ? t('library.bulk.clearUndo') : t('library.bulk.clear')}
+			</button>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet cleared()}
+	<p
+		class="flex min-h-9 items-center rounded-md border border-dashed border-destructive/50 px-3 text-sm text-destructive"
+	>
+		{t('library.bulk.willClear')}
+	</p>
+{/snippet}
 
 <Sheet.Root bind:open>
 	<Sheet.Content side="right" class="flex flex-col">
@@ -165,47 +230,71 @@
 						{t('library.bulk.fields')}
 					</h3>
 					<div class="flex flex-col gap-1.5">
-						<FieldLabel for="bulk-authors">{t('book.form.authors')}</FieldLabel>
-						<Input id="bulk-authors" bind:value={authors} />
+						{@render head('authors', t('book.form.authors'), 'bulk-authors')}
+						{#if isClear('authors')}{@render cleared()}{:else}<Input
+								id="bulk-authors"
+								bind:value={authors}
+							/>{/if}
 					</div>
 					<div class="flex flex-col gap-1.5">
-						<FieldLabel for="bulk-publisher">{t('book.form.publisher')}</FieldLabel>
-						<Input id="bulk-publisher" bind:value={publisher} />
+						{@render head('publisher', t('book.form.publisher'), 'bulk-publisher')}
+						{#if isClear('publisher')}{@render cleared()}{:else}<Input
+								id="bulk-publisher"
+								bind:value={publisher}
+							/>{/if}
 					</div>
 					<div class="grid grid-cols-2 gap-3">
 						<div class="flex flex-col gap-1.5">
-							<FieldLabel for="bulk-published">{t('book.form.publishedDate')}</FieldLabel>
-							<Input id="bulk-published" bind:value={publishedDate} />
+							{@render head('publishedDate', t('book.form.publishedDate'), 'bulk-published')}
+							{#if isClear('publishedDate')}{@render cleared()}{:else}<Input
+									id="bulk-published"
+									bind:value={publishedDate}
+								/>{/if}
 						</div>
 						<div class="flex flex-col gap-1.5">
-							<FieldLabel for="bulk-language">{t('book.form.language')}</FieldLabel>
-							<Input id="bulk-language" bind:value={language} />
+							{@render head('language', t('book.form.language'), 'bulk-language')}
+							{#if isClear('language')}{@render cleared()}{:else}<Input
+									id="bulk-language"
+									bind:value={language}
+								/>{/if}
 						</div>
 					</div>
 					<div class="flex flex-col gap-1.5">
-						<span class="text-sm font-medium">{t('book.price')}</span>
-						<PriceInput
-							{price}
-							{currency}
-							onchange={(p, c, valid) => {
-								price = p;
-								currency = c;
-								priceValid = valid;
-							}}
-						/>
+						{@render head('price', t('book.price'))}
+						{#if isClear('price')}{@render cleared()}{:else}
+							<PriceInput
+								{price}
+								{currency}
+								onchange={(p, c, valid) => {
+									price = p;
+									currency = c;
+									priceValid = valid;
+								}}
+							/>
+						{/if}
 					</div>
 					<div class="flex flex-col gap-1.5">
-						<FieldLabel for="bulk-purchased">{t('book.purchaseDate')}</FieldLabel>
-						<Input id="bulk-purchased" type="date" bind:value={purchaseDate} />
+						{@render head('purchaseDate', t('book.purchaseDate'), 'bulk-purchased')}
+						{#if isClear('purchaseDate')}{@render cleared()}{:else}<Input
+								id="bulk-purchased"
+								type="date"
+								bind:value={purchaseDate}
+							/>{/if}
 					</div>
 					{#if people.length}
-						<OwnerPicker
-							{people}
-							value={ownerId}
-							allowNone={false}
-							label={t('library.bulk.owner')}
-							onchange={(id) => (ownerId = id)}
-						/>
+						<div class="flex flex-col gap-1.5">
+							{@render head('ownerId', t('library.bulk.owner'))}
+							{#if isClear('ownerId')}{@render cleared()}{:else}
+								<OwnerPicker
+									{people}
+									value={ownerId}
+									allowNone={false}
+									showLabel={false}
+									label={t('library.bulk.owner')}
+									onchange={(id) => (ownerId = id)}
+								/>
+							{/if}
+						</div>
 					{/if}
 				</section>
 
@@ -217,23 +306,31 @@
 						{#each numberLabels as label (label.id)}
 							{@const raw = numbers[label.id] ?? ''}
 							<div class="flex flex-col gap-1.5">
-								<FieldLabel for={`bulk-num-${label.id}`}>{label.name}</FieldLabel>
-								<Input
-									id={`bulk-num-${label.id}`}
-									inputmode="decimal"
-									value={raw}
-									aria-invalid={raw.trim() !== '' && parseNumber(raw) === null}
-									oninput={(e) => (numbers = { ...numbers, [label.id]: e.currentTarget.value })}
-								/>
+								{@render head(`number:${label.id}`, label.name, `bulk-num-${label.id}`)}
+								{#if isClear(`number:${label.id}`)}{@render cleared()}{:else}
+									<Input
+										id={`bulk-num-${label.id}`}
+										inputmode="decimal"
+										value={raw}
+										aria-invalid={raw.trim() !== '' && parseNumber(raw) === null}
+										oninput={(e) => (numbers = { ...numbers, [label.id]: e.currentTarget.value })}
+									/>
+								{/if}
 							</div>
 						{/each}
 						{#each choiceLabels as label (label.id)}
-							<LabelPicker
-								{label}
-								values={values.filter((v) => v.labelId === label.id)}
-								selected={addLabels[label.id] ?? []}
-								onchange={(ids) => (addLabels = { ...addLabels, [label.id]: ids })}
-							/>
+							<div class="flex flex-col gap-1.5">
+								{@render head(`label:${label.id}`, label.name)}
+								{#if isClear(`label:${label.id}`)}{@render cleared()}{:else}
+									<LabelPicker
+										{label}
+										showLabel={false}
+										values={values.filter((v) => v.labelId === label.id)}
+										selected={addLabels[label.id] ?? []}
+										onchange={(ids) => (addLabels = { ...addLabels, [label.id]: ids })}
+									/>
+								{/if}
+							</div>
 						{/each}
 					</section>
 				{/if}
