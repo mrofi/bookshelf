@@ -534,19 +534,23 @@ async function route(
 			return new Response('Method not allowed', { status: 405 });
 		const s = await loadShare(store, page[1]!);
 		const lang = s ? pageLanguage(url, req.headers.get('accept-language'), s.locale) : 'en';
-		return new Response(s ? renderSharePage(s, page[1]!, url.origin, lang) : renderMissingPage(), {
-			status: s ? 200 : 404,
-			headers: {
-				'content-type': 'text/html; charset=utf-8',
-				vary: 'Accept-Language',
-				'cache-control': s ? 'public, max-age=60' : 'no-store',
-				'content-security-policy':
-					"default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-				'referrer-policy': 'no-referrer',
-				'x-robots-tag': 'noindex',
-				'x-content-type-options': 'nosniff'
+		const view = url.searchParams.get('view') === 'table' ? 'table' : 'grid';
+		return new Response(
+			s ? renderSharePage(s, page[1]!, url.origin, lang, view) : renderMissingPage(),
+			{
+				status: s ? 200 : 404,
+				headers: {
+					'content-type': 'text/html; charset=utf-8',
+					vary: 'Accept-Language',
+					'cache-control': s ? 'public, max-age=60' : 'no-store',
+					'content-security-policy':
+						"default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+					'referrer-policy': 'no-referrer',
+					'x-robots-tag': 'noindex',
+					'x-content-type-options': 'nosniff'
+				}
 			}
-		});
+		);
 	}
 	if (path.startsWith('/s/')) return new Response('Not found', { status: 404 });
 	return null;
@@ -575,7 +579,22 @@ const WORDS = {
 		price: 'Price',
 		bought: 'Bought',
 		note: 'Note',
-		language: 'Language'
+		language: 'Language',
+		grid: 'Grid',
+		table: 'Table',
+		layout: 'Layout',
+		cols: {
+			title: 'Title',
+			subtitle: 'Subtitle',
+			authors: 'Authors',
+			publisher: 'Publisher',
+			year: 'Year',
+			pages: 'Pages',
+			isbn: 'ISBN',
+			status: 'Status',
+			tags: 'Tags',
+			description: 'Description'
+		}
 	},
 	id: {
 		books: (n: number) => `${n} buku`,
@@ -595,7 +614,22 @@ const WORDS = {
 		price: 'Harga',
 		bought: 'Dibeli',
 		note: 'Catatan',
-		language: 'Bahasa'
+		language: 'Bahasa',
+		grid: 'Kisi',
+		table: 'Tabel',
+		layout: 'Tampilan',
+		cols: {
+			title: 'Judul',
+			subtitle: 'Subjudul',
+			authors: 'Penulis',
+			publisher: 'Penerbit',
+			year: 'Tahun',
+			pages: 'Halaman',
+			isbn: 'ISBN',
+			status: 'Status',
+			tags: 'Tag',
+			description: 'Deskripsi'
+		}
 	}
 };
 
@@ -674,6 +708,24 @@ footer a,.top a{color:var(--accent);text-decoration:none}
 .tags{margin:8px 0 0;display:flex;flex-wrap:wrap;gap:4px}
 .tags span{padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--muted)}
 .empty{color:var(--muted)}
+.views{display:flex;gap:4px;margin:0 0 16px;font-size:14px}
+.views a,.views span{padding:4px 12px;border:1px solid var(--line);border-radius:999px;color:var(--muted);text-decoration:none}
+.views [aria-current]{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:8px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+th{position:sticky;top:0;background:var(--card);color:var(--muted);font-weight:600;white-space:nowrap}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td a{color:inherit;font-weight:600;text-decoration:none}
+.t1{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--line)}
+th.t1{z-index:2}
+td.t1 a{display:flex;gap:8px;align-items:flex-start}
+td.t1 .cv{flex:0 0 32px;border-radius:4px}
+td.t1 .ph{font-size:11px}
+td.w{min-width:160px}
+td.long{min-width:240px;max-width:360px}
+td.long span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 `;
 
 /** The owner's colours over the default ones (already checked to be plain "#rrggbb"). */
@@ -725,11 +777,96 @@ export function pageLanguage(
 	return fallback;
 }
 
+export type PageView = 'grid' | 'table';
+
+/** One column of the table view: only those with a value in some book are shown. */
+interface Column {
+	head: string;
+	cell: (b: SharedBook, i: number) => string;
+	cls?: string;
+}
+
+function tableHtml(s: StoredShare, id: string, origin: string, w: (typeof WORDS)['en']): string {
+	const c = w.cols;
+	const text = (v: string | undefined | null) => escapeHtml(v ?? '');
+	// Labels in the order they first appear.
+	const labelNames: string[] = [];
+	for (const b of s.books)
+		for (const l of b.labels ?? []) if (!labelNames.includes(l.name)) labelNames.push(l.name);
+	const all: (Column & { has: (b: SharedBook) => boolean })[] = [
+		{
+			head: c.title,
+			cls: 'w t1',
+			has: () => true,
+			cell: (b, i) =>
+				`<a href="#b${i}">${b.cover ? `<span class="cv">${coverHtml(b, id, origin)}</span>` : ''}<span>${text(b.title)}</span></a>`
+		},
+		{ head: c.subtitle, cls: 'w', has: (b) => !!b.subtitle, cell: (b) => text(b.subtitle) },
+		{
+			head: c.authors,
+			cls: 'w',
+			has: (b) => b.authors.length > 0,
+			cell: (b) => text(b.authors.join(', '))
+		},
+		{ head: c.publisher, has: (b) => !!b.publisher, cell: (b) => text(b.publisher) },
+		{ head: c.year, cls: 'n', has: (b) => !!b.year, cell: (b) => text(b.year) },
+		{
+			head: c.pages,
+			cls: 'n',
+			has: (b) => !!b.pages,
+			cell: (b) => (b.pages ? String(b.pages) : '')
+		},
+		{ head: c.isbn, has: (b) => !!b.isbn, cell: (b) => text(b.isbn) },
+		{ head: w.language, has: (b) => !!b.language, cell: (b) => text(b.language) },
+		{
+			head: c.status,
+			has: (b) => !!b.reading,
+			cell: (b) => (b.reading ? (b.reading === 'reading' ? w.reading : w.finished) : '')
+		},
+		{ head: w.price, cls: 'n', has: (b) => !!b.price, cell: (b) => text(b.price) },
+		{ head: w.bought, has: (b) => !!b.purchaseDate, cell: (b) => text(b.purchaseDate) },
+		...labelNames.map((name) => ({
+			head: escapeHtml(name),
+			has: (b: SharedBook) => !!b.labels?.some((l) => l.name === name && l.values.length),
+			cell: (b: SharedBook) => text(b.labels?.find((l) => l.name === name)?.values.join(', '))
+		})),
+		{
+			head: c.tags,
+			has: (b) => !!b.tags?.length,
+			cell: (b) => text((b.tags ?? []).map((t) => `#${t}`).join(' '))
+		},
+		{
+			head: w.note,
+			cls: 'long',
+			has: (b) => !!b.note,
+			cell: (b) => `<span>${text(b.note)}</span>`
+		},
+		{
+			head: c.description,
+			cls: 'long',
+			has: (b) => !!b.description,
+			cell: (b) => `<span>${text(b.description)}</span>`
+		}
+	];
+	const cols = all.filter((col) => s.books.some(col.has));
+	const head = cols
+		.map((col) => `<th scope="col"${col.cls?.includes('t1') ? ' class="t1"' : ''}>${col.head}</th>`)
+		.join('');
+	const rows = s.books
+		.map(
+			(b, i) =>
+				`<tr>${cols.map((col) => `<td${col.cls ? ` class="${col.cls}"` : ''}>${col.cell(b, i)}</td>`).join('')}</tr>`
+		)
+		.join('');
+	return `<div class="tw"><table><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+
 export function renderSharePage(
 	s: StoredShare,
 	id: string,
 	origin: string,
-	lang: PageLanguage = s.locale
+	lang: PageLanguage = s.locale,
+	view: PageView = 'grid'
 ): string {
 	const w = WORDS[lang] ?? WORDS.en;
 	const fmt = new Intl.NumberFormat(lang === 'id' ? 'id-ID' : 'en-US', {
@@ -801,14 +938,23 @@ export function renderSharePage(
 		})
 		.join('');
 	const updated = new Date(s.updatedAt).toISOString().slice(0, 10);
+	const viewQ = view === 'table' ? '&view=table' : '';
 	const langs = (['en', 'id'] as const)
 		.map((l) =>
 			l === lang
 				? `<span aria-current="true">${LANGUAGE_NAMES[l]}</span>`
-				: `<a href="?lang=${l}" hreflang="${l}" lang="${l}">${LANGUAGE_NAMES[l]}</a>`
+				: `<a href="?lang=${l}${viewQ}" hreflang="${l}" lang="${l}">${LANGUAGE_NAMES[l]}</a>`
 		)
 		.join('<span aria-hidden="true">·</span>');
-	const body = `<nav class="top"><a href="/">← ${w.home}</a><span class="langs">${langs}</span></nav><p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<ul>${cards}</ul>${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly} · <a href="/terms?lang=${lang}">${w.terms}</a> · <a href="/">${w.home}</a></footer>`;
+	const views = (['grid', 'table'] as const)
+		.map((v) =>
+			v === view
+				? `<span aria-current="true">${w[v]}</span>`
+				: `<a href="?lang=${lang}${v === 'table' ? '&view=table' : ''}">${w[v]}</a>`
+		)
+		.join('');
+	const list = view === 'table' ? tableHtml(s, id, origin, w) : `<ul>${cards}</ul>`;
+	const body = `<nav class="top"><a href="/">← ${w.home}</a><span class="langs">${langs}</span></nav><p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<nav class="views" aria-label="${w.layout}">${views}</nav>${list}${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly} · <a href="/terms?lang=${lang}">${w.terms}</a> · <a href="/">${w.home}</a></footer>`;
 	return pageShell(lang, head, body, s.colors);
 }
 

@@ -272,3 +272,29 @@ it('shows number totals under the name, in the page’s language', () => {
 	// An update without totals clears them.
 	expect(parseShareInput({ name: 'Pidi', books: [] }).totals).toEqual([]);
 });
+
+it('has a table view with a column for each shared field and label that has a value', () => {
+	const p = parseShareInput({
+		name: 'Pidi',
+		books: [
+			{
+				title: 'Drunken <Molen>',
+				authors: ['Pidi Baiq'],
+				year: '2008',
+				labels: [{ name: 'Shelf', values: ['Top'] }]
+			},
+			{ title: 'Al-Asbun', labels: [{ name: 'Rating', values: ['5'] }] }
+		]
+	});
+	const s = { v: 1 as const, ...p, createdAt: 1, updatedAt: 1, tokenHash: '' };
+	const html = renderSharePage(s, 'abc', 'https://x.test', 'en', 'table');
+	const heads = [...html.matchAll(/<th scope="col"[^>]*>([^<]*)<\/th>/g)].map((m) => m[1]);
+	expect(heads).toEqual(['Title', 'Authors', 'Year', 'Shelf', 'Rating']);
+	expect(html).toContain('Drunken &lt;Molen&gt;');
+	expect(html).not.toContain('<ul>');
+	// Switching language keeps the table; the grid is a link away.
+	expect(html).toContain('href="?lang=id&view=table"');
+	expect(html).toContain('<a href="?lang=en">Grid</a>');
+	// The grid stays the default.
+	expect(renderSharePage(s, 'abc', 'https://x.test', 'en')).toContain('<ul>');
+});
