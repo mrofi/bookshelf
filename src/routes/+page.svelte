@@ -407,13 +407,19 @@
 		filters = { ...NO_FILTERS };
 	}
 
-	const countText = $derived(
-		narrowed
-			? t('library.matching', { shown: shown.length, total: bookList.length })
-			: bookList.length === 1
-				? t('library.countOne')
-				: t('library.count', { count: bookList.length })
-	);
+	// "5 of 59 books" only while filtering; an open folder, as saved, is just its books.
+	const inFolder = $derived(!!applied && !appliedChanged);
+	const countText = $derived.by(() => {
+		if (narrowed && !inFolder) {
+			// Searching inside a folder counts against the folder's books.
+			const total = applied
+				? (collectionPreview.get(applied.id)?.count ?? bookList.length)
+				: bookList.length;
+			return t('library.matching', { shown: shown.length, total });
+		}
+		const n = inFolder ? shown.length : bookList.length;
+		return n === 1 ? t('library.countOne') : t('library.count', { count: n });
+	});
 	const summary = $derived(
 		[
 			countText,
