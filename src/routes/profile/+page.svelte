@@ -127,7 +127,16 @@
 					</div>
 					<div class="flex gap-1">
 						{#if !isMe && (canManage || !profile.value.me)}
-							<Button variant="ghost" size="sm" onclick={() => setMe(p.id)}>
+							<Button
+								variant="ghost"
+								size="sm"
+								aria-label={t('profile.switchTo', { name: p.name })}
+								onclick={() =>
+									setMe(p.id).then(
+										() => toast.success(t('profile.switched', { name: p.name })),
+										() => toast.error(t('profile.saveFailed'))
+									)}
+							>
 								{t('profile.thisIsMe')}
 							</Button>
 						{/if}
