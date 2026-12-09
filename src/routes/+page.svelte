@@ -39,7 +39,7 @@
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { live } from '#lib/db/live.svelte.js';
 	import { family } from '#lib/sync/family.svelte.js';
-	import { currentTransactionInfo, rawGetAll } from '#lib/db/raw-read.js';
+	import { currentTransactionInfo, rawGet, rawGetAll } from '#lib/db/raw-read.js';
 	import { diag } from '#lib/diagnostics.js';
 	import {
 		filterBooks,
@@ -80,7 +80,7 @@
 
 	const VIEW_KEY = 'library.view';
 
-	const liveBooks = live<Book[] | null>(listBooks, null);
+	const liveBooks = live<Book[] | null>(listBooks, null, undefined, 'books');
 	// Also read the books once directly, outside the live query, and log how long each took:
 	// on a phone the library could stay blank after a reload (see Settings > About). The
 	// first to answer is shown; the live query takes over once it has answered.
@@ -110,6 +110,13 @@
 				directBooks ??= rows.filter((b) => b.deletedAt === null);
 			})
 			.catch((e) => diag(`library: raw read failed: ${String(e)}`));
+		rawGet<{ value: unknown }>('settings', 'people')
+			.then((row) => {
+				const n = Array.isArray(row?.value) ? row.value.length : 0;
+				const kb = Math.round(JSON.stringify(row?.value ?? null).length / 1024);
+				diag(`library: raw people read ${ms()} ms (${n} people, ${kb} KB)`);
+			})
+			.catch((e) => diag(`library: raw people read failed: ${String(e)}`));
 		const slow = setTimeout(() => {
 			if (liveAt < 0)
 				diag(
@@ -134,13 +141,15 @@
 	$effect(() => {
 		if (loaded) recordLibraryReady();
 	});
-	const labels = live(listLabels, []);
+	const labels = live(listLabels, [], undefined, 'labels');
 	const labelValues = live(() => listLabelValues(), []);
 	const tags = live(allTags, [] as string[]);
-	const profile = live(peopleAndMe, {
-		people: [] as Person[],
-		me: undefined as Person | undefined
-	});
+	const profile = live(
+		peopleAndMe,
+		{ people: [] as Person[], me: undefined as Person | undefined },
+		undefined,
+		'people'
+	);
 	const people = $derived(profile.value.people);
 	const peopleById = $derived(new Map(people.map((p) => [p.id, p])));
 	/** Owners are only worth showing on the cards when there is more than one person. */
@@ -281,7 +290,7 @@
 	const query = $derived({ ...filters, text, sort, dir });
 
 	// ---- collections: named views (search, filters and sort) ----
-	const collections = live<Collection[]>(listCollections, []);
+	const collections = live<Collection[]>(listCollections, [], undefined, 'collections');
 	/** The collection last opened; its chip stays lit while you adjust its filters. */
 	let appliedId = $state<string | null>(null);
 	const currentView = $derived<LibraryView>({ text, filters, sort, dir });

@@ -1,4 +1,6 @@
 import { liveQuery } from 'dexie';
+import { diag } from '#lib/diagnostics.js';
+import { currentTransactionInfo } from '#lib/db/raw-read.js';
 
 /**
  * Reactive Dexie query. Must be called during component initialisation.
@@ -14,14 +16,29 @@ import { liveQuery } from 'dexie';
 export function live<T>(
 	query: () => Promise<T>,
 	initial: T,
-	deps?: () => unknown
+	deps?: () => unknown,
+	/** Named: a slow first answer (over 1 s), or none after 3 s, goes to the diagnostics log. */
+	name?: string
 ): { readonly value: T; readonly error: unknown } {
 	let value = $state.raw(initial);
 	let error = $state.raw<unknown>(null);
 	$effect(() => {
 		deps?.();
+		const started = performance.now();
+		let answered = false;
+		const slow = name
+			? setTimeout(() => {
+					if (!answered) diag(`live ${name}: no answer after 3 s (${currentTransactionInfo()})`);
+				}, 3000)
+			: undefined;
 		const sub = liveQuery(query).subscribe({
 			next: (v) => {
+				if (!answered) {
+					answered = true;
+					clearTimeout(slow);
+					const ms = Math.round(performance.now() - started);
+					if (name && ms > 1000) diag(`live ${name}: first answer after ${ms} ms`);
+				}
 				value = v;
 				error = null;
 			},
@@ -31,7 +48,10 @@ export function live<T>(
 				error = e ?? new Error('unknown error');
 			}
 		});
-		return () => sub.unsubscribe();
+		return () => {
+			clearTimeout(slow);
+			sub.unsubscribe();
+		};
 	});
 	return {
 		get value() {
