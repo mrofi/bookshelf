@@ -73,6 +73,26 @@ export default defineConfig({
 						res.end(Buffer.from(await r.arrayBuffer()));
 						return;
 					}
+					if (path === '/api/icon' || path.startsWith('/api/icon/')) {
+						const { handleIconRequest } = (await server.ssrLoadModule(
+							'/src/lib/app-icon-server.ts'
+						)) as typeof import('./src/lib/app-icon-server.js');
+						const chunks: Buffer[] = [];
+						for await (const c of req) chunks.push(c as Buffer);
+						const r = await handleIconRequest(
+							new Request(new URL(req.url ?? '/', `http://${req.headers.host}`), {
+								method: req.method,
+								headers: req.headers as Record<string, string>,
+								body: req.method === 'POST' ? Buffer.concat(chunks) : undefined
+							}),
+							{ getBytes: store.getBytes, put: (k: string, v: ArrayBuffer) => store.put(k, v) }
+						);
+						if (!r) return next();
+						res.statusCode = r.status;
+						r.headers.forEach((v, k) => res.setHeader(k, v));
+						res.end(Buffer.from(await r.arrayBuffer()));
+						return;
+					}
 					if (!(path.startsWith('/api/share') || path.startsWith('/s/'))) return next();
 					const { handleShareRequest } = (await server.ssrLoadModule(
 						'/src/lib/share-page.ts'
@@ -148,6 +168,13 @@ export default defineConfig({
 					// The SPA shell is added to the manifest as `/` via `kit.spa`.
 					globStrict: false,
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff,woff2,wasm}'],
+					// The manifest comes from the server each time: it lists the phone's chosen icon.
+					manifestTransforms: [
+						async (entries) => ({
+							manifest: entries.filter((e) => !e.url.endsWith('.webmanifest')),
+							warnings: []
+						})
+					],
 					navigateFallback: '/',
 					navigateFallbackDenylist: [
 						/^\/sw\.js$/,

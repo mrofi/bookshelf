@@ -10,6 +10,7 @@
 	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
 	import { live } from '#lib/db/live.svelte.js';
 	import { peopleAndMe } from '#lib/people.js';
+	import { appIcon } from '#lib/app-icon.svelte.js';
 
 	const profile = live(peopleAndMe, null);
 	const me = $derived(profile.value?.me);
@@ -33,11 +34,15 @@
 	class="fixed inset-y-0 left-0 z-30 hidden w-56 flex-col border-r border-sidebar-border bg-sidebar md:flex"
 >
 	<div class="flex items-center gap-2.5 px-5 pt-7 pb-6">
-		<span
-			class="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm"
-		>
-			<BookOpen class="size-5" />
-		</span>
+		{#if appIcon.small}
+			<img src={appIcon.small} alt="" class="size-9 rounded-md shadow-sm" />
+		{:else}
+			<span
+				class="flex size-9 items-center justify-center rounded-md bg-primary text-primary-foreground shadow-sm"
+			>
+				<BookOpen class="size-5" />
+			</span>
+		{/if}
 		<span class="font-display text-xl font-semibold tracking-tight">Bookshelf</span>
 	</div>
 	<nav aria-label={t('nav.main')} class="flex flex-col gap-1 px-3">

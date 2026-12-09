@@ -15,6 +15,8 @@
 	import { requestPersist } from '#lib/storage.js';
 	import { installer } from '#lib/install.svelte.js';
 	import { initFamilySync, installFamilyHooks } from '#lib/sync/family.svelte.js';
+	import { applyTheme, readTheme } from '#lib/theme.js';
+	import { showAppIcon } from '#lib/app-icon.svelte.js';
 	import type { LayoutProps } from './$types';
 
 	let { children }: LayoutProps = $props();
@@ -32,6 +34,9 @@
 	});
 
 	onMount(() => {
+		// app.html already painted these; this refreshes what it keeps for next time.
+		applyTheme(readTheme());
+		showAppIcon();
 		// Re-asked on every start until granted (no-op once persisted; silent on Chromium).
 		requestPersist().catch(() => {});
 		initFamilySync().catch(() => {});
@@ -44,7 +49,6 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
 	<title>Bookshelf</title>
 </svelte:head>
 

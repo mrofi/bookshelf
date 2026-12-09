@@ -782,6 +782,30 @@ export const id: Dictionary = {
 		deleteFailed: 'Buku tidak dapat dihapus.'
 	},
 	settings: {
+		colorTheme: 'Tema warna',
+		customColor: 'Pilih warna',
+		appIcon: 'Ikon aplikasi',
+		appIconHint:
+			'Tampil sebagai logo dan di tab browser. Di Android, ikon di layar utama ikut berubah saat Chrome memeriksa aplikasi berikutnya (mungkin minta izin dulu), atau saat kamu memasangnya lagi.',
+		appIconShuffle: 'Ikon lain',
+		appIconUse: 'Pakai ikon ini',
+		appIconPicture: 'Pilih gambar',
+		appIconDefault: 'Pakai ikon Bookshelf',
+		appIconSaved: 'Ikon aplikasi diganti.',
+		appIconLocal: 'Diganti di HP ini; ikon layar utama ikut berubah saat kamu online.',
+		appIconFailed: 'Ikon tidak bisa diganti.',
+		appIconCurrent: 'Ikon sekarang',
+		appIconCandidate: 'Ikon baru',
+		themeNames: {
+			bookshelf: 'Bookshelf',
+			slate: 'Slate',
+			graphite: 'Grafit',
+			forest: 'Hutan',
+			ocean: 'Samudra',
+			rose: 'Mawar',
+			violet: 'Ungu',
+			custom: 'Kustom'
+		},
 		title: 'Pengaturan',
 		blurb: 'Preferensi dan data.',
 		appearance: 'Tampilan',

@@ -8,8 +8,35 @@
 		<meta name="apple-mobile-web-app-capable" content="yes" />
 		<meta name="mobile-web-app-capable" content="yes" />
 		<meta name="apple-mobile-web-app-title" content="Bookshelf" />
-		<link rel="manifest" href="/manifest.webmanifest" />
+		<!-- With credentials: the server lists this phone's chosen icon (see app-icon-server.ts). -->
+		<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
 		<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<script>
+			// This phone's colour theme and app icon, before the first paint (see theme.ts and
+			// app-icon.svelte.ts, which keep these up to date).
+			try {
+				var css = localStorage.getItem('bookshelf:theme-css');
+				if (css) {
+					var st = document.createElement('style');
+					st.id = 'app-theme';
+					st.textContent = css;
+					document.head.appendChild(st);
+					document.documentElement.dataset.palette = 'theme';
+					var bars = (localStorage.getItem('bookshelf:theme-bars') || '').split(',');
+					document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) {
+						var c = m.media.indexOf('dark') >= 0 ? bars[1] : bars[0];
+						if (c) m.content = c;
+					});
+				}
+				var icon = localStorage.getItem('bookshelf:app-icon-small');
+				if (icon) {
+					document.querySelector('link[rel="icon"]').href = icon;
+					document.querySelector('link[rel="icon"]').type = 'image/png';
+					document.querySelector('link[rel="apple-touch-icon"]').href = icon;
+				}
+			} catch (e) {}
+		</script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">

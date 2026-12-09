@@ -2,6 +2,7 @@
 	import Users from '@lucide/svelte/icons/users';
 	import { family } from '#lib/sync/family.svelte.js';
 	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
+	import AppearancePicker from '#lib/components/AppearancePicker.svelte';
 	import { peopleAndMe } from '#lib/people.js';
 	import AiSettings from '#lib/components/AiSettings.svelte';
 	import InstallButton from '#lib/components/InstallButton.svelte';
@@ -279,6 +280,8 @@
 				{/each}
 			</div>
 		</div>
+
+		<AppearancePicker />
 
 		<div class="flex flex-col gap-1.5">
 			<label for="currency" class="text-sm font-medium">{t('settings.defaultCurrency')}</label>

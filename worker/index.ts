@@ -12,6 +12,7 @@
  * /api/family/*: family libraries, synced through the FAMILY_DB D1 database, with photos'
  * images in SHARES (see src/lib/family-sync.ts).
  */
+import { handleIconRequest, iconFromCookie, manifestWithIcon } from '../src/lib/app-icon-server.js';
 import { FETCH_HEADERS, handleReviewsRequest } from '../src/lib/review-sources.js';
 import { handleShareRequest, type ShareStore } from '../src/lib/share-page.js';
 import { d1FamilyStore, handleFamilyRequest, type D1Like } from '../src/lib/family-sync.js';
@@ -98,6 +99,40 @@ export default {
 			const res = /^\/s\/[A-Za-z0-9]+\/c\//.test(path)
 				? await cached(req, ctx, () => handleShareRequest(req, store))
 				: await handleShareRequest(req, store);
+			return res ?? new Response('Not found', { status: 404 });
+		}
+
+		if (path === '/manifest.webmanifest') {
+			// This phone's chosen icon, if any (cookie set by the app).
+			const hash = iconFromCookie(req.headers.get('cookie'));
+			const res = await env.ASSETS.fetch(req);
+			if (!hash || !res.ok) return res;
+			const manifest = (await res.json()) as Record<string, unknown>;
+			return new Response(JSON.stringify(manifestWithIcon(manifest, hash)), {
+				headers: {
+					'content-type': 'application/manifest+json',
+					'cache-control': 'no-cache',
+					vary: 'Cookie'
+				}
+			});
+		}
+
+		if (path === '/api/icon' || path.startsWith('/api/icon/')) {
+			if (!env.SHARES) return new Response('Icons are not set up', { status: 503 });
+			if (req.method === 'POST' && env.SHARE_LIMITER) {
+				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+				const { success } = await env.SHARE_LIMITER.limit({ key: `icon:${ip}` });
+				if (!success)
+					return new Response(JSON.stringify({ error: 'slow-down' }), {
+						status: 429,
+						headers: { 'content-type': 'application/json', 'retry-after': '60' }
+					});
+			}
+			const kv = env.SHARES;
+			const res = await handleIconRequest(req, {
+				getBytes: (k) => kv.get(k, 'arrayBuffer'),
+				put: (k, v) => kv.put(k, v)
+			});
 			return res ?? new Response('Not found', { status: 404 });
 		}
 

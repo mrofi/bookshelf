@@ -777,6 +777,30 @@ export const en = {
 		deleteFailed: 'Could not delete the book.'
 	},
 	settings: {
+		colorTheme: 'Colour theme',
+		customColor: 'Pick a colour',
+		appIcon: 'App icon',
+		appIconHint:
+			'Shown as the logo and on the browser tab. On Android, the home-screen icon follows when Chrome next checks the app (it may ask you first), or when you install it again.',
+		appIconShuffle: 'Another icon',
+		appIconUse: 'Use this icon',
+		appIconPicture: 'Choose picture',
+		appIconDefault: 'Use the Bookshelf icon',
+		appIconSaved: 'App icon changed.',
+		appIconLocal: 'Changed on this phone; the home-screen icon follows when you are online.',
+		appIconFailed: 'Could not change the icon.',
+		appIconCurrent: 'Current icon',
+		appIconCandidate: 'New icon',
+		themeNames: {
+			bookshelf: 'Bookshelf',
+			slate: 'Slate',
+			graphite: 'Graphite',
+			forest: 'Forest',
+			ocean: 'Ocean',
+			rose: 'Rose',
+			violet: 'Violet',
+			custom: 'Custom'
+		},
 		title: 'Settings',
 		blurb: 'Preferences and data.',
 		appearance: 'Appearance',
