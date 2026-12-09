@@ -10,6 +10,7 @@
 </script>
 
 <script lang="ts">
+	import { openTransactions } from '#lib/db/tx-watch.js';
 	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
 	import { onMount, tick } from 'svelte';
@@ -121,7 +122,7 @@
 		const slow = setTimeout(() => {
 			if (liveAt < 0)
 				diag(
-					`library: no live read after 3 s (${currentTransactionInfo()}, sync ${family.status})`
+					`library: no live read after 3 s (sync ${family.status}; open: ${openTransactions() || 'none'})`
 				);
 		}, 3000);
 		return () => {

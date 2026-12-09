@@ -1,6 +1,6 @@
+import { openTransactions } from './tx-watch.js';
 import { liveQuery } from 'dexie';
 import { diag } from '#lib/diagnostics.js';
-import { currentTransactionInfo } from '#lib/db/raw-read.js';
 
 /**
  * Reactive Dexie query. Must be called during component initialisation.
@@ -30,7 +30,8 @@ export function live<T>(
 		let answered = false;
 		const slow = name
 			? setTimeout(() => {
-					if (!answered) diag(`live ${name}: no answer after 3 s (${currentTransactionInfo()})`);
+					if (!answered)
+						diag(`live ${name}: no answer after 3 s (open: ${openTransactions() || 'none'})`);
 				}, 3000)
 			: undefined;
 		// Also read once directly: on some phones the live query's first answer came seconds

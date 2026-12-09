@@ -9,6 +9,7 @@
  */
 import { db, withReadingDefaults, type Book, type Photo } from '#lib/db/schema.js';
 import { diag } from '#lib/diagnostics.js';
+import { openTransactions } from '#lib/db/tx-watch.js';
 import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
 import { touchMe } from '#lib/people.js';
@@ -496,11 +497,32 @@ export function syncNow(): Promise<void> {
 
 async function run(): Promise<void> {
 	family.status = 'syncing';
+	const started = performance.now();
+	let last = started;
+	// Steps that take long go to the diagnostics log, with what storage was busy meanwhile.
+	const step = (what: string) => {
+		const now = performance.now();
+		if (now - last > 3000)
+			diag(
+				`family: ${what} took ${Math.round(now - last)} ms (pending ${family.pending}; open: ${openTransactions() || 'none'})`
+			);
+		last = now;
+	};
+	const slow = setInterval(
+		() =>
+			diag(
+				`family: still syncing after ${Math.round((performance.now() - started) / 1000)} s (open: ${openTransactions() || 'none'})`
+			),
+		15_000
+	);
 	try {
 		await ensureMemberToken();
 		await sendMe();
+		step('checking in');
 		await push();
+		step('sending');
 		await pull();
+		step('receiving');
 		if (Date.now() - infoAt > 5 * 60_000) await refreshFamily();
 		// After taking the family's changes, so the note is made on the latest of this person.
 		if (await touchMe()) await push();
@@ -522,6 +544,9 @@ async function run(): Promise<void> {
 						? 'idle'
 						: 'error';
 		if (code === 'slow-down') schedule(60_000);
+		diag(`family: sync stopped: ${code}`);
+	} finally {
+		clearInterval(slow);
 	}
 }
 

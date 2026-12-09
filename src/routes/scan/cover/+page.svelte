@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { diag } from '#lib/diagnostics.js';
+	import { openTransactions } from '#lib/db/tx-watch.js';
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -274,7 +275,10 @@
 		if (!checked || adding) return;
 		adding = true;
 		const started = performance.now();
-		const slow = setTimeout(() => diag('add: still saving after 3 s'), 3000);
+		const slow = setTimeout(
+			() => diag(`add: still saving after 3 s (open: ${openTransactions() || 'none'})`),
+			3000
+		);
 		try {
 			const book = checked.via === 'catalogue' ? await addScanned(checked) : await addRead(checked);
 			diag(`add: saved and opened in ${Math.round(performance.now() - started)} ms`);

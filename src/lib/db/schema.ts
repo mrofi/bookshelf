@@ -1,4 +1,5 @@
 import { htmlToText, looksLikeHtml } from '#lib/html-text.js';
+import { watchTransactions } from './tx-watch.js';
 import Dexie, { type EntityTable } from 'dexie';
 
 export type LookupStatus = 'none' | 'pending' | 'found' | 'not_found' | 'manual';
@@ -191,6 +192,7 @@ export class BookshelfDB extends Dexie {
 }
 
 export const db = new BookshelfDB();
+watchTransactions(db);
 
 /** A book's owners (person ids), whichever way it was saved. */
 export function ownersOf(b: Pick<Book, 'ownerIds' | 'ownerId'>): string[] {
