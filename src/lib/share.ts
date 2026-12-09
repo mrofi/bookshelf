@@ -1,3 +1,4 @@
+import { pageColors } from '#lib/theme.js';
 import type { Book } from '#lib/db/schema.js';
 import { db } from '#lib/db/schema.js';
 import { filterBooks, numberTotals, sortBooks } from '#lib/library.js';
@@ -64,7 +65,10 @@ interface Names {
 
 /** Compares choices regardless of the order they were ticked in. */
 export function optionsKey(o: ShareOptions): string {
-	return JSON.stringify([[...o.fields].sort(), [...o.labelIds].sort()]);
+	const key: unknown[] = [[...o.fields].sort(), [...o.labelIds].sort()];
+	// Only when chosen, so pages shared before themes don't read as changed.
+	if (o.theme && o.theme.id !== 'bookshelf') key.push(o.theme);
+	return JSON.stringify(key);
 }
 
 export function shareOptions(c: Collection): ShareOptions {
@@ -163,7 +167,13 @@ export async function prepareShare(
 		value: x.value
 	}));
 	return {
-		input: { name: c.name, locale: locale === 'id' ? 'id' : 'en', books: out, totals },
+		input: {
+			name: c.name,
+			locale: locale === 'id' ? 'id' : 'en',
+			books: out,
+			totals,
+			colors: pageColors(opts.theme)
+		},
 		covers
 	};
 }

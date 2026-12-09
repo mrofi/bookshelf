@@ -205,6 +205,31 @@ export function swatch(c: ThemeChoice, mode: 'light' | 'dark') {
 			};
 }
 
+/** The shared page's colours for a theme (null: the page's own, matching Bookshelf). */
+export function pageColors(c: ThemeChoice | undefined) {
+	const t = c ? specOf(c) : null;
+	if (!t) return null;
+	const b = (L: number, k = 1) => oklchToHex(L, t.baseC * k, t.baseH);
+	return {
+		light: {
+			bg: b(0.975, 1.2),
+			fg: b(0.21, 1.5),
+			muted: b(0.5, 2),
+			card: b(0.995, 0.5),
+			line: b(0.9, 1.2),
+			accent: oklchToHex(t.lightL ?? 0.5, t.accentC, t.accentH)
+		},
+		dark: {
+			bg: b(0.19),
+			fg: b(0.95, 0.8),
+			muted: b(0.72, 2),
+			card: b(0.235),
+			line: b(0.32),
+			accent: oklchToHex(t.darkL ?? 0.78, t.accentC, t.accentH)
+		}
+	};
+}
+
 export function readTheme(): ThemeChoice {
 	try {
 		const c = JSON.parse(localStorage.getItem(KEY.choice) ?? 'null') as ThemeChoice | null;

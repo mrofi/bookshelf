@@ -25,6 +25,11 @@
 	import { setShareOptions, type ShareOptions } from '#lib/collections.js';
 	import { shareOptions, optionsKey } from '#lib/share.js';
 	import type { ShareField } from '#lib/share-page.js';
+	import { swatch, THEME_IDS, type ThemeChoice } from '#lib/theme.js';
+	import { mode } from 'mode-watcher';
+	import { cn } from '#lib/utils.js';
+	import Check from '@lucide/svelte/icons/check';
+	import Palette from '@lucide/svelte/icons/palette';
 
 	let {
 		open = $bindable(false),
@@ -81,7 +86,7 @@
 		// 'labels' is on exactly when some label is chosen.
 		const fields: ShareField[] = next.fields.filter((f) => f !== 'labels');
 		if (next.labelIds.length) fields.push('labels');
-		options = { fields, labelIds: next.labelIds };
+		options = { fields, labelIds: next.labelIds, ...(next.theme ? { theme: next.theme } : {}) };
 		void setShareOptions(collection.id, $state.snapshot(options));
 	}
 	function toggleField(f: ShareField, on: boolean) {
@@ -93,6 +98,18 @@
 		if (!options) return;
 		const ids = options.labelIds.filter((x) => x !== id);
 		saveOptions({ ...options, labelIds: on ? [...ids, id] : ids });
+	}
+
+	const pageTheme = $derived<ThemeChoice>(options?.theme ?? { id: 'bookshelf' });
+	let customColor = $state('#2563eb');
+	let colorInput = $state<HTMLInputElement | null>(null);
+	function choiceFor(id: (typeof THEME_IDS)[number]): ThemeChoice {
+		if (id !== 'custom') return { id } as ThemeChoice;
+		return { id, color: pageTheme.id === 'custom' ? pageTheme.color : customColor };
+	}
+	function setPageTheme(c: ThemeChoice) {
+		if (!options) return;
+		saveOptions({ ...options, theme: c });
 	}
 
 	const canShare = typeof navigator !== 'undefined' && 'share' in navigator;
@@ -203,6 +220,61 @@
 	{/if}
 {/snippet}
 
+{#snippet themeChoice()}
+	{#if options}
+		<fieldset class="flex flex-col gap-1.5">
+			<legend class="mb-1 text-sm font-medium">{t('share.pageColors')}</legend>
+			<div class="flex flex-wrap gap-2">
+				{#each THEME_IDS as id (id)}
+					{@const c = choiceFor(id)}
+					{@const sw = swatch(c, mode.current === 'dark' ? 'dark' : 'light')}
+					{@const on = pageTheme.id === id}
+					<button
+						type="button"
+						aria-pressed={on}
+						title={t(`settings.themeNames.${id}`)}
+						aria-label={t(`settings.themeNames.${id}`)}
+						class={cn(
+							'flex size-9 items-center justify-center rounded-full ring-1 ring-border',
+							on && 'ring-2 ring-primary ring-offset-2 ring-offset-background'
+						)}
+						style:background={`linear-gradient(135deg, ${sw.background} 50%, ${sw.primary} 50%)`}
+						onclick={() => {
+							if (id === 'custom') colorInput?.click();
+							setPageTheme(c);
+						}}
+					>
+						{#if on}
+							<span
+								class="flex size-5 items-center justify-center rounded-full bg-background/80 text-foreground"
+							>
+								<Check class="size-3.5" strokeWidth={3} />
+							</span>
+						{:else if id === 'custom'}
+							<Palette class="size-4 text-foreground/70" />
+						{/if}
+					</button>
+				{/each}
+			</div>
+			<input
+				bind:this={colorInput}
+				type="color"
+				class="sr-only"
+				tabindex="-1"
+				aria-label={t('settings.customColor')}
+				value={pageTheme.id === 'custom' ? pageTheme.color : customColor}
+				onchange={(e) => {
+					customColor = e.currentTarget.value;
+					setPageTheme({ id: 'custom', color: customColor });
+				}}
+			/>
+			<p class="text-xs text-muted-foreground">
+				{t('share.pageColorsHint', { name: t(`settings.themeNames.${pageTheme.id}`) })}
+			</p>
+		</fieldset>
+	{/if}
+{/snippet}
+
 {#snippet group(title: string, fields: ShareField[])}
 	<fieldset class="flex flex-col gap-1.5">
 		<legend class="mb-1 text-xs font-semibold text-muted-foreground">{title}</legend>
@@ -271,6 +343,7 @@
 						<p class="text-xs text-muted-foreground">{t('share.unsaved')}</p>
 					{/if}
 					{@render fieldsChoice()}
+					{@render themeChoice()}
 					{#if optionsChanged}
 						<p class="text-xs font-medium">{t('share.fields.changed')}</p>
 					{/if}
@@ -310,6 +383,7 @@
 					<p class="text-xs text-muted-foreground">{t('share.unsaved')}</p>
 				{/if}
 				{@render fieldsChoice()}
+				{@render themeChoice()}
 				<p class="text-xs text-muted-foreground">
 					{t('share.agree')}
 					<a

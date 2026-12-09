@@ -190,6 +190,8 @@ export const en = {
 		settingsManage: 'Manage'
 	},
 	share: {
+		pageColors: 'Page colours',
+		pageColorsHint: 'The page uses {name} colours, light or dark to suit the reader’s screen.',
 		agree: 'By creating a link you agree to the',
 		terms: 'sharing terms',
 		fields: {

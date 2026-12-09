@@ -86,7 +86,17 @@ export interface ShareInput {
 	books: ShareBookInput[];
 	/** Number labels' totals or averages over the shared books, for the line under the name. */
 	totals?: ShareTotal[];
+	/** The page's colours (the owner's choice of theme); left out for the default ones. */
+	colors?: PageColors | null;
 }
+
+/** Colours of the shared page, as "#rrggbb", for light and dark screens. */
+export interface PageColors {
+	light: PagePalette;
+	dark: PagePalette;
+}
+export const PALETTE_KEYS = ['bg', 'fg', 'muted', 'card', 'line', 'accent'] as const;
+export type PagePalette = Record<(typeof PALETTE_KEYS)[number], string>;
 
 export interface ShareTotal {
 	name: string;
@@ -120,6 +130,7 @@ export interface StoredShare {
 	locale: 'en' | 'id';
 	books: SharedBook[];
 	totals?: ShareTotal[];
+	colors?: PageColors | null;
 	createdAt: number;
 	updatedAt: number;
 	tokenHash: string;
@@ -225,6 +236,27 @@ export interface ParsedShare {
 	books: SharedBook[];
 	/** Always set (maybe empty), so an update without totals clears the old ones. */
 	totals: ShareTotal[];
+	/** Always set (maybe null), for the same reason. */
+	colors: PageColors | null;
+}
+
+function parseColors(raw: unknown): PageColors | null {
+	const c = raw as Partial<Record<'light' | 'dark', Record<string, unknown>>> | null;
+	if (!c || typeof c !== 'object') return null;
+	const palette = (p: Record<string, unknown> | undefined): PagePalette | null => {
+		if (!p || typeof p !== 'object') return null;
+		const out = {} as PagePalette;
+		for (const k of PALETTE_KEYS) {
+			const v = p[k];
+			// Only plain colours: this goes into the page's CSS.
+			if (typeof v !== 'string' || !/^#[0-9a-f]{6}$/i.test(v)) return null;
+			out[k] = v.toLowerCase();
+		}
+		return out;
+	};
+	const light = palette(c.light);
+	const dark = palette(c.dark);
+	return light && dark ? { light, dark } : null;
 }
 
 /** Checks and trims the page's text. Throws ShareError when it cannot be used. */
@@ -297,7 +329,13 @@ export function parseShareInput(raw: unknown): ParsedShare {
 		}))
 		.filter((x) => x.name && !Number.isNaN(x.value))
 		.slice(0, 10);
-	return { name, locale: input.locale === 'id' ? 'id' : 'en', books, totals };
+	return {
+		name,
+		locale: input.locale === 'id' ? 'id' : 'en',
+		books,
+		totals,
+		colors: parseColors(input.colors)
+	};
 }
 
 /** Checks one batch of covers: each must be an image whose hash is its name. */
@@ -638,8 +676,18 @@ footer a,.top a{color:var(--accent);text-decoration:none}
 .empty{color:var(--muted)}
 `;
 
-function pageShell(lang: string, head: string, body: string): string {
-	return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${head}<style>${STYLE}</style></head><body><main>${body}</main></body></html>`;
+/** The owner's colours over the default ones (already checked to be plain "#rrggbb"). */
+function colorsCss(c: PageColors | null | undefined): string {
+	if (!c) return '';
+	const vars = (p: PagePalette) => PALETTE_KEYS.map((k) => `--${k}:${p[k]}`).join(';');
+	return `:root{${vars(c.light)}}@media (prefers-color-scheme:dark){:root{${vars(c.dark)}}}`;
+}
+
+function pageShell(lang: string, head: string, body: string, colors?: PageColors | null): string {
+	const bars = colors
+		? `<meta name="theme-color" media="(prefers-color-scheme: light)" content="${colors.light.bg}"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="${colors.dark.bg}">`
+		: '';
+	return `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">${bars}${head}<style>${STYLE}${colorsCss(colors)}</style></head><body><main>${body}</main></body></html>`;
 }
 
 export type PageLanguage = 'en' | 'id';
@@ -761,7 +809,7 @@ export function renderSharePage(
 		)
 		.join('<span aria-hidden="true">·</span>');
 	const body = `<nav class="top"><a href="/">← ${w.home}</a><span class="langs">${langs}</span></nav><p class="kicker">${w.shared}</p><h1>${escapeHtml(s.name)}</h1><p class="count">${escapeHtml(count)}</p>${s.books.length ? `<ul>${cards}</ul>${details}` : `<p class="empty">${w.empty}</p>`}<footer>${w.updated} ${updated}. ${w.viewOnly} · <a href="/terms?lang=${lang}">${w.terms}</a> · <a href="/">${w.home}</a></footer>`;
-	return pageShell(lang, head, body);
+	return pageShell(lang, head, body, s.colors);
 }
 
 /** Bilingual: the snapshot that would say which language is gone. */

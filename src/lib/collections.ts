@@ -1,3 +1,4 @@
+import type { ThemeChoice } from '#lib/theme.js';
 import { getSetting, setSetting } from '#lib/db/settings.js';
 import { NO_FILTERS, type LibraryQuery, type SortKey } from '#lib/library.js';
 import type { ShareField } from '#lib/share-page.js';
@@ -32,6 +33,8 @@ export interface ShareOptions {
 	fields: ShareField[];
 	/** Labels (by id) shown when 'labels' is among the fields. */
 	labelIds: string[];
+	/** The page's colours; the default (Bookshelf) when left out. */
+	theme?: ThemeChoice;
 }
 
 export interface CollectionShare {

@@ -193,6 +193,9 @@ export const id: Dictionary = {
 		settingsManage: 'Kelola'
 	},
 	share: {
+		pageColors: 'Warna halaman',
+		pageColorsHint:
+			'Halaman yang dibagikan memakai warna {name}, terang atau gelap sesuai layar pembaca.',
 		agree: 'Dengan membuat tautan, kamu menyetujui',
 		terms: 'ketentuan berbagi',
 		fields: {

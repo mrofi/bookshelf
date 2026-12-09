@@ -95,3 +95,34 @@ describe('app icon server', () => {
 		expect(m.icons[0]!.src).toBe(`/api/icon/${'c'.repeat(64)}.png`);
 	});
 });
+
+describe('shared page colours', () => {
+	it('gives plain colours for a theme, none for the default', async () => {
+		const { pageColors } = await import('./theme');
+		expect(pageColors(undefined)).toBeNull();
+		expect(pageColors({ id: 'bookshelf' })).toBeNull();
+		const c = pageColors({ id: 'forest' })!;
+		for (const v of [...Object.values(c.light), ...Object.values(c.dark)])
+			expect(v).toMatch(/^#[0-9a-f]{6}$/);
+	});
+
+	it('the page keeps only plain colours and uses them', async () => {
+		const { parseShareInput, renderSharePage } = await import('./share-page');
+		const { pageColors } = await import('./theme');
+		const colors = pageColors({ id: 'ocean' })!;
+		const p = parseShareInput({ name: 'X', books: [{ title: 'A' }], colors });
+		expect(p.colors).toEqual(colors);
+		const bad = { ...colors, light: { ...colors.light, bg: 'red;}body{display:none' } };
+		expect(parseShareInput({ name: 'X', books: [], colors: bad }).colors).toBeNull();
+		expect(parseShareInput({ name: 'X', books: [] }).colors).toBeNull();
+		const html = renderSharePage(
+			{ v: 1, ...p, createdAt: 0, updatedAt: 0, tokenHash: '' },
+			'abc',
+			'https://x.test'
+		);
+		expect(html).toContain(`--accent:${colors.light.accent}`);
+		expect(html).toContain(
+			`name="theme-color" media="(prefers-color-scheme: dark)" content="${colors.dark.bg}"`
+		);
+	});
+});

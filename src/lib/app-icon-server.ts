@@ -50,16 +50,24 @@ export function iconFromCookie(cookie: string | null): string | null {
 }
 
 /** The app's manifest with the chosen icon in place of the default ones. */
-export function manifestWithIcon(manifest: Record<string, unknown>, hash: string) {
+export interface ManifestIcon {
+	src: string;
+	sizes: string;
+	type: string;
+	purpose: string;
+}
+
+export function manifestWithIcon<M extends Record<string, unknown>>(
+	manifest: M,
+	hash: string
+): Omit<M, 'icons'> & { icons: ManifestIcon[] } {
 	const src = `/api/icon/${hash}.png`;
 	const size = `${ICON_SIZE}x${ICON_SIZE}`;
-	return {
-		...manifest,
-		icons: [
-			{ src, sizes: size, type: 'image/png', purpose: 'any' },
-			{ src, sizes: size, type: 'image/png', purpose: 'maskable' }
-		]
-	};
+	const icons: ManifestIcon[] = [
+		{ src, sizes: size, type: 'image/png', purpose: 'any' },
+		{ src, sizes: size, type: 'image/png', purpose: 'maskable' }
+	];
+	return { ...manifest, icons };
 }
 
 /** /api/icon and /api/icon/<hash>.png; null for other paths. */
