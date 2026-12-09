@@ -84,6 +84,14 @@ export interface ShareInput {
 	/** 'en' or 'id': the language of the page's few words. */
 	locale?: string;
 	books: ShareBookInput[];
+	/** Number labels' totals or averages over the shared books, for the line under the name. */
+	totals?: ShareTotal[];
+}
+
+export interface ShareTotal {
+	name: string;
+	kind: 'sum' | 'average';
+	value: number;
 }
 
 export interface SharedBook {
@@ -111,6 +119,7 @@ export interface StoredShare {
 	name: string;
 	locale: 'en' | 'id';
 	books: SharedBook[];
+	totals?: ShareTotal[];
 	createdAt: number;
 	updatedAt: number;
 	tokenHash: string;
@@ -214,6 +223,8 @@ export interface ParsedShare {
 	name: string;
 	locale: 'en' | 'id';
 	books: SharedBook[];
+	/** Always set (maybe empty), so an update without totals clears the old ones. */
+	totals: ShareTotal[];
 }
 
 /** Checks and trims the page's text. Throws ShareError when it cannot be used. */
@@ -278,7 +289,15 @@ export function parseShareInput(raw: unknown): ParsedShare {
 			if (v === '' || (Array.isArray(v) && v.length === 0)) delete last[k];
 		}
 	}
-	return { name, locale: input.locale === 'id' ? 'id' : 'en', books };
+	const totals = (Array.isArray(input.totals) ? input.totals : [])
+		.map((x) => ({
+			name: clip(x?.name, 60),
+			kind: x?.kind === 'average' ? ('average' as const) : ('sum' as const),
+			value: typeof x?.value === 'number' && Number.isFinite(x.value) ? x.value : NaN
+		}))
+		.filter((x) => x.name && !Number.isNaN(x.value))
+		.slice(0, 10);
+	return { name, locale: input.locale === 'id' ? 'id' : 'en', books, totals };
 }
 
 /** Checks one batch of covers: each must be an image whose hash is its name. */
@@ -502,6 +521,7 @@ const LANGUAGE_NAMES = { en: 'English', id: 'Indonesia' };
 const WORDS = {
 	en: {
 		books: (n: number) => (n === 1 ? '1 book' : `${n} books`),
+		average: (name: string, v: string) => `${name} avg ${v}`,
 		shared: 'A collection shared from Bookshelf',
 		updated: 'Updated',
 		viewOnly: 'View only.',
@@ -521,6 +541,7 @@ const WORDS = {
 	},
 	id: {
 		books: (n: number) => `${n} buku`,
+		average: (name: string, v: string) => `${name} rata-rata ${v}`,
 		shared: 'Folder yang dibagikan dari Bookshelf',
 		updated: 'Diperbarui',
 		viewOnly: 'Hanya untuk dilihat.',
@@ -663,7 +684,17 @@ export function renderSharePage(
 	lang: PageLanguage = s.locale
 ): string {
 	const w = WORDS[lang] ?? WORDS.en;
-	const count = w.books(s.books.length);
+	const fmt = new Intl.NumberFormat(lang === 'id' ? 'id-ID' : 'en-US', {
+		maximumFractionDigits: 2
+	});
+	const count = [
+		w.books(s.books.length),
+		...(s.totals ?? []).map((x) =>
+			x.kind === 'average'
+				? w.average(x.name, fmt.format(x.value))
+				: `${x.name} ${fmt.format(x.value)}`
+		)
+	].join(' · ');
 	const first = s.books.map((b) => coverSrc(b, id, origin)).find(Boolean);
 	const head = [
 		`<title>${escapeHtml(s.name)} · ${escapeHtml(count)}</title>`,

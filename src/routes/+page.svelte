@@ -47,6 +47,7 @@
 		sortBooks,
 		totalsByCurrency,
 		numberTotals,
+		type NumberTotal,
 		type SortKey
 	} from '#lib/library.js';
 	import { requestPersist } from '#lib/storage.js';
@@ -256,11 +257,23 @@
 	}
 
 	/** Book count and the first four covers of each collection, for its folder tile. */
+	const totalText = (n: NumberTotal) =>
+		t(n.summary === 'sum' ? 'library.summaryTotal' : 'library.summaryAverage', {
+			name: n.label.name,
+			value: formatNumber(n.value)
+		});
 	const collectionPreview = $derived(
 		new Map(
 			collections.value.map((c) => {
 				const hits = collectionBooks(c, bookList);
-				return [c.id, { count: hits.length, covers: hits.slice(0, 4) }];
+				return [
+					c.id,
+					{
+						count: hits.length,
+						covers: hits.slice(0, 4),
+						totals: numberTotals(hits, labels.value).map(totalText)
+					}
+				];
 			})
 		)
 	);
@@ -412,12 +425,7 @@
 		[
 			countText,
 			...totals.map(([cur, sum]) => formatPrice(sum, cur)),
-			...numberSums.map((n) =>
-				t(n.summary === 'sum' ? 'library.summaryTotal' : 'library.summaryAverage', {
-					name: n.label.name,
-					value: formatNumber(n.value)
-				})
-			)
+			...numberSums.map(totalText)
 		].join(' · ')
 	);
 
@@ -505,6 +513,7 @@
 					<CollectionTile
 						name={c.name}
 						count={preview?.count ?? 0}
+						totals={preview?.totals}
 						covers={preview?.covers}
 						active={c.id === appliedId}
 						changed={c.id === appliedId && appliedChanged}
@@ -571,6 +580,10 @@
 					</Button>
 				{/if}
 			</div>
+			{#if applied && loaded}
+				<!-- The folder's own figures: what it holds, its prices and number totals. -->
+				<p class="-mt-2 text-sm text-muted-foreground">{summary}</p>
+			{/if}
 
 			<div class="flex items-center gap-2">
 				<div class="flex items-center gap-1">

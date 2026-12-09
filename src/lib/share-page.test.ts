@@ -5,6 +5,7 @@ import {
 	pageLanguage,
 	parseCovers,
 	parseShareInput,
+	renderSharePage,
 	sha256Hex,
 	type ShareStore
 } from './share-page';
@@ -250,4 +251,24 @@ it('escapes HTML', () => {
 	expect(escapeHtml(`<a href="x">'&'</a>`)).toBe(
 		'&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;'
 	);
+});
+
+it('shows number totals under the name, in the page’s language', () => {
+	const p = parseShareInput({
+		name: 'Pidi',
+		books: [{ title: 'A' }, { title: 'B' }],
+		totals: [
+			{ name: 'IDR', kind: 'sum', value: 50000 },
+			{ name: 'Rating', kind: 'average', value: 4.25 },
+			{ name: 'Bad', kind: 'sum', value: 'x' }
+		]
+	});
+	expect(p.totals.map((x) => x.name)).toEqual(['IDR', 'Rating']);
+	const s = { v: 1 as const, ...p, createdAt: 1, updatedAt: 1, tokenHash: '' };
+	const en = renderSharePage(s, 'abc', 'https://x.test', 'en');
+	expect(en).toContain('2 books · IDR 50,000 · Rating avg 4.25');
+	const id = renderSharePage(s, 'abc', 'https://x.test', 'id');
+	expect(id).toContain('2 buku · IDR 50.000 · Rating rata-rata 4,25');
+	// An update without totals clears them.
+	expect(parseShareInput({ name: 'Pidi', books: [] }).totals).toEqual([]);
 });

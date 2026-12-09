@@ -1,6 +1,6 @@
 import type { Book } from '#lib/db/schema.js';
 import { db } from '#lib/db/schema.js';
-import { filterBooks, sortBooks } from '#lib/library.js';
+import { filterBooks, numberTotals, sortBooks } from '#lib/library.js';
 import { resizeImage } from '#lib/images.js';
 import {
 	setCollectionShare,
@@ -152,7 +152,20 @@ export async function prepareShare(
 			...(await Promise.all(list.slice(i, i + 8).map((b) => shareBook(b, covers, opts, names))))
 		);
 	}
-	return { input: { name: c.name, locale: locale === 'id' ? 'id' : 'en', books: out }, covers };
+	// Totals only for number labels the owner chose to show.
+	const shownLabels =
+		opts.fields.includes('labels') && opts.labelIds.length
+			? (await listLabels()).filter((l) => opts.labelIds.includes(l.id))
+			: [];
+	const totals = numberTotals(list, shownLabels).map((x) => ({
+		name: x.label.name,
+		kind: x.summary,
+		value: x.value
+	}));
+	return {
+		input: { name: c.name, locale: locale === 'id' ? 'id' : 'en', books: out, totals },
+		covers
+	};
 }
 
 /**
