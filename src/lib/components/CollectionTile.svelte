@@ -9,7 +9,6 @@
 	let {
 		name,
 		count,
-		totals = [],
 		covers,
 		active = false,
 		changed = false,
@@ -19,8 +18,6 @@
 	}: {
 		name: string;
 		count?: number;
-		/** Number labels' figures, e.g. "IDR 55,000", one line each. */
-		totals?: string[];
 		/** Up to four books whose covers fill the folder. */
 		covers?: Book[];
 		active?: boolean;
@@ -98,9 +95,6 @@
 			<span class="block text-xs text-muted-foreground tabular-nums">
 				{count === 1 ? t('library.countOne') : t('library.count', { count })}
 			</span>
-			{#each totals as line (line)}
-				<span class="block truncate text-xs text-muted-foreground tabular-nums">{line}</span>
-			{/each}
 		{/if}
 	</span>
 </button>

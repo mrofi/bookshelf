@@ -266,14 +266,7 @@
 		new Map(
 			collections.value.map((c) => {
 				const hits = collectionBooks(c, bookList);
-				return [
-					c.id,
-					{
-						count: hits.length,
-						covers: hits.slice(0, 4),
-						totals: numberTotals(hits, labels.value).map(totalText)
-					}
-				];
+				return [c.id, { count: hits.length, covers: hits.slice(0, 4) }];
 			})
 		)
 	);
@@ -461,7 +454,6 @@
 				{/if}
 			</div>
 		</div>
-		<p class="min-h-5 text-sm text-muted-foreground">{loaded ? summary : ''}</p>
 	</header>
 
 	{#if !loaded && books.error}
@@ -478,31 +470,6 @@
 	{:else if !loaded}
 		<!-- first Dexie result pending: render nothing rather than the empty state -->
 	{:else if bookList.length > 0}
-		<div class="flex flex-col gap-3">
-			<div class="relative">
-				<Search
-					class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-				/>
-				<Input
-					type="search"
-					bind:value={text}
-					placeholder={t('library.search')}
-					aria-label={t('library.search')}
-					class="h-10 pr-10 pl-9"
-				/>
-				{#if text}
-					<button
-						type="button"
-						class="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-						aria-label={t('library.clearSearch')}
-						onclick={() => (text = '')}
-					>
-						<X class="size-4" />
-					</button>
-				{/if}
-			</div>
-		</div>
-
 		<section class="flex flex-col gap-2" aria-labelledby="collections-heading">
 			<h2 id="collections-heading" class="text-sm font-semibold text-muted-foreground">
 				{t('library.collections.title')}
@@ -513,7 +480,6 @@
 					<CollectionTile
 						name={c.name}
 						count={preview?.count ?? 0}
-						totals={preview?.totals}
 						covers={preview?.covers}
 						active={c.id === appliedId}
 						changed={c.id === appliedId && appliedChanged}
@@ -580,10 +546,30 @@
 					</Button>
 				{/if}
 			</div>
-			{#if applied && loaded}
-				<!-- The folder's own figures: what it holds, its prices and number totals. -->
-				<p class="-mt-2 text-sm text-muted-foreground">{summary}</p>
-			{/if}
+			<!-- What is shown: how many books, their prices and number labels' totals. -->
+			<p class="-mt-2 text-sm text-muted-foreground">{summary}</p>
+			<div class="relative">
+				<Search
+					class="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+				/>
+				<Input
+					type="search"
+					bind:value={text}
+					placeholder={t('library.search')}
+					aria-label={t('library.search')}
+					class="h-10 pr-10 pl-9"
+				/>
+				{#if text}
+					<button
+						type="button"
+						class="absolute top-1/2 right-2 flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
+						aria-label={t('library.clearSearch')}
+						onclick={() => (text = '')}
+					>
+						<X class="size-4" />
+					</button>
+				{/if}
+			</div>
 
 			<div class="flex items-center gap-2">
 				<div class="flex items-center gap-1">
