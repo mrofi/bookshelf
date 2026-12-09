@@ -38,8 +38,20 @@
 	const tagList = $derived(tags.value ?? []);
 
 	let expanded = $state<string[]>([]);
+	// ---- new label dialog ----
+	let createOpen = $state(false);
 	let newLabel = $state('');
 	let newKind = $state<'choice' | 'number'>('choice');
+	let newMultiple = $state(false);
+	let newSummary = $state<NumberSummary>('none');
+
+	function openCreate() {
+		newLabel = '';
+		newKind = 'choice';
+		newMultiple = false;
+		newSummary = 'none';
+		createOpen = true;
+	}
 	const SUMMARIES: NumberSummary[] = ['none', 'sum', 'average'];
 	const summaryKey = (s: NumberSummary) =>
 		s === 'sum'
@@ -70,7 +82,17 @@
 		e.preventDefault();
 		const name = newLabel.trim();
 		if (!name) return;
-		if (await run(() => createLabel(name, false, newKind), 'labels.saveFailed')) newLabel = '';
+		let made: Label | null = null;
+		const ok = await run(async () => {
+			made = await createLabel(name, newKind === 'choice' && newMultiple, newKind);
+			if (newKind === 'number' && newSummary !== 'none')
+				await updateLabel(made.id, { summary: newSummary });
+		}, 'labels.saveFailed');
+		if (!ok) return;
+		createOpen = false;
+		// A list label is empty until it has values: open it to add some.
+		const id = (made as Label | null)?.id;
+		if (id && newKind === 'choice' && !expanded.includes(id)) expanded = [...expanded, id];
 	}
 
 	async function addValue(e: SubmitEvent, labelId: string) {
@@ -221,42 +243,9 @@
 	</header>
 
 	<section class="flex flex-col gap-4">
-		<form class="flex gap-2" onsubmit={addLabel}>
-			<Input
-				bind:value={newLabel}
-				placeholder={t('labels.newLabelPlaceholder')}
-				aria-label={t('labels.newLabel')}
-				class="h-10"
-			/>
-			<Button type="submit" disabled={!newLabel.trim()}>
-				<Plus class="size-4" />{t('labels.newLabel')}
-			</Button>
-		</form>
-		<div class="-mt-2 flex flex-col gap-1.5">
-			<div
-				role="radiogroup"
-				aria-label={t('labels.kind')}
-				class="flex flex-wrap items-center gap-2"
-			>
-				<span class="text-sm text-muted-foreground">{t('labels.kind')}:</span>
-				{#each ['choice', 'number'] as const as k (k)}
-					<Button
-						type="button"
-						size="sm"
-						role="radio"
-						aria-checked={newKind === k}
-						variant={newKind === k ? 'default' : 'outline'}
-						onclick={() => (newKind = k)}
-					>
-						{#if k === 'number'}<Hash class="size-4" />{/if}
-						{k === 'number' ? t('labels.kindNumber') : t('labels.kindChoice')}
-					</Button>
-				{/each}
-			</div>
-			{#if newKind === 'number'}
-				<p class="text-xs text-muted-foreground">{t('labels.numberHint')}</p>
-			{/if}
-		</div>
+		<Button class="self-start" onclick={openCreate}>
+			<Plus class="size-4" />{t('labels.newLabel')}
+		</Button>
 
 		{#if labels.value === null}
 			<!-- loading -->
@@ -459,6 +448,85 @@
 		{/if}
 	</section>
 </div>
+
+<Dialog.Root bind:open={createOpen}>
+	<Dialog.Content class="max-h-[90dvh] overflow-y-auto">
+		<form class="flex flex-col gap-5" onsubmit={addLabel}>
+			<Dialog.Header>
+				<Dialog.Title>{t('labels.newTitle')}</Dialog.Title>
+			</Dialog.Header>
+			<div class="flex flex-col gap-1.5">
+				<label for="new-label-name" class="text-sm font-medium">{t('labels.nameField')}</label>
+				<Input
+					id="new-label-name"
+					bind:value={newLabel}
+					placeholder={t('labels.newLabelPlaceholder')}
+				/>
+			</div>
+			<div class="flex flex-col gap-2" role="radiogroup" aria-label={t('labels.kind')}>
+				<span class="text-sm font-medium">{t('labels.kind')}</span>
+				{#each ['choice', 'number'] as const as k (k)}
+					{@const on = newKind === k}
+					<button
+						type="button"
+						role="radio"
+						aria-checked={on}
+						onclick={() => (newKind = k)}
+						class={[
+							'flex items-start gap-3 rounded-lg border p-3 text-left transition-colors',
+							on ? 'border-primary bg-primary/10' : 'border-border hover:bg-accent'
+						]}
+					>
+						<span
+							class={[
+								'mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border',
+								on ? 'border-primary' : 'border-muted-foreground'
+							]}
+						>
+							{#if on}<span class="size-2 rounded-full bg-primary"></span>{/if}
+						</span>
+						<span class="flex flex-col gap-0.5">
+							<span class="flex items-center gap-1.5 font-medium">
+								{#if k === 'number'}<Hash class="size-4" />{/if}
+								{k === 'number' ? t('labels.kindNumber') : t('labels.kindChoice')}
+							</span>
+							<span class="text-sm text-muted-foreground">
+								{k === 'number' ? t('labels.numberHint') : t('labels.kindChoiceHint')}
+							</span>
+						</span>
+					</button>
+				{/each}
+			</div>
+			{#if newKind === 'choice'}
+				<label class="flex items-center gap-3 text-sm">
+					<Switch checked={newMultiple} onCheckedChange={(v) => (newMultiple = v)} />
+					{t('labels.multiple')}
+				</label>
+			{:else}
+				<div class="flex flex-col gap-1.5">
+					<label for="new-label-summary" class="text-sm font-medium">
+						{t('labels.summaryLabel')}
+					</label>
+					<select
+						id="new-label-summary"
+						class="h-9 rounded-md border border-input bg-background px-2 text-sm"
+						bind:value={newSummary}
+					>
+						{#each SUMMARIES as sm (sm)}
+							<option value={sm}>{t(summaryKey(sm))}</option>
+						{/each}
+					</select>
+				</div>
+			{/if}
+			<Dialog.Footer>
+				<Button type="button" variant="outline" onclick={() => (createOpen = false)}>
+					{t('labels.cancel')}
+				</Button>
+				<Button type="submit" disabled={!newLabel.trim()}>{t('labels.create')}</Button>
+			</Dialog.Footer>
+		</form>
+	</Dialog.Content>
+</Dialog.Root>
 
 <Dialog.Root bind:open={renameOpen}>
 	<Dialog.Content>

@@ -704,6 +704,9 @@ export const id: Dictionary = {
 		}
 	},
 	labels: {
+		newTitle: 'Label baru',
+		kindChoiceHint: 'Pilih dari daftar nilai, misalnya Penjual atau Kategori.',
+		create: 'Buat',
 		kind: 'Jenis',
 		kindChoice: 'Pilihan',
 		kindNumber: 'Angka',

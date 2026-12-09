@@ -698,6 +698,9 @@ export const en = {
 		}
 	},
 	labels: {
+		newTitle: 'New label',
+		kindChoiceHint: 'Pick from a list of values, such as Seller or Category.',
+		create: 'Create',
 		kind: 'Type',
 		kindChoice: 'Choices',
 		kindNumber: 'Number',
