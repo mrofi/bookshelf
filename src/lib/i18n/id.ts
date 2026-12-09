@@ -125,6 +125,7 @@ export const id: Dictionary = {
 		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
 	},
 	family: {
+		personGone: 'Orang yang sudah dihapus dari Orang',
 		defaultName: 'Keluarga {name}',
 		joinNamed: 'Gabung ke “{name}”?',
 		nameLabel: 'Nama keluarga',

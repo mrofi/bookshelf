@@ -370,7 +370,11 @@ async function route(
 			const own = member.personId
 				? await store.getRecords(family.id, 'person', [member.personId])
 				: [];
-			if (own.length) throw new FamilyError('not-allowed', 403);
+			// ...unless that person was removed: then they choose again.
+			const kept = own.some(
+				(r) => (JSON.parse(r.data) as { deletedAt?: unknown }).deletedAt == null
+			);
+			if (kept) throw new FamilyError('not-allowed', 403);
 			// Nor someone another phone is using: they could then change that person.
 			const others = await store.listMembers(family.id);
 			if (others.some((m) => m.id !== member.id && m.personId === personId))

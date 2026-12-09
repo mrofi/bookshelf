@@ -381,7 +381,9 @@
 							<PersonAvatar avatar={p?.avatar} class="size-10" />
 							<div class="min-w-0 flex-1">
 								<p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-									<span class="min-w-0 truncate">{p?.name ?? t('family.unnamedPhone')}</span>
+									<span class="min-w-0 truncate">
+										{p?.name ?? (m.personId ? t('family.personGone') : t('family.unnamedPhone'))}
+									</span>
 									<span
 										class={[
 											'rounded-full px-2 py-0.5 text-xs font-medium',

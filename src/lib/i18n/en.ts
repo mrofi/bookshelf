@@ -123,6 +123,7 @@ export const en = {
 		cardBody: 'Your name and picture, and the people books belong to.'
 	},
 	family: {
+		personGone: 'Someone removed from People',
 		defaultName: '{name}’s family',
 		joinNamed: 'Join “{name}”?',
 		nameLabel: 'Family name',

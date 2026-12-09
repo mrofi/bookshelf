@@ -126,7 +126,7 @@
 						<p class="text-sm text-muted-foreground">{countText(p.id)}</p>
 					</div>
 					<div class="flex gap-1">
-						{#if !isMe && canManage}
+						{#if !isMe && (canManage || !profile.value.me)}
 							<Button variant="ghost" size="sm" onclick={() => setMe(p.id)}>
 								{t('profile.thisIsMe')}
 							</Button>

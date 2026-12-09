@@ -236,6 +236,9 @@ describe('family roles', () => {
 		// Once they are someone, a member can't switch: not to a new person, not to anyone.
 		expect((await f.me(kid, 'stranger')).status).toBe(403);
 		expect((await f.me(kid, 'mum')).status).toBe(403);
+		// If their person is removed, they choose again.
+		await f.push(f.owner, [person('kid', 'Kid', 5, 5)]);
+		expect((await f.me(kid, 'aunt')).status).toBe(200);
 		// A phone just joined may still be someone already there (a child's first phone)...
 		const kid2 = await f.join();
 		expect((await f.me(kid2, 'mum')).status).toBe(200);
