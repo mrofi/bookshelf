@@ -185,6 +185,17 @@ describe('family roles', () => {
 		expect((await f.call('/api/family/rotate', { method: 'POST', token: kid })).status).toBe(403);
 	});
 
+	it('a phone can say who it is when it joins', async () => {
+		const f = await family();
+		const res = await f.call('/api/family/join', {
+			method: 'POST',
+			token: f.invite,
+			json: { personId: 'mum' }
+		});
+		const { token } = (await res.json()) as { token: string };
+		expect((await f.info(token)).me.personId).toBe('mum');
+	});
+
 	it("a member can't add or remove people, only change their own", async () => {
 		const f = await family();
 		await f.push(f.owner, [person('dad', 'Dad', 1), person('mum', 'Mum', 1)]);

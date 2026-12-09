@@ -311,7 +311,20 @@ async function route(
 			// Families from before roles: learn the invite from the first phone that shows it.
 			const secret = (req.headers.get('authorization') ?? '').split('.').slice(1).join('.');
 			if (!(await store.getInvite(family.id))) await store.setInvite(family.id, secret);
-			return json({ token: await newMember(store, family.id, 'member', now) }, 201);
+			const body = (await req.text().catch(() => '')).slice(0, 1000);
+			let personId: string | null = null;
+			try {
+				const p = (JSON.parse(body || '{}') as { personId?: unknown }).personId;
+				if (typeof p === 'string' && ID.test(p)) personId = p;
+			} catch {
+				// no body: who it is comes later
+			}
+			const token = await newMember(store, family.id, 'member', now);
+			if (personId) {
+				const id = token.split('.')[1]!.split('~')[0]!;
+				await store.updateMember(family.id, id, { personId });
+			}
+			return json({ token }, 201);
 		}
 		throw new FamilyError('forbidden', 403);
 	}

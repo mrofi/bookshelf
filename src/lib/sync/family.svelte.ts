@@ -614,6 +614,8 @@ export async function refreshFamily(): Promise<void> {
 	writeJson(LS_ROLE, { role: r.me.role, memberId: r.me.id, hasOwner: r.hasOwner });
 }
 const LS_ROLE = 'bookshelf:family:role';
+/** The key from a join not finished yet (see joinFamily). */
+const LS_JOINING = 'bookshelf:family:joining';
 
 /** A phone from before roles holds the invite: swaps it for its own key (as a member). */
 async function ensureMemberToken() {
@@ -706,15 +708,35 @@ export async function joinFamily(invite: string): Promise<void> {
 	// Checks the invite before anything changes here.
 	await apiJson('/api/family', {}, invite);
 	step('invite checked');
-	const { token: t } = await apiJson<{ token: string }>(
-		'/api/family/join',
-		{ method: 'POST' },
-		invite
-	);
+	// A join cut short (app closed, phone stuck) left a key: use it, not another phone entry.
+	const familyId = invite.split('.')[0]!;
+	const kept = readJson<string>(LS_JOINING, '');
+	let t = kept.startsWith(`${familyId}.`) ? kept : '';
+	if (t) {
+		try {
+			await apiJson('/api/family', {}, t);
+		} catch {
+			t = '';
+		}
+	}
+	if (!t) {
+		const personId = await getSetting<string>(PROFILE_SETTING, '');
+		({ token: t } = await apiJson<{ token: string }>(
+			'/api/family/join',
+			{
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(personId ? { personId } : {})
+			},
+			invite
+		));
+		writeJson(LS_JOINING, t);
+	}
 	step('joined on the server');
 	await dropUnusedLabels();
 	step('unused labels dropped');
 	await begin(t, step);
+	localStorage.removeItem(LS_JOINING);
 	step('done');
 }
 

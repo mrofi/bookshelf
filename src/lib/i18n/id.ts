@@ -125,6 +125,7 @@ export const id: Dictionary = {
 		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
 	},
 	family: {
+		notSetUp: 'Belum disiapkan (bergabung {date})',
 		claimTitle: 'Jadikan ponsel ini pemilik?',
 		claimBody:
 			'Perpustakaan keluarga ini belum punya pemilik. Pemilik bisa melakukan semuanya: menambah dan menghapus orang, mengundang dan mengeluarkan ponsel, dan memilih siapa yang jadi pengelola. Setiap ponsel awalnya anggota.',
@@ -132,7 +133,7 @@ export const id: Dictionary = {
 		claimed: 'Ponsel ini sekarang pemilik.',
 		hasOwner: 'Ponsel lain sudah menjadi pemilik.',
 		notAllowed: 'Hanya pemilik atau pengelola yang bisa melakukannya.',
-		unnamedPhone: 'Sebuah ponsel',
+		unnamedPhone: 'Ponsel belum selesai',
 		roleLabel: 'Peran',
 		removePhone: 'Keluarkan',
 		removePhoneTitle: 'Keluarkan ponsel {name}?',

@@ -314,8 +314,8 @@
 						<li class="flex flex-wrap items-center gap-3 p-3">
 							<PersonAvatar avatar={p?.avatar} class="size-10" />
 							<div class="min-w-0 flex-1">
-								<p class="flex items-center gap-2 truncate font-medium">
-									{p?.name ?? t('family.unnamedPhone')}
+								<p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
+									<span class="min-w-0 truncate">{p?.name ?? t('family.unnamedPhone')}</span>
 									<span
 										class={[
 											'rounded-full px-2 py-0.5 text-xs font-medium',
@@ -333,9 +333,11 @@
 									<Smartphone class="size-3.5 shrink-0" />
 									{self
 										? t('family.thisPhone')
-										: m.seenAt
-											? t('family.lastActive', { date: when(m.seenAt) })
-											: ''}
+										: !m.personId
+											? t('family.notSetUp', { date: when(m.createdAt) })
+											: m.seenAt
+												? t('family.lastActive', { date: when(m.seenAt) })
+												: ''}
 								</p>
 							</div>
 							{#if manager && !self && m.role !== 'owner'}

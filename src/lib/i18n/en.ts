@@ -123,6 +123,7 @@ export const en = {
 		cardBody: 'Your name and picture, and the people books belong to.'
 	},
 	family: {
+		notSetUp: 'Not set up yet (joined {date})',
 		claimTitle: 'Make this phone the owner?',
 		claimBody:
 			'This family library has no owner yet. The owner can do everything: add and remove people, invite and remove phones, and choose who is a manager. Every phone starts as a member.',
@@ -130,7 +131,7 @@ export const en = {
 		claimed: 'This phone is now the owner.',
 		hasOwner: 'Another phone already became the owner.',
 		notAllowed: 'Only the owner or a manager can do that.',
-		unnamedPhone: 'A phone',
+		unnamedPhone: 'An unfinished phone',
 		roleLabel: 'Role',
 		removePhone: 'Remove',
 		removePhoneTitle: 'Remove {name}’s phone?',
