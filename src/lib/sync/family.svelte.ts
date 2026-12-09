@@ -333,9 +333,32 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 	const waiting: StoredRecord[] = [];
 	// A few at a time, with a pause between: one long write would keep the screen's reads
 	// (the library, people, collections) waiting until all of it was done.
-	for (let i = 0; i < records.length; i += APPLY_BATCH) {
-		if (i > 0) await new Promise((r) => setTimeout(r, 0));
-		waiting.push(...(await applyBatch(records.slice(i, i + APPLY_BATCH))));
+	// Pictures are big writes: only a few go in one batch, so a phone writing slowly
+	// doesn't keep "Add" or the library waiting for long.
+	const batches: StoredRecord[][] = [];
+	let batch: StoredRecord[] = [];
+	let weight = 0;
+	for (const r of records) {
+		const w = r.kind === 'photo' ? APPLY_BATCH / APPLY_PHOTOS : 1;
+		if (batch.length && weight + w > APPLY_BATCH) {
+			batches.push(batch);
+			batch = [];
+			weight = 0;
+		}
+		batch.push(r);
+		weight += w;
+	}
+	if (batch.length) batches.push(batch);
+	for (const [i, b] of batches.entries()) {
+		// The pause lets the screen's reads and this phone's own saves go first.
+		if (i > 0) await new Promise((r) => setTimeout(r, 50));
+		const started = performance.now();
+		waiting.push(...(await applyBatch(b)));
+		const ms = Math.round(performance.now() - started);
+		if (ms > 400) {
+			const photos = b.filter((r) => r.kind === 'photo').length;
+			diag(`family: saving ${b.length} records (${photos} pictures) took ${ms} ms`);
+		}
 	}
 	saveDirty();
 	writeJson(LS.uploaded, [...uploaded]);
@@ -343,6 +366,8 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 }
 
 const APPLY_BATCH = 25;
+/** Pictures in one batch at most. */
+const APPLY_PHOTOS = 3;
 
 async function applyBatch(records: StoredRecord[]): Promise<StoredRecord[]> {
 	const waiting: StoredRecord[] = [];
