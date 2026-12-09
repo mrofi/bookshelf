@@ -1,5 +1,5 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { db } from '#lib/db/schema.js';
+import { ownersOf, db } from '#lib/db/schema.js';
 import { createBook, updateBook } from '#lib/db/books.js';
 import { setSetting } from '#lib/db/settings.js';
 import {
@@ -117,7 +117,7 @@ describe('family library', () => {
 			dir: 'asc'
 		});
 		const book = await createBook({ title: 'Si Kancil' });
-		expect(book.ownerId).toBe(dad.id);
+		expect(ownersOf(book)).toEqual([dad.id]);
 		await createFamily();
 		await syncNow();
 		const invite = inviteFromHash(new URL(await inviteLink()).hash)!;
@@ -134,7 +134,7 @@ describe('family library', () => {
 		// Both have a phone: each shows when it was last active.
 		expect(people.every((p) => p.seenAt)).toBe(true);
 		expect((await listCollections()).map((c) => c.name)).toEqual(['Kids']);
-		expect((await db.books.get(book.id))?.ownerId).toBe(dad.id);
+		expect(ownersOf((await db.books.get(book.id))!)).toEqual([dad.id]);
 
 		// A rename on B reaches the family.
 		await updatePerson(dad.id, { name: 'Ayah' });

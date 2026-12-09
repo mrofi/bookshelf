@@ -114,14 +114,14 @@ describe('clearing in bulk', () => {
 		const n = await applyBulk([a.id, b.id], {
 			...NO_CHANGES,
 			onlyEmpty: true,
-			clear: ['publisher', 'price', 'ownerId', `label:${seller.id}`, `number:${vol.id}`]
+			clear: ['publisher', 'price', 'ownerIds', `label:${seller.id}`, `number:${vol.id}`]
 		});
 		expect(n).toBe(1); // B had nothing to clear
 		const got = (await db.books.get(a.id))!;
 		expect(got).toMatchObject({
 			publisher: '',
 			price: null,
-			ownerId: null,
+			ownerIds: [],
 			labels: {},
 			numbers: {}
 		});

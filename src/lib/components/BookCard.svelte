@@ -12,7 +12,7 @@
 
 	let {
 		book,
-		owner,
+		owners = [],
 		view = 'grid',
 		selected = null,
 		ontoggle,
@@ -20,7 +20,8 @@
 	}: {
 		book: Book;
 		/** Shown as a small picture on the cover. */
-		owner?: Person;
+		/** Shown as overlapping avatars at the cover's corner. */
+		owners?: Person[];
 		view?: 'grid' | 'list';
 		/** null: not selecting, the card opens the book. */
 		selected?: boolean | null;
@@ -95,6 +96,28 @@
 	});
 </script>
 
+{#snippet ownerStack(place: string, size: string)}
+	<span class={cn('flex -space-x-2', place)}>
+		{#each owners.slice(0, 3) as o (o.id)}
+			<PersonAvatar
+				avatar={o.avatar}
+				name={`${t('book.owner')}: ${o.name}`}
+				class={cn(size, 'shadow-sm ring-2 ring-background')}
+			/>
+		{/each}
+		{#if owners.length > 3}
+			<span
+				class={cn(
+					size,
+					'flex items-center justify-center rounded-full bg-muted text-[10px] font-semibold ring-2 ring-background'
+				)}
+			>
+				+{owners.length - 3}
+			</span>
+		{/if}
+	</span>
+{/snippet}
+
 {#snippet readingBadge(extra: string)}
 	{#if badge}
 		<span
@@ -153,12 +176,8 @@
 				size="thumb"
 				class={cn('shadow-sm ring-1 ring-border', selected && 'ring-2 ring-primary')}
 			/>
-			{#if owner}
-				<PersonAvatar
-					avatar={owner.avatar}
-					name={`${t('book.owner')}: ${owner.name}`}
-					class="absolute bottom-1.5 left-1.5 size-6 shadow-sm ring-2 ring-background"
-				/>
+			{#if owners.length}
+				{@render ownerStack('absolute bottom-1.5 left-1.5', 'size-6')}
 			{/if}
 		</span>
 		{#if selecting}<span class="absolute top-1.5 left-1.5">{@render mark()}</span>{/if}
@@ -193,12 +212,8 @@
 		{#if selecting}{@render mark()}{/if}
 		<span class="relative w-12 shrink-0">
 			<BookCover {book} size="thumb" class="w-12" />
-			{#if owner}
-				<PersonAvatar
-					avatar={owner.avatar}
-					name={`${t('book.owner')}: ${owner.name}`}
-					class="absolute -right-1.5 -bottom-1.5 size-5 shadow-sm ring-2 ring-background"
-				/>
+			{#if owners.length}
+				{@render ownerStack('absolute -right-1.5 -bottom-1.5', 'size-5')}
 			{/if}
 		</span>
 		<div class="min-w-0 flex-1">

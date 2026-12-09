@@ -68,7 +68,12 @@ export interface Book {
 	/** When the page or a bookmark last changed; orders the Reading list. */
 	lastReadAt: number | null;
 	bookmarks: Bookmark[];
-	/** Who the book belongs to: a Person's id (see people.ts); null or absent = no one. */
+	/** Who the book belongs to: Person ids (see people.ts); empty or absent = no one. */
+	ownerIds?: string[];
+	/**
+	 * Before a book could have several owners: one Person's id. Still read (books saved or
+	 * synced then); written as null with ownerIds. Use ownersOf().
+	 */
 	ownerId?: string | null;
 	/** Number labels' values: label id → number (absent = none). */
 	numbers?: Record<string, number>;
@@ -186,6 +191,11 @@ export class BookshelfDB extends Dexie {
 }
 
 export const db = new BookshelfDB();
+
+/** A book's owners (person ids), whichever way it was saved. */
+export function ownersOf(b: Pick<Book, 'ownerIds' | 'ownerId'>): string[] {
+	return b.ownerIds ?? (b.ownerId ? [b.ownerId] : []);
+}
 
 /** Fills the reading fields on books from before v5 (or from older backups). */
 export function withReadingDefaults<T extends Partial<Book>>(b: T): T {

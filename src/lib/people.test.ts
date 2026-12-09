@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { db } from '#lib/db/schema.js';
+import { db, ownersOf } from '#lib/db/schema.js';
 import { createBook } from '#lib/db/books.js';
 import { applyBulk, NO_CHANGES } from '#lib/bulk.js';
 import { filterBooks, libraryFacets, NO_FILTERS, NO_OWNER } from '#lib/library.js';
@@ -32,8 +32,8 @@ describe('people', () => {
 		const dad = await addPerson('  Dad  ', randomAvatar(), { isMe: true });
 		expect(dad.name).toBe('Dad');
 		expect((await peopleAndMe()).me?.id).toBe(dad.id);
-		expect((await createBook({ title: 'Mine' })).ownerId).toBe(dad.id);
-		expect((await createBook({ title: 'Nobody', ownerId: null })).ownerId).toBeNull();
+		expect(ownersOf(await createBook({ title: 'Mine' }))).toEqual([dad.id]);
+		expect(ownersOf(await createBook({ title: 'Nobody', ownerId: null }))).toEqual([]);
 	});
 
 	it('rejects a blank name', async () => {
@@ -57,8 +57,8 @@ describe('people', () => {
 		expect((await listPeople()).map((p) => p.name)).toEqual(['Mum']);
 		expect((await allPeople()).find((p) => p.id === kid.id)?.deletedAt).toBeTruthy();
 		const books = await db.books.toArray();
-		expect(books.find((b) => b.title === 'A')?.ownerId).toBeNull();
-		expect(books.find((b) => b.title === 'B')?.ownerId).toBe(mum.id);
+		expect(ownersOf(books.find((b) => b.title === 'A')!)).toEqual([]);
+		expect(ownersOf(books.find((b) => b.title === 'B')!)).toEqual([mum.id]);
 	});
 
 	it('switches who uses this phone', async () => {
@@ -111,10 +111,58 @@ describe('owners in the library', () => {
 		const kid = await addPerson('Kid', randomAvatar());
 		const a = await createBook({ title: 'A', ownerId: mum.id });
 		const b = await createBook({ title: 'B', ownerId: null });
-		await applyBulk([a.id, b.id], { ...NO_CHANGES, fields: { ownerId: kid.id }, onlyEmpty: true });
-		expect((await db.books.get(a.id))?.ownerId).toBe(mum.id);
-		expect((await db.books.get(b.id))?.ownerId).toBe(kid.id);
-		await applyBulk([a.id], { ...NO_CHANGES, fields: { ownerId: kid.id }, onlyEmpty: false });
-		expect((await db.books.get(a.id))?.ownerId).toBe(kid.id);
+		await applyBulk([a.id, b.id], {
+			...NO_CHANGES,
+			fields: { ownerIds: [kid.id] },
+			onlyEmpty: true
+		});
+		expect(ownersOf((await db.books.get(a.id))!)).toEqual([mum.id]);
+		expect(ownersOf((await db.books.get(b.id))!)).toEqual([kid.id]);
+		await applyBulk([a.id], { ...NO_CHANGES, fields: { ownerIds: [kid.id] }, onlyEmpty: false });
+		expect(ownersOf((await db.books.get(a.id))!)).toEqual([kid.id]);
+	});
+});
+
+describe('several owners', () => {
+	beforeEach(async () => {
+		await db.delete();
+		await db.open();
+	});
+
+	it('a book can belong to several people, and each finds it', async () => {
+		const mum = await addPerson('Mum', randomAvatar());
+		const kid = await addPerson('Kid', randomAvatar());
+		await createBook({ title: 'Shared', ownerIds: [mum.id, kid.id] });
+		await createBook({ title: 'Old', ownerId: mum.id }); // saved before several owners
+		await createBook({ title: 'None', ownerIds: [] });
+		const books = await db.books.toArray();
+		const titles = (owners: string[]) =>
+			filterBooks(books, q(owners))
+				.map((b) => b.title)
+				.sort();
+		expect(titles([kid.id])).toEqual(['Shared']);
+		expect(titles([mum.id])).toEqual(['Old', 'Shared']);
+		expect(titles([NO_OWNER])).toEqual(['None']);
+		const counts = libraryFacets(books, q([])).owners;
+		expect(counts.get(mum.id)).toBe(2);
+		expect(counts.get(kid.id)).toBe(1);
+	});
+
+	it('removing a person keeps the other owners', async () => {
+		const mum = await addPerson('Mum', randomAvatar());
+		const kid = await addPerson('Kid', randomAvatar());
+		const b = await createBook({ title: 'Shared', ownerIds: [mum.id, kid.id] });
+		await deletePerson(kid.id);
+		expect(ownersOf((await db.books.get(b.id))!)).toEqual([mum.id]);
+	});
+
+	it('bulk edit replaces owners, and clears them', async () => {
+		const mum = await addPerson('Mum', randomAvatar());
+		const kid = await addPerson('Kid', randomAvatar());
+		const b = await createBook({ title: 'B', ownerId: mum.id });
+		await applyBulk([b.id], { ...NO_CHANGES, fields: { ownerIds: [mum.id, kid.id] } });
+		expect(ownersOf((await db.books.get(b.id))!)).toEqual([mum.id, kid.id]);
+		await applyBulk([b.id], { ...NO_CHANGES, clear: ['ownerIds'] });
+		expect(ownersOf((await db.books.get(b.id))!)).toEqual([]);
 	});
 });

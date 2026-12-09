@@ -12,6 +12,7 @@
 	import TagInput from '#lib/components/TagInput.svelte';
 	import PriceInput from '#lib/components/PriceInput.svelte';
 	import type { Book, Label, LabelValue } from '#lib/db/schema.js';
+	import { ownersOf } from '#lib/db/schema.js';
 	import { applyBulk, hasChanges, type BulkChanges, type BulkFields } from '#lib/bulk.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 	import { isNumberLabel } from '#lib/db/labels.js';
@@ -45,7 +46,7 @@
 	let currency = $state('');
 	let priceValid = $state(true);
 	let purchaseDate = $state('');
-	let ownerId = $state<string | null>(null);
+	let ownerIds = $state<string[]>([]);
 	let onlyEmpty = $state(true);
 	let addLabels = $state<Record<string, string[]>>({});
 	/** Number labels, as typed; empty leaves the books as they are. */
@@ -64,6 +65,7 @@
 		return books.some((b) => {
 			if (kind === 'label') return (b.labels[id!]?.length ?? 0) > 0;
 			if (kind === 'number') return b.numbers?.[id!] != null;
+			if (key === 'ownerIds') return ownersOf(b).length > 0;
 			const v = (b as unknown as Record<string, unknown>)[key];
 			return !(v == null || v === '' || (Array.isArray(v) && v.length === 0));
 		});
@@ -83,7 +85,7 @@
 		else if (key === 'publishedDate') publishedDate = '';
 		else if (key === 'language') language = '';
 		else if (key === 'purchaseDate') purchaseDate = '';
-		else if (key === 'ownerId') ownerId = null;
+		else if (key === 'ownerIds') ownerIds = [];
 		else if (key === 'price') {
 			price = null;
 			priceValid = true;
@@ -118,7 +120,7 @@
 			fields.currency = currency || 'IDR';
 		}
 		if (purchaseDate) fields.purchaseDate = purchaseDate;
-		if (ownerId) fields.ownerId = ownerId;
+		if (ownerIds.length) fields.ownerIds = [...ownerIds];
 		const nums: Record<string, number> = {};
 		for (const [k, raw] of Object.entries(numbers)) {
 			const n = parseNumber(raw);
@@ -143,7 +145,7 @@
 	function reset() {
 		authors = publisher = publishedDate = language = purchaseDate = currency = '';
 		price = null;
-		ownerId = null;
+		ownerIds = [];
 		priceValid = true;
 		onlyEmpty = true;
 		addLabels = {};
@@ -283,15 +285,15 @@
 					</div>
 					{#if people.length}
 						<div class="flex flex-col gap-1.5">
-							{@render head('ownerId', t('library.bulk.owner'))}
-							{#if isClear('ownerId')}{@render cleared()}{:else}
+							{@render head('ownerIds', t('library.bulk.owner'))}
+							{#if isClear('ownerIds')}{@render cleared()}{:else}
 								<OwnerPicker
 									{people}
-									value={ownerId}
+									value={ownerIds}
 									allowNone={false}
 									showLabel={false}
 									label={t('library.bulk.owner')}
-									onchange={(id) => (ownerId = id)}
+									onchange={(ids) => (ownerIds = ids)}
 								/>
 							{/if}
 						</div>

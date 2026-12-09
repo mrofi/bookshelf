@@ -588,6 +588,7 @@ export const id: Dictionary = {
 	book: {
 		numberInvalid: 'Masukkan angka.',
 		owner: 'Pemilik',
+		owners: 'Pemilik',
 		noOwner: 'Tidak ada',
 		loading: 'Memuat...',
 		isbn: 'ISBN',

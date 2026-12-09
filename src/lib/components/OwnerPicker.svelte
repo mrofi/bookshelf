@@ -9,15 +9,15 @@
 		people,
 		value,
 		onchange,
-		label = t('book.owner'),
-		/** Offer "No one" (the book form); bulk edit has nothing to clear to. */
+		label = t('book.owners'),
+		/** Offer "No one" (the book form); bulk edit clears with its own button. */
 		allowNone = true,
 		showLabel = true
 	}: {
 		people: Person[];
-		/** A person's id, or null for no one. */
-		value: string | null;
-		onchange: (id: string | null) => void;
+		/** The owners' ids (empty: no one). A book can belong to several people. */
+		value: string[];
+		onchange: (ids: string[]) => void;
 		label?: string;
 		allowNone?: boolean;
 		/** false: the caller shows its own heading (the label stays for screen readers). */
@@ -28,7 +28,7 @@
 {#snippet option(on: boolean, text: string, pick: () => void, person: Person | null)}
 	<button
 		type="button"
-		role="radio"
+		role="checkbox"
 		aria-checked={on}
 		onclick={pick}
 		class={cn(
@@ -46,12 +46,18 @@
 
 <div class="flex flex-col gap-1.5">
 	<span class={showLabel ? 'text-sm font-medium' : 'sr-only'} id="owner-label">{label}</span>
-	<div role="radiogroup" aria-labelledby="owner-label" class="flex flex-wrap gap-2">
+	<div role="group" aria-labelledby="owner-label" class="flex flex-wrap gap-2">
 		{#each people as p (p.id)}
-			{@render option(value === p.id, p.name, () => onchange(value === p.id ? null : p.id), p)}
+			{@const on = value.includes(p.id)}
+			{@render option(
+				on,
+				p.name,
+				() => onchange(on ? value.filter((x) => x !== p.id) : [...value, p.id]),
+				p
+			)}
 		{/each}
 		{#if allowNone}
-			{@render option(value === null, t('book.noOwner'), () => onchange(null), null)}
+			{@render option(value.length === 0, t('book.noOwner'), () => onchange([]), null)}
 		{/if}
 	</div>
 </div>

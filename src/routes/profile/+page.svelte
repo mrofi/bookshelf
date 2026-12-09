@@ -7,7 +7,7 @@
 	import ProfileEditor from '#lib/components/ProfileEditor.svelte';
 	import { live } from '#lib/db/live.svelte.js';
 	import { listBooks } from '#lib/db/books.js';
-	import type { Book } from '#lib/db/schema.js';
+	import { ownersOf, type Book } from '#lib/db/schema.js';
 	import {
 		addPerson,
 		deletePerson,
@@ -29,7 +29,7 @@
 	const books = live<Book[]>(listBooks, []);
 	const counts = $derived.by(() => {
 		const m = new Map<string, number>();
-		for (const b of books.value) if (b.ownerId) m.set(b.ownerId, (m.get(b.ownerId) ?? 0) + 1);
+		for (const b of books.value) for (const o of ownersOf(b)) m.set(o, (m.get(o) ?? 0) + 1);
 		return m;
 	});
 	const countText = (id: string) => {

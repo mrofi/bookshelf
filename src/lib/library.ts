@@ -1,4 +1,5 @@
 import type { Book, Label, ReadingStatus } from '#lib/db/schema.js';
+import { ownersOf } from '#lib/db/schema.js';
 import { parseIsbn } from '#lib/isbn.js';
 
 export type SortKey = 'title' | 'author' | 'added' | 'price';
@@ -39,7 +40,11 @@ export interface NumberRange {
 
 /** In `owners`: books that belong to no one. */
 export const NO_OWNER = 'none';
-const ownerOf = (b: Book) => b.ownerId || NO_OWNER;
+/** A book's owners for filtering: NO_OWNER stands for "no one". */
+const ownerKeys = (b: Book) => {
+	const o = ownersOf(b);
+	return o.length ? o : [NO_OWNER];
+};
 
 export const READING_STATES = ['reading', 'finished', 'none'] as const satisfies ReadingStatus[];
 
@@ -196,7 +201,7 @@ export function libraryFacets(
 		owners: (() => {
 			const m = new Map<string, number>();
 			for (const b of filterBooks(books, { ...q, owners: [] }))
-				m.set(ownerOf(b), (m.get(ownerOf(b)) ?? 0) + 1);
+				for (const o of ownerKeys(b)) m.set(o, (m.get(o) ?? 0) + 1);
 			return m;
 		})(),
 		/** Reading state → books the other filters leave in it. */
@@ -260,7 +265,7 @@ export function filterBooks(books: Book[], q: LibraryQuery): Book[] {
 		}
 		if (q.missing.some((f) => !LACKS[f](b))) return false;
 		if (q.reading.length && !q.reading.includes(b.readingStatus ?? 'none')) return false;
-		if (q.owners.length && !q.owners.includes(ownerOf(b))) return false;
+		if (q.owners.length && !ownerKeys(b).some((o) => q.owners.includes(o))) return false;
 		for (const [id, r] of Object.entries(q.numbers ?? {})) {
 			if (r.min === null && r.max === null) continue;
 			const n = b.numbers?.[id];

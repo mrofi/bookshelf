@@ -26,7 +26,7 @@
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Input } from '#lib/components/ui/input/index.js';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
-	import type { Book } from '#lib/db/schema.js';
+	import { ownersOf, type Book } from '#lib/db/schema.js';
 	import BookCard from '#lib/components/BookCard.svelte';
 	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
 	import { peopleAndMe, type Person } from '#lib/people.js';
@@ -766,7 +766,11 @@
 						<BookCard
 							{book}
 							{view}
-							owner={showOwners && book.ownerId ? peopleById.get(book.ownerId) : undefined}
+							owners={showOwners
+								? ownersOf(book)
+										.map((id) => peopleById.get(id))
+										.filter((p) => p !== undefined)
+								: []}
 							selected={selection ? selection.has(book.id) : null}
 							ontoggle={() => toggleSelected(book.id)}
 							onlongpress={() => {

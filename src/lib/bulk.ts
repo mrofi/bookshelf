@@ -1,4 +1,4 @@
-import { db, type Book, type Label } from '#lib/db/schema.js';
+import { ownersOf, db, type Book, type Label } from '#lib/db/schema.js';
 import { normalizeTags, updateBook } from '#lib/db/books.js';
 import { listLabels } from '#lib/db/labels.js';
 
@@ -13,7 +13,8 @@ export interface BulkFields {
 	currency?: string;
 	purchaseDate?: string;
 	/** A person's id (see people.ts). */
-	ownerId?: string;
+	/** Replaces the books' owners. */
+	ownerIds?: string[];
 }
 
 export interface BulkChanges {
@@ -74,7 +75,12 @@ export function bulkPatch(book: Book, changes: BulkChanges, labels: Label[]): Pa
 	fill('publishedDate', f.publishedDate);
 	fill('language', f.language);
 	fill('purchaseDate', f.purchaseDate);
-	fill('ownerId', f.ownerId);
+	if (f.ownerIds !== undefined && !(changes.onlyEmpty && ownersOf(book).length)) {
+		if (!same(ownersOf(book), f.ownerIds)) {
+			patch.ownerIds = f.ownerIds;
+			patch.ownerId = null;
+		}
+	}
 	// A price only means something with its currency, so both move together.
 	if (f.price !== undefined && !(changes.onlyEmpty && book.price != null)) {
 		if (book.price !== f.price) patch.price = f.price;
@@ -124,7 +130,7 @@ const EMPTY: Partial<Book> = {
 	language: '',
 	price: null,
 	purchaseDate: null,
-	ownerId: null
+	ownerIds: []
 };
 
 /** Empties one field (see BulkChanges.clear) in `patch`, on top of what it already holds. */
@@ -140,6 +146,12 @@ function clearOne(book: Book, patch: Partial<Book>, key: string) {
 		if (!(id in numbers)) return;
 		delete numbers[id];
 		patch.numbers = numbers;
+	} else if (key === 'ownerIds') {
+		if (!ownersOf(book).length) delete patch.ownerIds;
+		else {
+			patch.ownerIds = [];
+			patch.ownerId = null;
+		}
 	} else if (key in EMPTY) {
 		const k = key as keyof Book;
 		const empty = EMPTY[k];

@@ -5,7 +5,7 @@
  *
  * Which person uses this phone is device-local (PROFILE_SETTING).
  */
-import { db } from '#lib/db/schema.js';
+import { db, ownersOf } from '#lib/db/schema.js';
 import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 
 export interface Avatar {
@@ -192,8 +192,9 @@ export function deletePerson(id: string): Promise<number> {
 		await db.transaction('rw', db.books, db.settings, async () => {
 			await db.settings.put({ key: PEOPLE, value: list });
 			books = await db.books
-				.filter((b) => b.ownerId === id)
+				.filter((b) => ownersOf(b).includes(id))
 				.modify((b) => {
+					b.ownerIds = ownersOf(b).filter((x) => x !== id);
 					b.ownerId = null;
 					b.updatedAt = now;
 				});

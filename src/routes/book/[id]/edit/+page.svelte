@@ -17,7 +17,7 @@
 	import TagInput from '#lib/components/TagInput.svelte';
 	import PriceInput from '#lib/components/PriceInput.svelte';
 	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
-	import { db, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
+	import { db, ownersOf, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
 	import { allTags, discardIfBlank, listBooks, normalizeTags, updateBook } from '#lib/db/books.js';
 	import { isNumberLabel, listLabels, listLabelValues } from '#lib/db/labels.js';
 	import { parseNumber } from '#lib/library.js';
@@ -75,7 +75,7 @@
 		labels: Record<string, string[]>;
 		tags: string[];
 		note: string;
-		ownerId: string | null;
+		ownerIds: string[];
 		/** Number labels, as typed. */
 		numbers: Record<string, string>;
 	}
@@ -97,7 +97,7 @@
 			labels: structuredClone($state.snapshot(b.labels)),
 			tags: [...b.tags],
 			note: b.note,
-			ownerId: b.ownerId ?? null,
+			ownerIds: ownersOf(b),
 			numbers: Object.fromEntries(Object.entries(b.numbers ?? {}).map(([k, n]) => [k, String(n)]))
 		};
 	}
@@ -230,7 +230,10 @@
 		if (d.currency !== o.currency) patch.currency = d.currency;
 		if (d.purchaseDate !== o.purchaseDate) patch.purchaseDate = d.purchaseDate || null;
 		if (!sameJson(d.labels, o.labels)) patch.labels = d.labels;
-		if (d.ownerId !== o.ownerId) patch.ownerId = d.ownerId;
+		if (JSON.stringify(d.ownerIds) !== JSON.stringify(o.ownerIds)) {
+			patch.ownerIds = [...d.ownerIds];
+			patch.ownerId = null;
+		}
 		if (!sameJson(d.numbers, o.numbers)) {
 			const nums: Record<string, number> = { ...(book.numbers ?? {}) };
 			for (const [k, raw] of Object.entries(d.numbers)) {
@@ -426,9 +429,9 @@
 			{#if people.value.length}
 				<OwnerPicker
 					people={people.value}
-					value={draft.ownerId}
-					onchange={(id) => {
-						if (draft) draft.ownerId = id;
+					value={draft.ownerIds}
+					onchange={(ids) => {
+						if (draft) draft.ownerIds = ids;
 					}}
 				/>
 			{/if}

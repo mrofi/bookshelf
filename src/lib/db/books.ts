@@ -1,4 +1,4 @@
-import { db, type Book } from '#lib/db/schema.js';
+import { ownersOf, db, type Book } from '#lib/db/schema.js';
 import { authorKey, titleKey } from '#lib/duplicates.js';
 import { getSetting, PROFILE_SETTING } from '#lib/db/settings.js';
 
@@ -89,11 +89,12 @@ export async function createBook(partial: Partial<Book> = {}): Promise<Book> {
 	const currency =
 		given.currency !== undefined ? given.currency : await getSetting('defaultCurrency', 'IDR');
 	// New books belong to whoever uses this phone, unless the caller says otherwise.
-	const ownerId =
-		given.ownerId !== undefined
-			? given.ownerId
-			: (await getSetting<string>(PROFILE_SETTING, '')) || null;
-	const book = newBook({ ...given, currency, ownerId });
+	let ownerIds = given.ownerIds ?? (given.ownerId !== undefined ? ownersOf(given) : undefined);
+	if (ownerIds === undefined) {
+		const me = await getSetting<string>(PROFILE_SETTING, '');
+		ownerIds = me ? [me] : [];
+	}
+	const book = newBook({ ...given, currency, ownerIds, ownerId: null });
 	await db.books.add(book);
 	return book;
 }

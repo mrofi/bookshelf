@@ -582,6 +582,7 @@ export const en = {
 	book: {
 		numberInvalid: 'Enter a number.',
 		owner: 'Owner',
+		owners: 'Owners',
 		noOwner: 'No one',
 		loading: 'Loading...',
 		isbn: 'ISBN',
