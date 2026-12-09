@@ -204,7 +204,10 @@ describe('family roles', () => {
 		expect(r.restore.map((x) => x.id).sort()).toEqual(['dad', 'mum']);
 		// Can't make up another person to be, but can be someone already there.
 		expect((await f.me(kid, 'stranger')).status).toBe(403);
-		expect((await f.me(kid, 'dad')).status).toBe(200);
+		// Nor someone another phone uses; someone without a phone is fine.
+		expect((await f.me(f.owner, 'dad')).status).toBe(200);
+		expect((await f.me(kid, 'dad')).status).toBe(409);
+		expect((await f.me(kid, 'mum')).status).toBe(200);
 	});
 
 	it('owners and managers change roles and remove phones; nobody touches the owner', async () => {

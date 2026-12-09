@@ -634,7 +634,7 @@ async function sendMe() {
 		});
 	} catch (e) {
 		// A member choosing a new person when they already have one: the app doesn't offer it.
-		if (!(e instanceof FamilyFailed && e.code === 'not-allowed')) throw e;
+		if (!(e instanceof FamilyFailed && (e.code === 'not-allowed' || e.code === 'taken'))) throw e;
 	}
 	writeJson(LS.me, id);
 }

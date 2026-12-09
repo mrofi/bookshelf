@@ -342,6 +342,10 @@ async function route(
 				!!target && (JSON.parse(target.data) as { deletedAt?: unknown }).deletedAt == null;
 			const hasOwn = !!member.personId && have.has(member.personId);
 			if (!exists && hasOwn) throw new FamilyError('not-allowed', 403);
+			// Nor someone another phone is using: they could then change that person.
+			const others = await store.listMembers(family.id);
+			if (others.some((m) => m.id !== member.id && m.personId === personId))
+				throw new FamilyError('taken', 409);
 		}
 		await store.updateMember(family.id, member.id, { personId });
 		return json({ ok: true });
