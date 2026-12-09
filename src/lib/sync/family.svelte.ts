@@ -8,6 +8,7 @@
  * "kind:id" → a counter, so a record changed again while being sent is sent again.
  */
 import { db, withReadingDefaults, type Book, type Photo } from '#lib/db/schema.js';
+import { diag } from '#lib/diagnostics.js';
 import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
 import { touchMe } from '#lib/people.js';
@@ -572,7 +573,7 @@ async function markEverything() {
 	saveDirty();
 }
 
-async function begin(newToken: string) {
+async function begin(newToken: string, step: (what: string) => void = () => {}) {
 	stop();
 	for (const k of Object.values(LS)) localStorage.removeItem(k);
 	dirty = {};
@@ -582,7 +583,9 @@ async function begin(newToken: string) {
 	localStorage.removeItem(LS_ROLE);
 	infoAt = 0;
 	Object.assign(family, { role: null, memberId: null, members: [], hasOwner: true });
+	step('token saved');
 	await markEverything();
+	step(`everything marked to send (${Object.keys(dirty).length})`);
 	writeJson(LS.dirty, dirty);
 	start();
 }
@@ -697,15 +700,22 @@ async function dropUnusedLabels() {
 
 /** Joins with an invite's token; this phone's books are added to the family library. */
 export async function joinFamily(invite: string): Promise<void> {
+	const started = performance.now();
+	const step = (what: string) =>
+		diag(`join: ${what} at ${Math.round(performance.now() - started)} ms`);
 	// Checks the invite before anything changes here.
 	await apiJson('/api/family', {}, invite);
+	step('invite checked');
 	const { token: t } = await apiJson<{ token: string }>(
 		'/api/family/join',
 		{ method: 'POST' },
 		invite
 	);
+	step('joined on the server');
 	await dropUnusedLabels();
-	await begin(t);
+	step('unused labels dropped');
+	await begin(t, step);
+	step('done');
 }
 
 /** This phone stops syncing; its library stays as it is. */
