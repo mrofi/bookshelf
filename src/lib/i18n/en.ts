@@ -123,6 +123,15 @@ export const en = {
 		cardBody: 'Your name and picture, and the people books belong to.'
 	},
 	family: {
+		defaultName: '{name}’s family',
+		joinNamed: 'Join “{name}”?',
+		nameLabel: 'Family name',
+		namePlaceholder: 'For example The Rofi family',
+		save: 'Save',
+		renamed: 'Family name saved.',
+		unnamed: 'Family library without a name',
+		rename: 'Rename',
+		giveName: 'Give it a name',
 		notSetUp: 'Not set up yet (joined {date})',
 		claimTitle: 'Make this phone the owner?',
 		claimBody:

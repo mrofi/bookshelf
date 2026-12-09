@@ -21,7 +21,9 @@
 		syncNow,
 		canManageFamily,
 		claimOwner,
+		inviteInfo,
 		refreshFamily,
+		renameFamily,
 		removeMember,
 		setMemberRole
 	} from '#lib/sync/family.svelte.js';
@@ -138,10 +140,35 @@
 		return t('family.failed');
 	}
 
+	/** The name a new family gets (editable before creating). */
+	let newName = $state('');
+	let newNameTouched = false;
+	$effect(() => {
+		const me = profile.value.me?.name;
+		if (!newNameTouched) newName = me ? t('family.defaultName', { name: me }) : '';
+	});
+	/** The family an invite leads to, shown before joining. */
+	let invited = $state<{ name: string; records: number } | null>(null);
+	$effect(() => {
+		const i = invite;
+		invited = null;
+		if (i)
+			inviteInfo(i)
+				.then((r) => (invite === i ? (invited = r) : null))
+				.catch(() => {});
+	});
+	let renaming = $state<string | null>(null);
+	async function saveName() {
+		if (renaming === null) return;
+		const name = renaming.trim();
+		await act(() => renameFamily(name), t('family.renamed'));
+		renaming = null;
+	}
+
 	async function create() {
 		busy = 'create';
 		try {
-			await createFamily();
+			await createFamily(newName.trim());
 			toast.success(t('family.created'));
 		} catch (e) {
 			toast.error(failure(e));
@@ -247,7 +274,9 @@
 	{#if invite && (!family.joined || family.status === 'removed')}
 		<section class="flex flex-col gap-3 rounded-xl border border-primary/40 bg-card p-4">
 			<h2 class="flex items-center gap-2 text-lg font-semibold">
-				<Users class="size-5" />{t('family.joinTitle')}
+				<Users class="size-5 shrink-0" />{invited?.name
+					? t('family.joinNamed', { name: invited.name })
+					: t('family.joinTitle')}
 			</h2>
 			<p class="text-sm">
 				{books.value.length === 1
@@ -274,6 +303,43 @@
 			<Button class="self-start" onclick={() => act(claimOwner, t('family.claimed'))}>
 				{t('family.claim')}
 			</Button>
+		</section>
+	{/if}
+
+	{#if family.joined && family.status !== 'removed'}
+		<section class="flex flex-col gap-2">
+			{#if renaming !== null}
+				<form
+					class="flex gap-2"
+					onsubmit={(e) => {
+						e.preventDefault();
+						void saveName();
+					}}
+				>
+					<Input
+						bind:value={renaming}
+						maxlength={60}
+						aria-label={t('family.nameLabel')}
+						placeholder={t('family.namePlaceholder')}
+					/>
+					<Button type="submit">{t('family.save')}</Button>
+					<Button type="button" variant="ghost" onclick={() => (renaming = null)}>
+						{t('book.cancel')}
+					</Button>
+				</form>
+			{:else}
+				<div class="flex flex-wrap items-center gap-2">
+					<Users class="size-5 text-muted-foreground" />
+					<span class="text-lg font-semibold">
+						{family.name || t('family.unnamed')}
+					</span>
+					{#if canManageFamily()}
+						<Button variant="ghost" size="sm" onclick={() => (renaming = family.name)}>
+							{family.name ? t('family.rename') : t('family.giveName')}
+						</Button>
+					{/if}
+				</div>
+			{/if}
 		</section>
 	{/if}
 
@@ -458,6 +524,16 @@
 				<li>{t('family.how3')}</li>
 				<li>{t('family.how4')}</li>
 			</ul>
+			<div class="flex max-w-md flex-col gap-1.5">
+				<label for="family-name" class="text-sm font-medium">{t('family.nameLabel')}</label>
+				<Input
+					id="family-name"
+					bind:value={newName}
+					maxlength={60}
+					placeholder={t('family.namePlaceholder')}
+					oninput={() => (newNameTouched = true)}
+				/>
+			</div>
 			<Button class="self-start" onclick={create} disabled={!!busy}>
 				<Users />{busy === 'create' ? t('family.creating') : t('family.create')}
 			</Button>

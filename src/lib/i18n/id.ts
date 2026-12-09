@@ -125,6 +125,15 @@ export const id: Dictionary = {
 		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
 	},
 	family: {
+		defaultName: 'Keluarga {name}',
+		joinNamed: 'Gabung ke “{name}”?',
+		nameLabel: 'Nama keluarga',
+		namePlaceholder: 'Misalnya Keluarga Rofi',
+		save: 'Simpan',
+		renamed: 'Nama keluarga disimpan.',
+		unnamed: 'Perpustakaan keluarga tanpa nama',
+		rename: 'Ganti nama',
+		giveName: 'Beri nama',
 		notSetUp: 'Belum disiapkan (bergabung {date})',
 		claimTitle: 'Jadikan ponsel ini pemilik?',
 		claimBody:

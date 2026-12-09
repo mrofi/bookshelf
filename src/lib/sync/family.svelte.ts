@@ -91,7 +91,9 @@ export const family = $state({
 	/** The phones in the family. */
 	members: [] as MemberInfo[],
 	/** False for a family from before roles, until a phone claims it. */
-	hasOwner: true
+	hasOwner: true,
+	/** The family's name ('' until someone names it). */
+	name: ''
 });
 
 /** Owners and managers: people, the invite, phones and roles. */
@@ -511,7 +513,12 @@ function start(firstSyncAfter?: Promise<unknown>) {
 	version = Math.max(0, ...Object.values(dirty));
 	uploaded = new Set(readJson<string[]>(LS.uploaded, []));
 	family.pending = Object.keys(dirty).length;
-	const role = readJson<{ role: Role; memberId: string; hasOwner: boolean } | null>(LS_ROLE, null);
+	const role = readJson<{
+		role: Role;
+		memberId: string;
+		hasOwner: boolean;
+		name?: string;
+	} | null>(LS_ROLE, null);
 	if (role) Object.assign(family, role);
 	// Phones that sent collections as one list before: send each one now.
 	if (!readJson(COLLECTIONS_V2, false))
@@ -582,7 +589,7 @@ async function begin(newToken: string, step: (what: string) => void = () => {}) 
 	token = newToken;
 	localStorage.removeItem(LS_ROLE);
 	infoAt = 0;
-	Object.assign(family, { role: null, memberId: null, members: [], hasOwner: true });
+	Object.assign(family, { role: null, memberId: null, members: [], hasOwner: true, name: '' });
 	step('token saved');
 	await markEverything();
 	step(`everything marked to send (${Object.keys(dirty).length})`);
@@ -591,9 +598,34 @@ async function begin(newToken: string, step: (what: string) => void = () => {}) 
 }
 
 /** Starts a family library with this phone's library in it; this phone owns it. */
-export async function createFamily(): Promise<void> {
-	const { token: t } = await apiJson<{ token: string }>('/api/family', { method: 'POST' }, '');
+export async function createFamily(name = ''): Promise<void> {
+	const { token: t } = await apiJson<{ token: string }>(
+		'/api/family',
+		{
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ name })
+		},
+		''
+	);
 	await begin(t);
+	family.name = name;
+}
+
+/** What an invite leads to, before joining: the family's name and size. */
+export async function inviteInfo(invite: string): Promise<{ name: string; records: number }> {
+	return apiJson<{ name: string; records: number }>('/api/family', {}, invite);
+}
+
+/** Owners and managers: renames the family. */
+export async function renameFamily(name: string): Promise<void> {
+	const r = await apiJson<{ name: string }>('/api/family/name', {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ name })
+	});
+	family.name = r.name;
+	writeJson(LS_ROLE, { ...readJson(LS_ROLE, {}), name: r.name });
 }
 
 // ---- roles ----
@@ -603,15 +635,24 @@ let infoAt = 0;
 /** The phones in the family and this phone's role. */
 export async function refreshFamily(): Promise<void> {
 	if (!token || !isMemberToken(token)) return;
-	const r = await apiJson<{ me: MemberInfo; members: MemberInfo[]; hasOwner: boolean }>(
-		'/api/family'
-	);
+	const r = await apiJson<{
+		name: string;
+		me: MemberInfo;
+		members: MemberInfo[];
+		hasOwner: boolean;
+	}>('/api/family');
+	family.name = r.name;
 	infoAt = Date.now();
 	family.role = r.me.role;
 	family.memberId = r.me.id;
 	family.members = r.members;
 	family.hasOwner = r.hasOwner;
-	writeJson(LS_ROLE, { role: r.me.role, memberId: r.me.id, hasOwner: r.hasOwner });
+	writeJson(LS_ROLE, {
+		role: r.me.role,
+		memberId: r.me.id,
+		hasOwner: r.hasOwner,
+		name: r.name
+	});
 }
 const LS_ROLE = 'bookshelf:family:role';
 /** The key from a join not finished yet (see joinFamily). */
@@ -760,6 +801,7 @@ export async function leaveFamily(): Promise<void> {
 	family.memberId = null;
 	family.members = [];
 	family.hasOwner = true;
+	family.name = '';
 	localStorage.removeItem(LS_ROLE);
 }
 

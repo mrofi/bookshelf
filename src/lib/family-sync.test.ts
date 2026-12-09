@@ -185,6 +185,26 @@ describe('family roles', () => {
 		expect((await f.call('/api/family/rotate', { method: 'POST', token: kid })).status).toBe(403);
 	});
 
+	it('has a name, shown with the invite, renamed by owners and managers', async () => {
+		const s = setup();
+		const { token, invite } = (await (
+			await s.call('/api/family', { method: 'POST', json: { name: '  The  Rofis ' } })
+		).json()) as { token: string; invite: string };
+		const nameOf = async (t: string) =>
+			((await (await s.call('/api/family', { token: t })).json()) as { name: string }).name;
+		expect(await nameOf(invite)).toBe('The Rofis');
+		const kid = (
+			(await (await s.call('/api/family/join', { method: 'POST', token: invite })).json()) as {
+				token: string;
+			}
+		).token;
+		const rename = (t: string, name: string) =>
+			s.call('/api/family/name', { method: 'PUT', token: t, json: { name } });
+		expect((await rename(kid, 'Mine')).status).toBe(403);
+		expect((await rename(token, 'Rofi family')).status).toBe(200);
+		expect(await nameOf(kid)).toBe('Rofi family');
+	});
+
 	it('a phone can say who it is when it joins', async () => {
 		const f = await family();
 		const res = await f.call('/api/family/join', {

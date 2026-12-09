@@ -16,7 +16,8 @@
  *
  * Endpoints (all but creation need `Authorization: Bearer <token>`; a member token unless
  * said otherwise):
- *   POST   /api/family                  create a family: { token, invite } (the caller owns it)
+ *   POST   /api/family                  { name? }: create a family: { token, invite } (caller owns it)
+ *   PUT    /api/family/name             owner/manager: { name }
  *   GET    /api/family                  invite or member token: { createdAt, records? , me?, ... }
  *   POST   /api/family/join             invite token: a new phone, as a member: { token }
  *   GET    /api/family/changes?since=N  records after N, in order: { records, last, more }
@@ -61,7 +62,13 @@ export interface Family {
 	/** Hash of the invite's secret. */
 	secretHash: string;
 	createdAt: number;
+	/** Shown to everyone, also on the join question ('' for families from before names). */
+	name?: string;
 }
+
+export const FAMILY_NAME_MAX = 60;
+const cleanName = (v: unknown) =>
+	typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, FAMILY_NAME_MAX) : '';
 
 export const ROLES = ['owner', 'manager', 'member'] as const;
 export type Role = (typeof ROLES)[number];
@@ -86,6 +93,7 @@ export interface FamilyStore {
 	getFamily(id: string): Promise<Family | null>;
 	createFamily(f: Family): Promise<void>;
 	setSecretHash(id: string, hash: string): Promise<void>;
+	setName(id: string, name: string): Promise<void>;
 	/** The invite's secret (null for families from before roles, until a phone joins with it). */
 	getInvite(id: string): Promise<string | null>;
 	setInvite(id: string, secret: string): Promise<void>;
@@ -297,7 +305,14 @@ async function route(
 	if (path === '/api/family' && req.method === 'POST') {
 		const id = randomString(12);
 		const secret = randomString(32);
-		await store.createFamily({ id, secretHash: await sha256Hex(secret), createdAt: now });
+		const raw = await req.text().catch(() => '');
+		let name = '';
+		try {
+			name = cleanName((JSON.parse(raw || '{}') as { name?: unknown }).name);
+		} catch {
+			// no name
+		}
+		await store.createFamily({ id, secretHash: await sha256Hex(secret), createdAt: now, name });
 		await store.setInvite(id, secret);
 		const token = await newMember(store, id, 'owner', now);
 		return json({ token, invite: `${id}.${secret}` }, 201);
@@ -306,7 +321,11 @@ async function route(
 	if (!member) {
 		// The invite: check it, or join with it.
 		if (path === '/api/family' && req.method === 'GET')
-			return json({ createdAt: family.createdAt, records: await store.count(family.id) });
+			return json({
+				name: family.name ?? '',
+				createdAt: family.createdAt,
+				records: await store.count(family.id)
+			});
 		if (path === '/api/family/join' && req.method === 'POST') {
 			// Families from before roles: learn the invite from the first phone that shows it.
 			const secret = (req.headers.get('authorization') ?? '').split('.').slice(1).join('.');
@@ -334,6 +353,7 @@ async function route(
 	if (path === '/api/family' && req.method === 'GET') {
 		const members = await store.listMembers(family.id);
 		return json({
+			name: family.name ?? '',
 			createdAt: family.createdAt,
 			me: info(member),
 			members: members.map(info),
@@ -362,6 +382,12 @@ async function route(
 		}
 		await store.updateMember(family.id, member.id, { personId });
 		return json({ ok: true });
+	}
+	if (path === '/api/family/name' && req.method === 'PUT') {
+		if (!canManage(member)) throw new FamilyError('not-allowed', 403);
+		const name = cleanName(((await readJson(req, 1000)) as { name?: unknown } | null)?.name);
+		await store.setName(family.id, name);
+		return json({ name });
 	}
 	if (path === '/api/family/claim' && req.method === 'POST') {
 		const members = await store.listMembers(family.id);
@@ -548,7 +574,13 @@ export function memoryFamilyStore(): FamilyStore {
 		},
 		async getFamily(id) {
 			const f = families.get(id);
-			return f ? { id: f.id, secretHash: f.secretHash, createdAt: f.createdAt } : null;
+			return f
+				? { id: f.id, secretHash: f.secretHash, createdAt: f.createdAt, name: f.name ?? '' }
+				: null;
+		},
+		async setName(id, name) {
+			const f = families.get(id);
+			if (f) f.name = name;
 		},
 		async createFamily(f) {
 			families.set(f.id, { ...f, seq: 0 });
@@ -677,15 +709,22 @@ export function d1FamilyStore(db: D1Like): FamilyStore {
 		},
 		async getFamily(id) {
 			const r = await db
-				.prepare('SELECT id, secret_hash, created_at FROM families WHERE id = ?1')
+				.prepare('SELECT id, secret_hash, created_at, name FROM families WHERE id = ?1')
 				.bind(id)
-				.first<{ id: string; secret_hash: string; created_at: number }>();
-			return r ? { id: r.id, secretHash: r.secret_hash, createdAt: r.created_at } : null;
+				.first<{ id: string; secret_hash: string; created_at: number; name: string | null }>();
+			return r
+				? { id: r.id, secretHash: r.secret_hash, createdAt: r.created_at, name: r.name ?? '' }
+				: null;
+		},
+		async setName(id, name) {
+			await db.prepare('UPDATE families SET name = ?2 WHERE id = ?1').bind(id, name).run();
 		},
 		async createFamily(f) {
 			await db
-				.prepare('INSERT INTO families (id, secret_hash, created_at, seq) VALUES (?1, ?2, ?3, 0)')
-				.bind(f.id, f.secretHash, f.createdAt)
+				.prepare(
+					'INSERT INTO families (id, secret_hash, created_at, seq, name) VALUES (?1, ?2, ?3, 0, ?4)'
+				)
+				.bind(f.id, f.secretHash, f.createdAt, f.name ?? '')
 				.run();
 		},
 		async setSecretHash(id, hash) {
