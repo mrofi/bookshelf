@@ -306,6 +306,21 @@ async function downloadPhoto(id: string) {
  */
 export async function applyRecords(records: StoredRecord[]): Promise<StoredRecord[]> {
 	const waiting: StoredRecord[] = [];
+	// A few at a time, with a pause between: one long write would keep the screen's reads
+	// (the library, people, collections) waiting until all of it was done.
+	for (let i = 0; i < records.length; i += APPLY_BATCH) {
+		if (i > 0) await new Promise((r) => setTimeout(r, 0));
+		waiting.push(...(await applyBatch(records.slice(i, i + APPLY_BATCH))));
+	}
+	saveDirty();
+	writeJson(LS.uploaded, [...uploaded]);
+	return waiting;
+}
+
+const APPLY_BATCH = 25;
+
+async function applyBatch(records: StoredRecord[]): Promise<StoredRecord[]> {
+	const waiting: StoredRecord[] = [];
 	const images = new Map<string, Awaited<ReturnType<typeof downloadPhoto>>>();
 	for (const r of records) {
 		if (r.kind !== 'photo') continue;
@@ -373,8 +388,6 @@ export async function applyRecords(records: StoredRecord[]): Promise<StoredRecor
 			}
 		}
 	);
-	saveDirty();
-	writeJson(LS.uploaded, [...uploaded]);
 	return waiting;
 }
 
@@ -464,7 +477,8 @@ const onVisible = () => {
 };
 const onOnline = () => schedule(500);
 
-function start() {
+/** `firstSyncAfter`: hold the first sync until then (app start-up); otherwise sync now. */
+function start(firstSyncAfter?: Promise<unknown>) {
 	enabled = true;
 	family.joined = true;
 	dirty = readJson(LS.dirty, {});
@@ -482,7 +496,8 @@ function start() {
 	ticker = setInterval(() => {
 		if (document.visibilityState === 'visible') void syncNow();
 	}, 60_000);
-	schedule(0);
+	if (firstSyncAfter) void firstSyncAfter.then(() => schedule(0));
+	else schedule(0);
 }
 
 function stop() {
@@ -495,10 +510,10 @@ function stop() {
 }
 
 /** At app start: syncs if this phone is in a family. */
-export async function initFamilySync(): Promise<void> {
+export async function initFamilySync(firstSyncAfter?: Promise<unknown>): Promise<void> {
 	installFamilyHooks();
 	token = await getSetting<string>(TOKEN_SETTING, '');
-	if (token) start();
+	if (token) start(firstSyncAfter);
 }
 
 async function markAllCollections() {

@@ -8,7 +8,7 @@
 	import { page } from '$app/state';
 	import { onMount } from 'svelte';
 	import { afterNavigate } from '$app/navigation';
-	import { skipStartTiming } from '#lib/start-timing.js';
+	import { afterStartup, skipStartTiming } from '#lib/start-timing.js';
 	import { initLocale, t } from '#lib/i18n/index.svelte.js';
 	import { seedLabelsIfEmpty } from '#lib/db/labels.js';
 	import { startLookupQueue } from '#lib/lookup/queue.js';
@@ -39,12 +39,16 @@
 		showAppIcon();
 		// Re-asked on every start until granted (no-op once persisted; silent on Chromium).
 		requestPersist().catch(() => {});
-		initFamilySync().catch(() => {});
-		// Seed names use the locale active at first run.
-		seedLabelsIfEmpty({ seller: t('labels.seedSeller'), category: t('labels.seedCategory') })
-			.catch(() => {})
-			.then(() => startLookupQueue())
-			.catch(() => {});
+		// Knows at once whether this phone is in a family; the first sync waits for startup.
+		initFamilySync(afterStartup()).catch(() => {});
+		// Heavier work after the first screen has its data, so it doesn't hold that up.
+		void afterStartup().then(() =>
+			// Seed names use the locale active at first run.
+			seedLabelsIfEmpty({ seller: t('labels.seedSeller'), category: t('labels.seedCategory') })
+				.catch(() => {})
+				.then(() => startLookupQueue())
+				.catch(() => {})
+		);
 	});
 </script>
 
