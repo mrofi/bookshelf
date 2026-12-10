@@ -900,6 +900,8 @@ export const id: Dictionary = {
 		importDone: 'Berhasil mengimpor {books} buku dan {photos} foto.',
 		importFailed: 'Berkas tidak dapat diimpor.',
 		cancel: 'Batal',
+		labelsBlurb: 'Kelompokkan buku sesukamu: kategori, rak, nilai, dan tag.',
+		labelsOpen: 'Kelola',
 		manageLabels: 'Kelola label',
 		lookups: 'Pencarian buku',
 		googleKey: 'API key Google Books (opsional)',

@@ -894,6 +894,8 @@ export const en = {
 		importDone: 'Imported {books} books and {photos} photos.',
 		importFailed: 'Could not import that file.',
 		cancel: 'Cancel',
+		labelsBlurb: 'Group books your way: categories, shelves, ratings and tags.',
+		labelsOpen: 'Manage',
 		manageLabels: 'Manage labels',
 		lookups: 'Book lookups',
 		googleKey: 'Google Books API key (optional)',

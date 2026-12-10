@@ -2,7 +2,7 @@
 	import { page } from '$app/state';
 	import BookOpen from '@lucide/svelte/icons/book-open';
 	import BookOpenCheck from '@lucide/svelte/icons/book-open-check';
-	import Tags from '@lucide/svelte/icons/tags';
+	import ScanLine from '@lucide/svelte/icons/scan-line';
 	import CopyCheck from '@lucide/svelte/icons/copy-check';
 	import Settings from '@lucide/svelte/icons/settings';
 	import { cn } from '#lib/utils.js';
@@ -15,17 +15,22 @@
 	const profile = live(peopleAndMe, null);
 	const me = $derived(profile.value?.me);
 
-	const items = [
-		{ href: '/', labelKey: 'nav.library', icon: BookOpen },
-		{ href: '/reading', labelKey: 'nav.reading', icon: BookOpenCheck },
-		{ href: '/labels', labelKey: 'nav.labels', icon: Tags },
-		{ href: '/duplicates', labelKey: 'nav.duplicates', icon: CopyCheck },
-		{ href: '/settings', labelKey: 'nav.settings', icon: Settings }
-	] as const;
+	const library = { href: '/', labelKey: 'nav.library', icon: BookOpen } as const;
+	const reading = { href: '/reading', labelKey: 'nav.reading', icon: BookOpenCheck } as const;
+	const scan = { href: '/scan', labelKey: 'nav.scan', icon: ScanLine } as const;
+	const duplicates = { href: '/duplicates', labelKey: 'nav.duplicates', icon: CopyCheck } as const;
+	const settings = { href: '/settings', labelKey: 'nav.settings', icon: Settings } as const;
+	// Labels are managed from Settings. Scan sits in the middle of the phone's tab bar, in
+	// thumb reach, and first in the sidebar.
+	const tabs = [library, reading, scan, duplicates, settings];
+	const sidebar = [scan, library, reading, duplicates, settings];
 
 	function isActive(href: string) {
 		const path = page.url.pathname;
-		return href === '/' ? path === '/' : path === href || path.startsWith(href + '/');
+		if (href === '/') return path === '/';
+		// Labels are opened from Settings.
+		if (href === '/settings' && (path === '/labels' || path.startsWith('/labels/'))) return true;
+		return path === href || path.startsWith(href + '/');
 	}
 </script>
 
@@ -46,7 +51,7 @@
 		<span class="font-display text-xl font-semibold tracking-tight">Bookshelf</span>
 	</div>
 	<nav aria-label={t('nav.main')} class="flex flex-col gap-1 px-3">
-		{#each items as item (item.href)}
+		{#each sidebar as item (item.href)}
 			{@const active = isActive(item.href)}
 			<a
 				href={item.href}
@@ -86,7 +91,7 @@
 	class="fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
 >
 	<ul class="grid grid-cols-5">
-		{#each items as item (item.href)}
+		{#each tabs as item (item.href)}
 			{@const active = isActive(item.href)}
 			<li>
 				<a

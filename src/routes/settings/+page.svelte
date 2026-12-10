@@ -251,6 +251,15 @@
 		</Button>
 	</section>
 
+	<section class="flex items-center gap-3 rounded-xl border bg-card p-4">
+		<Tags class="size-6 shrink-0 text-primary" />
+		<div class="min-w-0 flex-1">
+			<h2 class="font-semibold">{t('nav.labels')}</h2>
+			<p class="text-sm text-muted-foreground">{t('settings.labelsBlurb')}</p>
+		</div>
+		<Button variant="outline" href="/labels">{t('settings.labelsOpen')}</Button>
+	</section>
+
 	<section class="flex flex-col gap-4">
 		<h2 class="font-display text-xl font-semibold">{t('settings.appearance')}</h2>
 
@@ -464,12 +473,6 @@
 				</div>
 			{/if}
 		</div>
-	</section>
-
-	<section class="flex flex-col gap-3">
-		<Button variant="outline" href="/labels" class="self-start">
-			<Tags class="size-4" />{t('settings.manageLabels')}
-		</Button>
 	</section>
 
 	<section class="flex flex-col gap-1">
