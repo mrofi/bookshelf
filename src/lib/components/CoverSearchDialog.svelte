@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
 	import ExternalLink from '@lucide/svelte/icons/external-link';
+	import ClipboardPaste from '@lucide/svelte/icons/clipboard-paste';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import * as Dialog from '#lib/components/ui/dialog/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -15,7 +16,26 @@
 	} from '#lib/lookup/cover-search.js';
 	import { t } from '#lib/i18n/index.svelte.js';
 
-	let { book, open = $bindable(false) }: { book: Book; open?: boolean } = $props();
+	let {
+		book,
+		open = $bindable(false),
+		onpaste
+	}: {
+		book: Book;
+		open?: boolean;
+		/** Pastes the copied image as the cover; true once it's saved. */
+		onpaste?: () => Promise<boolean>;
+	} = $props();
+	let pasting = $state(false);
+	async function paste() {
+		if (!onpaste || pasting) return;
+		pasting = true;
+		try {
+			if (await onpaste()) open = false;
+		} finally {
+			pasting = false;
+		}
+	}
 
 	let candidates = $state<CoverCandidate[] | null>(null);
 	/** URLs that failed to load or are "no image" stand-ins. */
@@ -123,6 +143,12 @@
 			>
 				<ExternalLink />{t('book.coverSearch.webButton')}
 			</Button>
+			{#if onpaste}
+				<Button class="mt-2" onclick={paste} disabled={pasting}>
+					{#if pasting}<LoaderCircle class="animate-spin" />{:else}<ClipboardPaste />{/if}
+					{t('book.pasteCover')}
+				</Button>
+			{/if}
 		</div>
 	</Dialog.Content>
 </Dialog.Root>

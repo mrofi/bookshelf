@@ -40,7 +40,9 @@
 	import PhotoGallery from '#lib/components/PhotoGallery.svelte';
 	import RelatedBooks from '#lib/components/RelatedBooks.svelte';
 	import { db, ownersOf, type Book, type Label, type LabelValue } from '#lib/db/schema.js';
-	import { listBooks, softDeleteBook, updateBook } from '#lib/db/books.js';
+	import { allTags, listBooks, softDeleteBook, updateBook } from '#lib/db/books.js';
+	import QuickEditSheet from '#lib/components/QuickEditSheet.svelte';
+	import SquarePen from '@lucide/svelte/icons/square-pen';
 	import { listLabels, listLabelValues } from '#lib/db/labels.js';
 	import PersonAvatar from '#lib/components/PersonAvatar.svelte';
 	import { listPeople, type Person } from '#lib/people.js';
@@ -113,19 +115,31 @@
 		if (file) await applyPastedCover({ kind: 'image', blob: file });
 	}
 
-	async function applyPastedCover(p: PastedCover) {
-		if (!book || pasting) return;
-		if (p.kind === 'none') return void toast.info(t('book.coverNoImage'));
-		if (p.kind === 'unsupported') return void toast.info(t('book.coverPasteUnsupported'));
+	/** True once the cover is saved. */
+	async function applyPastedCover(p: PastedCover): Promise<boolean> {
+		if (!book || pasting) return false;
+		if (p.kind === 'none') {
+			toast.info(t('book.coverNoImage'));
+			return false;
+		}
+		if (p.kind === 'unsupported') {
+			toast.info(t('book.coverPasteUnsupported'));
+			return false;
+		}
 		pasting = true;
 		try {
 			const blob = p.kind === 'image' ? p.blob : await downloadImage(p.url);
-			if (!blob) return void toast.error(t('book.coverDownloadFailed'));
+			if (!blob) {
+				toast.error(t('book.coverDownloadFailed'));
+				return false;
+			}
 			await setCover(book.id, blob);
 			toast.success(t('book.coverSaved'));
+			return true;
 		} catch (e) {
 			console.error(e);
 			toast.error(t('book.coverSaveFailed'));
+			return false;
 		} finally {
 			pasting = false;
 		}
@@ -143,6 +157,8 @@
 	const people = live<Person[]>(listPeople, []);
 	const labels = live<Label[]>(() => listLabels(), []);
 	const labelValues = live<LabelValue[]>(() => listLabelValues(), []);
+	const tagSuggestions = live<string[]>(() => allTags(), []);
+	let quickOpen = $state(false);
 
 	const duplicateOf = $derived(
 		book ? (allBooks.value.find((o) => isPossibleDuplicate(book, o)) ?? null) : null
@@ -245,7 +261,7 @@
 
 <svelte:window onpaste={onWindowPaste} />
 
-<div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
+<div class="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4 pb-24 md:pb-4">
 	{#if current === null && result.error}
 		<div
 			class="flex flex-col items-start gap-2 rounded-lg border border-destructive/40 p-4"
@@ -360,7 +376,11 @@
 					class="hidden"
 					onchange={onCoverPhoto}
 				/>
-				<CoverSearchDialog {book} bind:open={coverSearchOpen} />
+				<CoverSearchDialog
+					{book}
+					bind:open={coverSearchOpen}
+					onpaste={async () => applyPastedCover(await readClipboardCover())}
+				/>
 				<CoverViewer {book} bind:open={coverViewOpen} />
 			</div>
 			<div class="flex min-w-0 flex-col gap-1.5">
@@ -541,6 +561,23 @@
 		<RelatedBooks {book} shelf={allBooks.value} />
 	{/if}
 </div>
+
+{#if book}
+	<!-- Phones only: sits above the bottom tab bar, like Scan in the library. -->
+	<div class="fixed right-5 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-20 md:hidden">
+		<Button size="lg" class="h-12 rounded-full px-5 shadow-lg" onclick={() => (quickOpen = true)}>
+			<SquarePen class="size-5" />{t('book.quick.button')}
+		</Button>
+	</div>
+	<QuickEditSheet
+		bind:open={quickOpen}
+		{book}
+		labels={labels.value}
+		values={labelValues.value}
+		people={people.value}
+		tagSuggestions={tagSuggestions.value}
+	/>
+{/if}
 
 <AlertDialog.Root bind:open={deleteOpen}>
 	<AlertDialog.Content>

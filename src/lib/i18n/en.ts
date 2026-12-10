@@ -613,6 +613,15 @@ export const en = {
 		}
 	},
 	book: {
+		quick: {
+			button: 'Quick edit',
+			title: 'Quick edit',
+			empty: 'Empty',
+			back: 'Back to the list',
+			save: 'Save',
+			saving: 'Saving…',
+			saved: '{name} saved.'
+		},
 		numberInvalid: 'Enter a number.',
 		owner: 'Owner',
 		owners: 'Owners',
@@ -665,7 +674,7 @@ export const en = {
 			body: 'Covers found for this ISBN and title. Tap one to use it.',
 			use: 'Use this cover',
 			none: 'No covers found here.',
-			web: 'Not here? Search the web, copy the cover image (right-click → Copy image), then come back and press Ctrl+V or Paste cover.',
+			web: 'Not here? Search the web, copy the cover image (right-click → Copy image, or press and hold it → Copy image on a phone), then tap Paste cover below.',
 			webButton: 'Search images on Google'
 		},
 		pasteCover: 'Paste cover',

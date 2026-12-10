@@ -619,6 +619,15 @@ export const id: Dictionary = {
 		}
 	},
 	book: {
+		quick: {
+			button: 'Ubah cepat',
+			title: 'Ubah cepat',
+			empty: 'Kosong',
+			back: 'Kembali ke daftar',
+			save: 'Simpan',
+			saving: 'Menyimpan…',
+			saved: '{name} disimpan.'
+		},
 		numberInvalid: 'Masukkan angka.',
 		owner: 'Pemilik',
 		owners: 'Pemilik',
@@ -671,7 +680,7 @@ export const id: Dictionary = {
 			body: 'Sampul yang ditemukan untuk ISBN dan judul ini. Ketuk salah satu untuk memakainya.',
 			use: 'Pakai sampul ini',
 			none: 'Tidak ada sampul yang ditemukan di sini.',
-			web: 'Tidak ada? Cari di web, salin gambar sampulnya (klik kanan → Salin gambar), lalu kembali dan tekan Ctrl+V atau Tempel sampul.',
+			web: 'Tidak ada? Cari di web, salin gambar sampulnya (klik kanan → Salin gambar, atau tekan lama → Salin gambar di ponsel), lalu ketuk Tempel sampul di bawah.',
 			webButton: 'Cari gambar di Google'
 		},
 		pasteCover: 'Tempel sampul',
