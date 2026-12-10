@@ -1,5 +1,15 @@
 <script lang="ts">
-	import { canManageFamily, family, refreshFamily } from '#lib/sync/family.svelte.js';
+	import {
+		becomePerson,
+		canManageFamily,
+		family,
+		pinErrorKey,
+		pinNeeded,
+		refreshFamily,
+		setPersonPin
+	} from '#lib/sync/family.svelte.js';
+	import PinForm from '#lib/components/PinForm.svelte';
+	import KeyRound from '@lucide/svelte/icons/key-round';
 	import { onMount } from 'svelte';
 	import { toast } from 'svelte-sonner';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -78,6 +88,63 @@
 	onMount(() => {
 		if (family.joined) refreshFamily().catch(() => {});
 	});
+
+	// ---- PINs: another phone becomes someone with their PIN ----
+	let pinOpen = $state(false);
+	/** Someone to switch to whose PIN is asked first. */
+	let pinFor = $state<Person | null>(null);
+	const hasPin = (id: string) => family.pins.includes(id);
+
+	async function savePin(pin: string): Promise<string | null> {
+		const me = profile.value.me;
+		if (!me) return null;
+		try {
+			await setPersonPin(me.id, pin);
+			pinOpen = false;
+			toast.success(t('profile.pinSaved'));
+			return null;
+		} catch (e) {
+			return t(pinErrorKey(e));
+		}
+	}
+	async function removePin() {
+		const me = profile.value.me;
+		if (!me) return;
+		try {
+			await setPersonPin(me.id, null);
+			pinOpen = false;
+			toast.success(t('profile.pinRemoved'));
+		} catch (e) {
+			toast.error(t(pinErrorKey(e)));
+		}
+	}
+	async function switchTo(p: Person) {
+		if (pinNeeded(p.id, !!profile.value.me)) {
+			pinFor = p;
+			return;
+		}
+		try {
+			await setMe(p.id);
+			toast.success(t('profile.switched', { name: p.name }));
+		} catch {
+			toast.error(t('profile.saveFailed'));
+		}
+	}
+	async function switchWithPin(pin: string): Promise<string | null> {
+		const p = pinFor;
+		if (!p) return null;
+		try {
+			await becomePerson(p.id, pin);
+			await setMe(p.id);
+			pinFor = null;
+			toast.success(t('profile.switched', { name: p.name }));
+			return null;
+		} catch (e) {
+			return t(pinErrorKey(e));
+		}
+	}
+	/** "Switch to" shows where it can work: freely, or with that person's PIN. */
+	const canSwitchTo = (id: string) => canManage || !pinNeeded(id, !!profile.value.me) || hasPin(id);
 </script>
 
 <svelte:head><title>{t('profile.title')} | Bookshelf</title></svelte:head>
@@ -103,7 +170,14 @@
 				<p class="truncate text-lg font-semibold">{me.name}</p>
 				<p class="text-sm text-muted-foreground">{countText(me.id)}</p>
 			</div>
-			<Button variant="outline" onclick={() => edit(me)}>{t('profile.edit')}</Button>
+			<div class="flex flex-col gap-2">
+				<Button variant="outline" onclick={() => edit(me)}>{t('profile.edit')}</Button>
+				{#if family.joined}
+					<Button variant="ghost" size="sm" onclick={() => (pinOpen = true)}>
+						<KeyRound />{hasPin(me.id) ? t('profile.changePin') : t('profile.setPin')}
+					</Button>
+				{/if}
+			</div>
 		</section>
 	{/if}
 
@@ -126,17 +200,14 @@
 						<p class="text-sm text-muted-foreground">{countText(p.id)}</p>
 					</div>
 					<div class="flex gap-1">
-						{#if !isMe && (canManage || !profile.value.me)}
+						{#if !isMe && canSwitchTo(p.id)}
 							<Button
 								variant="ghost"
 								size="sm"
 								aria-label={t('profile.switchTo', { name: p.name })}
-								onclick={() =>
-									setMe(p.id).then(
-										() => toast.success(t('profile.switched', { name: p.name })),
-										() => toast.error(t('profile.saveFailed'))
-									)}
+								onclick={() => switchTo(p)}
 							>
+								{#if pinNeeded(p.id, !!profile.value.me)}<KeyRound />{/if}
 								{t('profile.thisIsMe')}
 							</Button>
 						{/if}
@@ -231,3 +302,47 @@
 		</AlertDialog.Footer>
 	</AlertDialog.Content>
 </AlertDialog.Root>
+
+<Dialog.Root bind:open={pinOpen}>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>{t('profile.pinTitle')}</Dialog.Title>
+			<Dialog.Description>
+				{t('profile.pinBody', { name: profile.value.me?.name ?? '' })}
+			</Dialog.Description>
+		</Dialog.Header>
+		<PinForm id="own-pin" submitLabel={t('profile.setPin')} onsubmit={savePin}>
+			{#snippet extra()}
+				{#if profile.value.me && hasPin(profile.value.me.id)}
+					<Button type="button" variant="ghost" class="text-destructive" onclick={removePin}>
+						{t('profile.removePin')}
+					</Button>
+				{/if}
+			{/snippet}
+		</PinForm>
+	</Dialog.Content>
+</Dialog.Root>
+
+<Dialog.Root
+	open={pinFor !== null}
+	onOpenChange={(o) => {
+		if (!o) pinFor = null;
+	}}
+>
+	<Dialog.Content>
+		<Dialog.Header>
+			<Dialog.Title>{t('profile.pinEnterTitle', { name: pinFor?.name ?? '' })}</Dialog.Title>
+			<Dialog.Description>
+				{t('profile.pinEnterBody', { name: pinFor?.name ?? '' })}
+			</Dialog.Description>
+		</Dialog.Header>
+		{#if pinFor}
+			<PinForm
+				id="switch-pin"
+				submitLabel={t('profile.pinContinue')}
+				onsubmit={switchWithPin}
+				oncancel={() => (pinFor = null)}
+			/>
+		{/if}
+	</Dialog.Content>
+</Dialog.Root>

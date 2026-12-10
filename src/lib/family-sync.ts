@@ -9,7 +9,8 @@
  *
  * A family has an invite (`<id>.<secret>`, carried by the invite link), and each phone in it
  * has its own key (`<id>.<memberId>~<key>`, a "member token") and a role:
- *   owner    everything; one per family, never demoted or removed by others
+ *   owner    everything; never demoted or removed by others (one person; that person's
+ *            other phones, joined with their PIN, are owners too)
  *   manager  everything but touching the owner: people, the invite, phones and their roles
  *   member   the library, and only their own person: can't add or remove people
  * The invite only joins; families from before roles have no owner until a phone claims it.
@@ -23,7 +24,11 @@
  *   GET    /api/family/changes?since=N  records after N, in order: { records, last, more }
  *   POST   /api/family/push             { records: [{ kind, id, data, updatedAt }] }
  *                                       → { applied, rejected, restore } (see filterRecords)
- *   PUT    /api/family/me               { personId }: who uses this phone
+ *   PUT    /api/family/me               { personId, pin? }: who uses this phone; with the
+ *                                       person's PIN, any phone may become them (and gets
+ *                                       the role of their other phone)
+ *   PUT    /api/family/pin              { personId, pin | null }: set or remove a person's PIN
+ *                                       (that person's own phones, owner/manager)
  *   POST   /api/family/claim            become the owner of a family that has none
  *   GET    /api/family/invite           owner/manager: { invite }
  *   POST   /api/family/rotate           owner/manager: a new invite (old links stop joining)
@@ -112,6 +117,37 @@ export interface FamilyStore {
 		id: string,
 		patch: Partial<Pick<Member, 'role' | 'personId' | 'seenAt' | 'removedAt'>>
 	): Promise<void>;
+	getPin(familyId: string, personId: string): Promise<PinRow | null>;
+	/** null removes it. */
+	setPin(familyId: string, personId: string, pin: PinRow | null): Promise<void>;
+	/** The people with a PIN. */
+	listPins(familyId: string): Promise<string[]>;
+}
+
+/** A person's PIN, as a slow hash, with its wrong tries. */
+export interface PinRow {
+	hash: string;
+	salt: string;
+	fails: number;
+	lockedUntil: number | null;
+	updatedAt: number;
+}
+
+/** PINs: 4 to 8 digits. 5 wrong tries lock it for 15 minutes. */
+export const PIN = /^\d{4,8}$/;
+const PIN_TRIES = 5;
+const PIN_LOCK_MS = 15 * 60_000;
+
+async function pinHash(pin: string, salt: string): Promise<string> {
+	const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, [
+		'deriveBits'
+	]);
+	const bits = await crypto.subtle.deriveBits(
+		{ name: 'PBKDF2', hash: 'SHA-256', salt: new TextEncoder().encode(salt), iterations: 100_000 },
+		key,
+		256
+	);
+	return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** Photos' images, by key: Workers KV in production. */
@@ -357,13 +393,42 @@ async function route(
 			createdAt: family.createdAt,
 			me: info(member),
 			members: members.map(info),
-			hasOwner: members.some((m) => m.role === 'owner')
+			hasOwner: members.some((m) => m.role === 'owner'),
+			pins: await store.listPins(family.id)
 		});
 	}
 	if (path === '/api/family/me' && req.method === 'PUT') {
-		const body = (await readJson(req, 1000)) as { personId?: unknown } | null;
+		const body = (await readJson(req, 1000)) as { personId?: unknown; pin?: unknown } | null;
 		const personId = body?.personId;
 		if (typeof personId !== 'string' || !ID.test(personId)) throw new FamilyError('bad person');
+		if (typeof body?.pin === 'string' && personId !== member.personId) {
+			// With the person's PIN, this phone becomes them, with the role of their other phone.
+			const row = await store.getPin(family.id, personId);
+			const [rec] = await store.getRecords(family.id, 'person', [personId]);
+			const gone = !rec || (JSON.parse(rec.data) as { deletedAt?: unknown }).deletedAt != null;
+			if (!row || gone) throw new FamilyError('no-pin', 404);
+			if (row.lockedUntil && row.lockedUntil > now) throw new FamilyError('pin-locked', 429);
+			if ((await pinHash(body.pin, row.salt)) !== row.hash) {
+				const fails = row.fails + 1;
+				await store.setPin(family.id, personId, {
+					...row,
+					fails: fails >= PIN_TRIES ? 0 : fails,
+					lockedUntil: fails >= PIN_TRIES ? now + PIN_LOCK_MS : row.lockedUntil
+				});
+				throw new FamilyError(fails >= PIN_TRIES ? 'pin-locked' : 'wrong-pin', 403);
+			}
+			if (row.fails) await store.setPin(family.id, personId, { ...row, fails: 0 });
+			const others = (await store.listMembers(family.id)).filter(
+				(m) => m.id !== member.id && m.personId === personId
+			);
+			const rank = (r: Role) => ROLES.indexOf(r);
+			const role = others.reduce<Role>(
+				(best, m) => (rank(m.role) < rank(best) ? m.role : best),
+				member.role
+			);
+			await store.updateMember(family.id, member.id, { personId, role });
+			return json({ ok: true, role });
+		}
 		if (personId !== member.personId && !canManage(member)) {
 			// A member chooses once, when the phone joins: an existing person (a child's first
 			// phone, say) or a new one. Once that person is in the family, the member stays them.
@@ -381,6 +446,27 @@ async function route(
 				throw new FamilyError('taken', 409);
 		}
 		await store.updateMember(family.id, member.id, { personId });
+		return json({ ok: true });
+	}
+	if (path === '/api/family/pin' && req.method === 'PUT') {
+		const body = (await readJson(req, 1000)) as { personId?: unknown; pin?: unknown } | null;
+		const personId = body?.personId;
+		if (typeof personId !== 'string' || !ID.test(personId)) throw new FamilyError('bad person');
+		if (personId !== member.personId && !canManage(member))
+			throw new FamilyError('not-allowed', 403);
+		if (body?.pin === null) {
+			await store.setPin(family.id, personId, null);
+			return json({ ok: true });
+		}
+		if (typeof body?.pin !== 'string' || !PIN.test(body.pin)) throw new FamilyError('bad pin');
+		const salt = randomString(16);
+		await store.setPin(family.id, personId, {
+			hash: await pinHash(body.pin, salt),
+			salt,
+			fails: 0,
+			lockedUntil: null,
+			updatedAt: now
+		});
 		return json({ ok: true });
 	}
 	if (path === '/api/family/name' && req.method === 'PUT') {
@@ -539,7 +625,21 @@ export function memoryFamilyStore(): FamilyStore {
 	const families = new Map<string, Family & { seq: number; invite?: string }>();
 	const records = new Map<string, StoredRecord & { familyId: string }>();
 	const members = new Map<string, Member & { familyId: string }>();
+	const pins = new Map<string, PinRow>();
 	return {
+		async getPin(familyId, personId) {
+			const r = pins.get(`${familyId}|${personId}`);
+			return r ? { ...r } : null;
+		},
+		async setPin(familyId, personId, pin) {
+			if (pin) pins.set(`${familyId}|${personId}`, { ...pin });
+			else pins.delete(`${familyId}|${personId}`);
+		},
+		async listPins(familyId) {
+			return [...pins.keys()]
+				.filter((k) => k.startsWith(`${familyId}|`))
+				.map((k) => k.slice(familyId.length + 1));
+		},
 		async getInvite(id) {
 			return families.get(id)?.invite ?? null;
 		},
@@ -648,6 +748,54 @@ export function d1FamilyStore(db: D1Like): FamilyStore {
 	});
 	const COLS = 'id, key_hash, role, person_id, created_at, seen_at, removed_at';
 	return {
+		async getPin(familyId, personId) {
+			const r = await db
+				.prepare(
+					'SELECT hash, salt, fails, locked_until, updated_at FROM pins WHERE family_id = ?1 AND person_id = ?2'
+				)
+				.bind(familyId, personId)
+				.first<{
+					hash: string;
+					salt: string;
+					fails: number;
+					locked_until: number | null;
+					updated_at: number;
+				}>();
+			return r
+				? {
+						hash: r.hash,
+						salt: r.salt,
+						fails: r.fails,
+						lockedUntil: r.locked_until,
+						updatedAt: r.updated_at
+					}
+				: null;
+		},
+		async setPin(familyId, personId, pin) {
+			if (!pin) {
+				await db
+					.prepare('DELETE FROM pins WHERE family_id = ?1 AND person_id = ?2')
+					.bind(familyId, personId)
+					.run();
+				return;
+			}
+			await db
+				.prepare(
+					`INSERT INTO pins (family_id, person_id, hash, salt, fails, locked_until, updated_at)
+					 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+					 ON CONFLICT (family_id, person_id) DO UPDATE SET hash = ?3, salt = ?4, fails = ?5,
+					 locked_until = ?6, updated_at = ?7`
+				)
+				.bind(familyId, personId, pin.hash, pin.salt, pin.fails, pin.lockedUntil, pin.updatedAt)
+				.run();
+		},
+		async listPins(familyId) {
+			const { results } = await db
+				.prepare('SELECT person_id FROM pins WHERE family_id = ?1')
+				.bind(familyId)
+				.all<{ person_id: string }>();
+			return results.map((r) => r.person_id);
+		},
 		async getInvite(id) {
 			const r = await db
 				.prepare('SELECT invite FROM families WHERE id = ?1')

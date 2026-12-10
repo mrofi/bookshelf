@@ -82,6 +82,24 @@ export const en = {
 		settings: 'Settings'
 	},
 	profile: {
+		pinLabel: 'PIN',
+		setPin: 'Set PIN',
+		changePin: 'Change PIN',
+		removePin: 'Remove PIN',
+		pinTitle: 'Your PIN',
+		pinBody:
+			'With this PIN, another phone of yours can be {name} too, with this phone’s role. 4 to 8 digits.',
+		pinSaved: 'PIN saved.',
+		pinRemoved: 'PIN removed.',
+		pinEnterTitle: 'Enter {name}’s PIN',
+		pinEnterBody: '{name} uses another phone. Enter their PIN to use this phone as {name} too.',
+		pinWrong: 'Wrong PIN.',
+		pinLocked: 'Too many wrong tries. Try again in 15 minutes.',
+		pinNone: 'This person has no PIN.',
+		pinInvalid: 'Use 4 to 8 digits.',
+		pinOffline: 'Couldn’t reach the family library. Check the connection and try again.',
+		pinContinue: 'Continue',
+		hasPin: 'PIN',
 		memberBlurb:
 			'Everyone books can belong to. Only the family’s owner or a manager can add or remove people; you can change your own name and picture.',
 		title: 'Profile',

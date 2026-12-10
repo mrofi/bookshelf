@@ -84,6 +84,25 @@ export const id: Dictionary = {
 		settings: 'Pengaturan'
 	},
 	profile: {
+		pinLabel: 'PIN',
+		setPin: 'Atur PIN',
+		changePin: 'Ganti PIN',
+		removePin: 'Hapus PIN',
+		pinTitle: 'PIN kamu',
+		pinBody:
+			'Dengan PIN ini, ponselmu yang lain bisa menjadi {name} juga, dengan peran yang sama seperti ponsel ini. 4 sampai 8 angka.',
+		pinSaved: 'PIN disimpan.',
+		pinRemoved: 'PIN dihapus.',
+		pinEnterTitle: 'Masukkan PIN {name}',
+		pinEnterBody:
+			'{name} memakai ponsel lain. Masukkan PIN-nya untuk memakai ponsel ini sebagai {name} juga.',
+		pinWrong: 'PIN salah.',
+		pinLocked: 'Terlalu banyak salah. Coba lagi 15 menit lagi.',
+		pinNone: 'Orang ini belum punya PIN.',
+		pinInvalid: 'Gunakan 4 sampai 8 angka.',
+		pinOffline: 'Tidak bisa terhubung ke perpustakaan keluarga. Periksa koneksi lalu coba lagi.',
+		pinContinue: 'Lanjut',
+		hasPin: 'PIN',
 		memberBlurb:
 			'Semua orang pemilik buku. Hanya pemilik atau pengelola keluarga yang bisa menambah atau menghapus orang; kamu bisa mengubah nama dan fotomu sendiri.',
 		title: 'Profil',

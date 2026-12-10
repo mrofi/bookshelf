@@ -94,7 +94,9 @@ export const family = $state({
 	/** False for a family from before roles, until a phone claims it. */
 	hasOwner: true,
 	/** The family's name ('' until someone names it). */
-	name: ''
+	name: '',
+	/** People with a PIN: another phone can become them with it. */
+	pins: [] as string[]
 });
 
 /** Owners and managers: people, the invite, phones and roles. */
@@ -667,7 +669,14 @@ async function begin(newToken: string, step: (what: string) => void = () => {}) 
 	token = newToken;
 	localStorage.removeItem(LS_ROLE);
 	infoAt = 0;
-	Object.assign(family, { role: null, memberId: null, members: [], hasOwner: true, name: '' });
+	Object.assign(family, {
+		role: null,
+		memberId: null,
+		members: [],
+		hasOwner: true,
+		name: '',
+		pins: []
+	});
 	step('token saved');
 	await markEverything();
 	step(`everything marked to send (${Object.keys(dirty).length})`);
@@ -718,8 +727,10 @@ export async function refreshFamily(): Promise<void> {
 		me: MemberInfo;
 		members: MemberInfo[];
 		hasOwner: boolean;
+		pins?: string[];
 	}>('/api/family');
 	family.name = r.name;
+	family.pins = r.pins ?? [];
 	infoAt = Date.now();
 	family.role = r.me.role;
 	family.memberId = r.me.id;
@@ -747,6 +758,52 @@ async function ensureMemberToken() {
 }
 
 /** Tells the server which person uses this phone, when that changed. */
+/**
+ * Whether this phone needs `personId`'s PIN to become them: in a family, unless it's the
+ * owner's or a manager's, once it is someone already, or when another phone uses them.
+ */
+export function pinNeeded(personId: string, hasMe: boolean): boolean {
+	if (!family.joined || canManageFamily()) return false;
+	return hasMe || family.members.some((m) => m.id !== family.memberId && m.personId === personId);
+}
+
+/** What went wrong with a PIN, in words. */
+export function pinErrorKey(e: unknown): string {
+	const code = e instanceof FamilyFailed ? e.code : '';
+	if (code === 'wrong-pin') return 'profile.pinWrong';
+	if (code === 'pin-locked') return 'profile.pinLocked';
+	if (code === 'no-pin') return 'profile.pinNone';
+	if (code === 'bad pin') return 'profile.pinInvalid';
+	return 'profile.pinOffline';
+}
+
+/** Sets (or with null, removes) a person's PIN: for that person's phones, owner and managers. */
+export async function setPersonPin(personId: string, pin: string | null): Promise<void> {
+	await apiJson('/api/family/pin', {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ personId, pin })
+	});
+	family.pins = pin
+		? [...new Set([...family.pins, personId])]
+		: family.pins.filter((id) => id !== personId);
+}
+
+/**
+ * Makes this phone someone who already uses another phone, with their PIN: the server checks
+ * it and gives this phone that phone's role. The caller then switches the person here (setMe).
+ * Fails with 'wrong-pin', 'pin-locked' or 'no-pin'.
+ */
+export async function becomePerson(personId: string, pin: string): Promise<void> {
+	await apiJson('/api/family/me', {
+		method: 'PUT',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ personId, pin })
+	});
+	writeJson(LS.me, personId);
+	await refreshFamily().catch(() => {});
+}
+
 async function sendMe() {
 	const id = await getSetting<string>(PROFILE_SETTING, '');
 	if (!id || readJson<string>(LS.me, '') === id) return;

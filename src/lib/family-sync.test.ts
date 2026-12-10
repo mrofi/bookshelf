@@ -174,6 +174,41 @@ describe('family roles', () => {
 		return { ...s, owner, invite, join, info, push, me };
 	}
 
+	it("with a person's PIN, another phone becomes them, with their role", async () => {
+		const f = await family();
+		await f.push(f.owner, [person('rof', 'Rof', 1), person('kid', 'Kid', 1)]);
+		await f.me(f.owner, 'rof');
+		const pin = (token: string, personId: string, pin: string | null) =>
+			f.call('/api/family/pin', { method: 'PUT', token, json: { personId, pin } });
+		const become = (token: string, personId: string, pin: string) =>
+			f.call('/api/family/me', { method: 'PUT', token, json: { personId, pin } });
+		const second = await f.join();
+		await f.me(second, 'kid');
+		// Only that person's phones (or owner/manager) set a PIN; PINs are 4-8 digits.
+		expect((await pin(second, 'rof', '1234')).status).toBe(403);
+		expect((await pin(f.owner, 'rof', '12')).status).toBe(400);
+		expect((await pin(f.owner, 'rof', '2468')).status).toBe(200);
+		expect(((await f.info(second)) as unknown as { pins: string[] }).pins).toEqual(['rof']);
+		// Wrong PIN refused; the right one makes this phone Rof, an owner like Rof's phone.
+		expect((await become(second, 'rof', '1111')).status).toBe(403);
+		expect((await become(second, 'rof', '2468')).status).toBe(200);
+		const me = (await f.info(second)).me;
+		expect(me.personId).toBe('rof');
+		expect(me.role).toBe('owner');
+		// No PIN, no way in.
+		const third = await f.join();
+		expect((await become(third, 'kid', '2468')).status).toBe(404);
+		// Five wrong tries lock it, even for the right PIN.
+		for (let i = 0; i < 4; i++) expect((await become(third, 'rof', '0000')).status).toBe(403);
+		const locked = await become(third, 'rof', '0000');
+		expect(locked.status).toBe(403);
+		expect(((await locked.json()) as { error: string }).error).toBe('pin-locked');
+		expect((await become(third, 'rof', '2468')).status).toBe(429);
+		// Removing the PIN.
+		expect((await pin(f.owner, 'rof', null)).status).toBe(200);
+		expect(((await f.info(f.owner)) as unknown as { pins: string[] }).pins).toEqual([]);
+	});
+
 	it('the creator owns it; phones joining are members; the invite only joins', async () => {
 		const f = await family();
 		expect((await f.info(f.owner)).me.role).toBe('owner');
