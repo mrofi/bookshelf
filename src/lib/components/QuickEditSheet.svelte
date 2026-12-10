@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import ChevronRight from '@lucide/svelte/icons/chevron-right';
 	import ArrowLeft from '@lucide/svelte/icons/arrow-left';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
@@ -208,29 +207,19 @@
 				<Sheet.Title>{t('book.quick.title')}</Sheet.Title>
 				<Sheet.Description class="truncate">{book.title}</Sheet.Description>
 			</Sheet.Header>
-			<ul class="min-h-0 flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
+			<div
+				class="flex min-h-0 flex-1 flex-wrap content-start gap-2 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]"
+			>
 				{#each rows as row (row.key)}
-					<li>
-						<button
-							type="button"
-							class="flex w-full items-center gap-3 border-b border-border px-4 py-3 text-left hover:bg-accent/50"
-							onclick={() => start(row.key)}
-						>
-							<span class="flex min-w-0 flex-1 flex-col">
-								<span class="text-sm font-medium">{row.name}</span>
-								<span
-									class="truncate text-sm {row.value
-										? 'text-muted-foreground'
-										: 'text-muted-foreground/60 italic'}"
-								>
-									{row.value || t('book.quick.empty')}
-								</span>
-							</span>
-							<ChevronRight class="size-4 shrink-0 text-muted-foreground" />
-						</button>
-					</li>
+					<button
+						type="button"
+						class="inline-flex min-h-11 items-center rounded-full border border-border bg-secondary px-4 text-sm font-medium text-secondary-foreground hover:bg-accent"
+						onclick={() => start(row.key)}
+					>
+						{row.name}
+					</button>
 				{/each}
-			</ul>
+			</div>
 		{:else}
 			<Sheet.Header class="border-b border-border">
 				<div class="flex items-center gap-2">
