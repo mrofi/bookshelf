@@ -40,6 +40,8 @@ describe('ask', () => {
 		);
 		expect(body.plugins).toBeUndefined();
 		expect(body.model).toBe('openai/gpt-6-luna');
+		// Capped, so a small credit balance isn't refused for the model's whole output limit.
+		expect(body.max_tokens).toBe(8000);
 	});
 
 	it('sends a picture in each provider format', async () => {

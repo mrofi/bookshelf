@@ -164,6 +164,8 @@ async function askOpenAI(key: string, model: string, prompt: string, o: AskOptio
 		.join('');
 }
 
+export const OPENROUTER_MAX_TOKENS = 8000;
+
 async function askOpenRouter(key: string, model: string, prompt: string, o: AskOptions) {
 	const json = await postJson(
 		'https://openrouter.ai/api/v1/chat/completions',
@@ -181,6 +183,9 @@ async function askOpenRouter(key: string, model: string, prompt: string, o: AskO
 						: prompt
 				}
 			],
+			// Without a cap OpenRouter reserves the model's whole output limit (100k+ tokens) against
+			// the credit, and refuses a small balance. Replies here need a few thousand at most.
+			max_tokens: OPENROUTER_MAX_TOKENS,
 			...(o.search ? { plugins: [{ id: 'web' }] } : {})
 		},
 		o.fetchFn ?? fetch
