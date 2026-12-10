@@ -137,7 +137,7 @@ export function buildAssistantPrompt(
 	s: Shelf,
 	request: string,
 	history: Turn[],
-	opts: { selected: boolean; locale: string; today: string }
+	opts: { selected: boolean; locale: string; today: string; search?: boolean }
 ): { prompt: string; refs: string[] } {
 	const { text, refs } = shelfContext(s);
 	const people = s.people.map((p) => p.name).join(', ') || '(none)';
@@ -173,6 +173,11 @@ Rules:
 - "changes": only when the user asks for changes or the request implies them (organize, clean up, fix, label, tag, set...). Otherwise [].
 - Fields "set" may change: ${Object.keys(EDITABLE).join(', ')}. authors is a list of names; pageCount a whole number; price a number in the book's currency; purchaseDate YYYY-MM-DD; readingStatus one of none, reading, finished.
 - "labels" replaces that label's values on the book; use only the labels listed above. Use "numbers" for number labels.
+${
+	opts.search
+		? `- You can search the web. Use it for facts not in the list (prices, years, page counts, series). For each value you found, name the source in "reason" (e.g. "Gramedia.com, Rp 89.000"). Prices: the lowest current new-copy price you found, as a number in the book's currency (IDR when it has none). Skip books you can't find.`
+		: `- You cannot search the web now. If the request needs facts from the web (prices, reviews, missing details), say in "answer" that the user can turn on "Search the web" below and ask again; propose no guessed values.`
+}
 - Never invent facts: leave a field alone if you are not sure.
 - Keep each change minimal: include only what changes. At most 200 changes.`;
 	return { prompt, refs };

@@ -8,7 +8,7 @@ export async function askLibrary(
 	shelf: Shelf,
 	request: string,
 	history: Turn[],
-	opts: { selected: boolean; locale: string }
+	opts: { selected: boolean; locale: string; search?: boolean }
 ): Promise<Plan & { provider: ProviderId }> {
 	const config = await getAiConfig();
 	const providers = readyProviders(config);
@@ -21,7 +21,7 @@ export async function askLibrary(
 	for (const p of providers) {
 		try {
 			const text = await ask(p, config.keys[p]!, (config.models[p] ?? '').trim(), prompt, {
-				search: false
+				search: !!opts.search
 			});
 			return { ...parsePlan(text, refs, shelf), provider: p };
 		} catch (e) {

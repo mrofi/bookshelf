@@ -50,6 +50,9 @@ export const en = {
 			'Your books’ details, including notes, prices and purchase dates, are sent to your AI provider with each question, using your own key.',
 		placeholder: 'Ask or tell the AI…',
 		send: 'Send',
+		search: 'Search the web',
+		searchHint:
+			'Lets the AI look things up online, like prices: slower, and your provider may charge more.',
 		thinking: 'Reading your library…',
 		failed: 'The AI couldn’t answer: {message}',
 		changesTitle: 'Proposed changes ({count})',

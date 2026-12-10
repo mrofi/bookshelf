@@ -56,6 +56,16 @@ describe('Ask AI', () => {
 		});
 		expect(prompt).toContain('Shelf: one of [Top]');
 		expect(prompt).toContain('User request: tidy up');
+		// Without web search it says how to turn it on; with it, it asks for sources.
+		expect(prompt).toContain('turn on "Search the web"');
+		const web = buildAssistantPrompt(s, 'fill prices', [], {
+			selected: true,
+			locale: 'en',
+			today: '2026-12-10',
+			search: true
+		}).prompt;
+		expect(web).toContain('name the source in "reason"');
+		expect(web).not.toContain('turn on "Search the web"');
 	});
 
 	it('keeps only real changes to known books, fields and labels', () => {

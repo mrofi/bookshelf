@@ -4,6 +4,7 @@
 	import SendHorizontal from '@lucide/svelte/icons/send-horizontal';
 	import LoaderCircle from '@lucide/svelte/icons/loader-circle';
 	import Check from '@lucide/svelte/icons/check';
+	import Globe from '@lucide/svelte/icons/globe';
 	import * as Sheet from '#lib/components/ui/sheet/index.js';
 	import { Button } from '#lib/components/ui/button/index.js';
 	import { Textarea } from '#lib/components/ui/textarea/index.js';
@@ -48,6 +49,8 @@
 	let talk = $state<Exchange[]>([]);
 	let input = $state('');
 	let busy = $state(false);
+	/** Lets the AI search the web: needed for prices and facts not in the library; costs more. */
+	let search = $state(false);
 	let applying = $state(false);
 	let scroller = $state<HTMLElement | null>(null);
 
@@ -80,7 +83,7 @@
 				{ books: $state.snapshot(books) as Book[], labels, values, people },
 				request,
 				before,
-				{ selected, locale: i18n.locale }
+				{ selected, locale: i18n.locale, search }
 			);
 			talk[i] = { ...talk[i]!, plan, keep: new Set(plan.changes.map((_, n) => n)) };
 		} catch (e) {
@@ -257,6 +260,16 @@
 			class="flex flex-col gap-2 border-t border-border p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]"
 		>
 			<div class="flex flex-wrap gap-2">
+				<Button
+					variant={search ? 'default' : 'outline'}
+					size="sm"
+					class="rounded-full"
+					aria-pressed={search}
+					title={t('assistant.searchHint')}
+					onclick={() => (search = !search)}
+				>
+					<Globe />{t('assistant.search')}
+				</Button>
 				{#each Object.keys(PRESETS) as key (key)}
 					<Button
 						variant="secondary"

@@ -52,6 +52,9 @@ export const id: Dictionary = {
 			'Detail bukumu, termasuk catatan, harga, dan tanggal beli, dikirim ke penyedia AI-mu bersama setiap pertanyaan, memakai kuncimu sendiri.',
 		placeholder: 'Tanya atau minta sesuatu ke AI…',
 		send: 'Kirim',
+		search: 'Cari di web',
+		searchHint:
+			'AI boleh mencari di internet, misalnya harga: lebih lama, dan penyedia bisa menagih lebih.',
 		thinking: 'Membaca perpustakaanmu…',
 		failed: 'AI tidak bisa menjawab: {message}',
 		changesTitle: 'Usulan perubahan ({count})',
