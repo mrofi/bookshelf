@@ -41,6 +41,41 @@ export const id: Dictionary = {
 			topic: 'Topik serupa'
 		}
 	},
+	assistant: {
+		button: 'Tanya AI',
+		title: 'Tanya AI',
+		scopeAll: 'Membaca semua {count} buku di perpustakaanmu.',
+		scopeSelected: 'Membaca {count} buku yang kamu pilih.',
+		intro:
+			'Tanyakan tentang bukumu, atau minta perubahan: “beri label Humor untuk semua buku Pidi Baiq”, “buku mana yang belum ada harganya?”. Perubahan hanya diusulkan: kamu melihat masing-masing dan tidak ada yang disimpan sebelum kamu mengetuk Terapkan.',
+		privacy:
+			'Detail bukumu, termasuk catatan, harga, dan tanggal beli, dikirim ke penyedia AI-mu bersama setiap pertanyaan, memakai kuncimu sendiri.',
+		placeholder: 'Tanya atau minta sesuatu ke AI…',
+		send: 'Kirim',
+		thinking: 'Membaca perpustakaanmu…',
+		failed: 'AI tidak bisa menjawab: {message}',
+		changesTitle: 'Usulan perubahan ({count})',
+		apply: 'Terapkan {count} perubahan',
+		applied: '{count} perubahan diterapkan.',
+		applyFailed: 'Perubahan tidak bisa diterapkan. {message}',
+		empty: '(kosong)',
+		presets: { organize: 'Rapikan', clean: 'Bersihkan data', recommend: 'Rekomendasi' },
+		fields: {
+			title: 'Judul',
+			subtitle: 'Subjudul',
+			authors: 'Penulis',
+			publisher: 'Penerbit',
+			publishedDate: 'Terbit',
+			pageCount: 'Halaman',
+			language: 'Bahasa',
+			description: 'Deskripsi',
+			note: 'Catatan',
+			price: 'Harga',
+			purchaseDate: 'Tanggal beli',
+			readingStatus: 'Membaca',
+			tags: 'Tag'
+		}
+	},
 	ai: {
 		title: 'AI: Cek kemiripan',
 		intro:

@@ -39,6 +39,41 @@ export const en = {
 			topic: 'Similar topic'
 		}
 	},
+	assistant: {
+		button: 'Ask AI',
+		title: 'Ask AI',
+		scopeAll: 'Reads all {count} books in your library.',
+		scopeSelected: 'Reads the {count} books you selected.',
+		intro:
+			'Ask about your books, or ask for changes: “label all Pidi Baiq books as Humor”, “which books have no price?”. Changes are only proposed: you see each one and nothing is saved until you tap Apply.',
+		privacy:
+			'Your books’ details, including notes, prices and purchase dates, are sent to your AI provider with each question, using your own key.',
+		placeholder: 'Ask or tell the AI…',
+		send: 'Send',
+		thinking: 'Reading your library…',
+		failed: 'The AI couldn’t answer: {message}',
+		changesTitle: 'Proposed changes ({count})',
+		apply: 'Apply {count} changes',
+		applied: '{count} changes applied.',
+		applyFailed: 'Couldn’t apply the changes. {message}',
+		empty: '(empty)',
+		presets: { organize: 'Organize', clean: 'Clean up', recommend: 'Recommend' },
+		fields: {
+			title: 'Title',
+			subtitle: 'Subtitle',
+			authors: 'Authors',
+			publisher: 'Publisher',
+			publishedDate: 'Published',
+			pageCount: 'Pages',
+			language: 'Language',
+			description: 'Description',
+			note: 'Note',
+			price: 'Price',
+			purchaseDate: 'Purchase date',
+			readingStatus: 'Reading',
+			tags: 'Tags'
+		}
+	},
 	ai: {
 		title: 'AI: Check similar',
 		intro:

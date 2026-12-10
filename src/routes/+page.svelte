@@ -10,6 +10,8 @@
 </script>
 
 <script lang="ts">
+	import AskAiSheet from '#lib/components/AskAiSheet.svelte';
+	import Sparkles from '@lucide/svelte/icons/sparkles';
 	import { openTransactions } from '#lib/db/tx-watch.js';
 	import InstallButton from '#lib/components/InstallButton.svelte';
 	import { afterNavigate, beforeNavigate, goto } from '$app/navigation';
@@ -164,6 +166,7 @@
 	let filters = $state<Filters>({ ...NO_FILTERS });
 	/** null: not selecting. */
 	let selection = $state<Set<string> | null>(null);
+	let aiOpen = $state(false);
 	let bulkOpen = $state(false);
 	let deleteOpen = $state(false);
 
@@ -708,6 +711,10 @@
 					<ListChecks class="size-4" />
 					{selection ? t('library.selectDone') : t('library.select')}
 				</Button>
+
+				<Button variant="outline" onclick={() => (aiOpen = true)}>
+					<Sparkles class="size-4" />{t('assistant.button')}
+				</Button>
 			</div>
 
 			{#if activeFilters.length}
@@ -837,6 +844,15 @@
 		>
 			<Trash2 class="size-4" />
 		</Button>
+		<Button
+			variant="outline"
+			size="sm"
+			disabled={selection.size === 0}
+			aria-label={t('assistant.button')}
+			onclick={() => (aiOpen = true)}
+		>
+			<Sparkles class="size-4" />
+		</Button>
 		<Button size="sm" disabled={selection.size === 0} onclick={() => (bulkOpen = true)}>
 			{t('library.bulk.button', { count: selection.size })}
 		</Button>
@@ -871,6 +887,15 @@
 		/>
 	</Sheet.Content>
 </Sheet.Root>
+
+<AskAiSheet
+	bind:open={aiOpen}
+	books={selection?.size ? selectedBooks : bookList}
+	selected={!!selection?.size}
+	labels={labels.value}
+	values={labelValues.value}
+	{people}
+/>
 
 <BulkEditSheet
 	bind:open={bulkOpen}
