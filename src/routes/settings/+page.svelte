@@ -32,6 +32,13 @@
 	import { requestPersist, storageInfo } from '#lib/storage.js';
 	import { retryPending } from '#lib/lookup/queue.js';
 	import { testGoogleBooksKey, type KeyTestResult } from '#lib/lookup/providers.js';
+	import {
+		checkServer,
+		getServer,
+		normalizeServer,
+		setServer,
+		type ServerCheck
+	} from '#lib/api-base.js';
 
 	const DAY = 24 * 60 * 60 * 1000;
 	const STALE_AFTER = 30 * DAY;
@@ -42,6 +49,69 @@
 	);
 	const bookCount = live<number | null>(async () => (await listBooks()).length, null);
 	const currency = live<string | null>(() => getSetting('defaultCurrency', 'IDR'), null);
+
+	// ---- the server for /api/* (device-local; see #lib/api-base.ts) ----
+	let serverInput = $state('');
+	let savedServer = $state('');
+	let serverBusy = $state<'test' | 'save' | null>(null);
+	let serverTest = $state<ServerCheck | null>(null);
+	onMount(() => {
+		savedServer = serverInput = getServer();
+	});
+	function serverMessage(c: ServerCheck): string {
+		if (c.ok) {
+			const f = c.info.features;
+			const list = [
+				f.reviews && t('settings.serverFeatureReviews'),
+				f.share && t('settings.serverFeatureShare'),
+				f.family && t('settings.serverFeatureFamily')
+			].filter(Boolean);
+			return t('settings.serverWorks', {
+				name: c.info.name || serverInput.trim() || location.host,
+				version: c.info.apiVersion,
+				features: list.length ? list.join(', ') : t('settings.serverNone')
+			});
+		}
+		if (c.reason === 'invalid') return t('settings.serverInvalid');
+		if (c.reason === 'unreachable') return t('settings.serverUnreachable');
+		if (c.reason === 'version') return t('settings.serverVersion');
+		return t('settings.serverNotBookshelf');
+	}
+	async function testServer() {
+		if (serverBusy) return;
+		serverBusy = 'test';
+		serverTest = null;
+		try {
+			serverTest = await checkServer(serverInput);
+		} finally {
+			serverBusy = null;
+		}
+	}
+	async function saveServer() {
+		if (serverBusy || family.joined) return;
+		const value = serverInput.trim();
+		if (value && normalizeServer(value) === null) {
+			serverTest = { ok: false, reason: 'invalid' };
+			return;
+		}
+		serverBusy = 'save';
+		try {
+			// A server that doesn't answer the API is not kept.
+			const check = await checkServer(value);
+			serverTest = check;
+			if (!check.ok) return;
+			savedServer = serverInput = setServer(value);
+			toast.success(savedServer ? t('settings.serverSaved') : t('settings.serverResetDone'));
+		} finally {
+			serverBusy = null;
+		}
+	}
+	function resetServer() {
+		if (family.joined) return;
+		savedServer = serverInput = setServer(null);
+		serverTest = null;
+		toast.success(t('settings.serverResetDone'));
+	}
 
 	// ---- Google Books API key (device-local, never exported) ----
 	let apiKey = $state('');
@@ -368,6 +438,74 @@
 					class="underline underline-offset-2"
 				>
 					{t('settings.googleKeyHelp')}
+				</a>
+			</p>
+		</form>
+	</section>
+
+	<section class="flex flex-col gap-3">
+		<h2 class="font-display text-xl font-semibold">{t('settings.server')}</h2>
+		<form
+			class="flex flex-col gap-1.5"
+			onsubmit={(e) => {
+				e.preventDefault();
+				void saveServer();
+			}}
+		>
+			<label for="server" class="text-sm font-medium">{t('settings.serverLabel')}</label>
+			<div class="flex max-w-md gap-2">
+				<input
+					id="server"
+					type="url"
+					inputmode="url"
+					autocomplete="off"
+					autocapitalize="off"
+					spellcheck="false"
+					placeholder={t('settings.serverPlaceholder')}
+					disabled={family.joined}
+					bind:value={serverInput}
+					class="h-10 min-w-0 flex-1 rounded-md border border-input bg-background px-3 text-sm disabled:opacity-60"
+				/>
+				<Button
+					type="submit"
+					variant="outline"
+					disabled={!!serverBusy || family.joined || serverInput.trim() === savedServer}
+				>
+					{t('settings.serverSave')}
+				</Button>
+				<Button
+					type="button"
+					variant="ghost"
+					onclick={testServer}
+					disabled={!!serverBusy}
+					aria-busy={serverBusy === 'test'}
+				>
+					{serverBusy === 'test' ? t('settings.serverTesting') : t('settings.serverTest')}
+				</Button>
+			</div>
+			{#if serverTest}
+				<p
+					role="status"
+					class={[
+						'text-sm break-words',
+						serverTest.ok ? 'text-emerald-700 dark:text-emerald-400' : 'text-destructive'
+					]}
+				>
+					{serverMessage(serverTest)}
+				</p>
+			{/if}
+			{#if family.joined}
+				<p class="text-xs text-muted-foreground">{t('settings.serverInFamily')}</p>
+			{:else if savedServer}
+				<Button type="button" variant="link" class="self-start px-0" onclick={resetServer}>
+					{t('settings.serverReset')}
+				</Button>
+			{/if}
+			<p class="text-xs text-muted-foreground">
+				{t('settings.serverHint')}
+				{t('settings.serverSharedNote')}
+				<a href="/docs/api/" target="_blank" rel="noopener" class="underline underline-offset-2">
+					{t('settings.serverDocs')}
 				</a>
 			</p>
 		</form>

@@ -11,11 +11,16 @@
  *
  * /api/family/*: family libraries, synced through the FAMILY_DB D1 database, with photos'
  * images in SHARES (see src/lib/family-sync.ts).
+ *
+ * /api/server: what this server offers. Every /api/* answer may be read from other origins
+ * (CORS), so an app loaded elsewhere can use this server (see src/lib/api-server.ts). The
+ * whole API is described in static/openapi.yaml, with docs at /docs/api/.
  */
 import { handleIconRequest, iconFromCookie, manifestWithIcon } from '../src/lib/app-icon-server.js';
 import { FETCH_HEADERS, handleReviewsRequest } from '../src/lib/review-sources.js';
 import { handleShareRequest, type ShareStore } from '../src/lib/share-page.js';
 import { d1FamilyStore, handleFamilyRequest, type D1Like } from '../src/lib/family-sync.js';
+import { preflight, serverInfo, withCors } from '../src/lib/api-server.js';
 
 interface KV {
 	get(key: string, type: 'text'): Promise<string | null>;
@@ -34,6 +39,8 @@ interface Env {
 	SHARE_LIMITER?: RateLimit;
 	/** Family libraries' shared records (see src/lib/family-sync.ts). */
 	FAMILY_DB?: D1Like;
+	/** Shown by GET /api/server (a [vars] entry in wrangler.jsonc); optional. */
+	SERVER_NAME?: string;
 }
 interface Ctx {
 	waitUntil: (p: Promise<unknown>) => void;
@@ -66,101 +73,119 @@ async function cached(
 	return res;
 }
 
+/** A part of the API this deployment doesn't offer (see GET /api/server). */
+const notSetUp = () =>
+	new Response(JSON.stringify({ error: 'not-set-up' }), {
+		status: 503,
+		headers: { 'content-type': 'application/json' }
+	});
+
 export default {
 	async fetch(req: Request, env: Env, ctx: Ctx): Promise<Response> {
-		const url = new URL(req.url);
-		const path = url.pathname;
-
-		if (path === '/api/reviews') {
-			if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
-			const res = await cached(req, ctx, () =>
-				handleReviewsRequest(url, (u) =>
-					fetch(u, { headers: FETCH_HEADERS, signal: AbortSignal.timeout(10_000) })
-				)
-			);
-			return res!;
-		}
-
-		if (path === '/api/share' || path.startsWith('/api/share/') || path.startsWith('/s/')) {
-			if (!env.SHARES) return new Response('Sharing is not set up', { status: 503 });
-			// Anything but reading uses the day's KV writes: a burst from one address is refused.
-			if (req.method !== 'GET' && req.method !== 'HEAD' && env.SHARE_LIMITER) {
-				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
-				const { success } = await env.SHARE_LIMITER.limit({ key: ip });
-				if (!success)
-					return new Response(JSON.stringify({ error: 'slow-down' }), {
-						status: 429,
-						headers: { 'content-type': 'application/json', 'retry-after': '60' }
-					});
-			}
-			const store = kvStore(env.SHARES);
-			// Covers are named by their content, so the edge may keep them for good. Pages
-			// change when the owner updates them, so they are not kept here.
-			const res = /^\/s\/[A-Za-z0-9]+\/c\//.test(path)
-				? await cached(req, ctx, () => handleShareRequest(req, store))
-				: await handleShareRequest(req, store);
-			return res ?? new Response('Not found', { status: 404 });
-		}
-
-		if (path === '/manifest.webmanifest') {
-			// This phone's chosen icon, if any (cookie set by the app).
-			const hash = iconFromCookie(req.headers.get('cookie'));
-			const res = await env.ASSETS.fetch(req);
-			if (!hash || !res.ok) return res;
-			const manifest = (await res.json()) as Record<string, unknown>;
-			return new Response(JSON.stringify(manifestWithIcon(manifest, hash)), {
-				headers: {
-					'content-type': 'application/manifest+json',
-					'cache-control': 'no-cache',
-					vary: 'Cookie'
-				}
-			});
-		}
-
-		if (path === '/api/icon' || path.startsWith('/api/icon/')) {
-			if (!env.SHARES) return new Response('Icons are not set up', { status: 503 });
-			if (req.method === 'POST' && env.SHARE_LIMITER) {
-				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
-				const { success } = await env.SHARE_LIMITER.limit({ key: `icon:${ip}` });
-				if (!success)
-					return new Response(JSON.stringify({ error: 'slow-down' }), {
-						status: 429,
-						headers: { 'content-type': 'application/json', 'retry-after': '60' }
-					});
-			}
-			const kv = env.SHARES;
-			const res = await handleIconRequest(req, {
-				getBytes: (k) => kv.get(k, 'arrayBuffer'),
-				put: (k, v) => kv.put(k, v)
-			});
-			return res ?? new Response('Not found', { status: 404 });
-		}
-
-		if (path === '/api/family' || path.startsWith('/api/family/')) {
-			if (!env.FAMILY_DB || !env.SHARES)
-				return new Response(JSON.stringify({ error: 'not-set-up' }), {
-					status: 503,
-					headers: { 'content-type': 'application/json' }
-				});
-			if (req.method !== 'GET' && req.method !== 'HEAD' && env.SHARE_LIMITER) {
-				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
-				const { success } = await env.SHARE_LIMITER.limit({ key: `family:${ip}` });
-				if (!success)
-					return new Response(JSON.stringify({ error: 'slow-down' }), {
-						status: 429,
-						headers: { 'content-type': 'application/json', 'retry-after': '60' }
-					});
-			}
-			const kv = env.SHARES;
-			const res = await handleFamilyRequest(req, d1FamilyStore(env.FAMILY_DB), {
-				getBytes: (k) => kv.get(k, 'arrayBuffer'),
-				put: (k, v) => kv.put(k, v)
-			});
-			return res ?? new Response('Not found', { status: 404 });
-		}
-
-		return path.startsWith('/api/')
-			? new Response('Not found', { status: 404 })
-			: env.ASSETS.fetch(req);
+		if (!new URL(req.url).pathname.startsWith('/api/')) return route(req, env, ctx);
+		if (req.method === 'OPTIONS') return preflight();
+		return withCors(await route(req, env, ctx));
 	}
 };
+
+async function route(req: Request, env: Env, ctx: Ctx): Promise<Response> {
+	const url = new URL(req.url);
+	const path = url.pathname;
+
+	if (path === '/api/server') {
+		if (req.method !== 'GET' && req.method !== 'HEAD')
+			return new Response('Method not allowed', { status: 405 });
+		return serverInfo(
+			{ reviews: true, share: !!env.SHARES, family: !!(env.FAMILY_DB && env.SHARES) },
+			env.SERVER_NAME ?? ''
+		);
+	}
+
+	if (path === '/api/reviews') {
+		if (req.method !== 'GET') return new Response('Method not allowed', { status: 405 });
+		const res = await cached(req, ctx, () =>
+			handleReviewsRequest(url, (u) =>
+				fetch(u, { headers: FETCH_HEADERS, signal: AbortSignal.timeout(10_000) })
+			)
+		);
+		return res!;
+	}
+
+	if (path === '/api/share' || path.startsWith('/api/share/') || path.startsWith('/s/')) {
+		if (!env.SHARES) return notSetUp();
+		// Anything but reading uses the day's KV writes: a burst from one address is refused.
+		if (req.method !== 'GET' && req.method !== 'HEAD' && env.SHARE_LIMITER) {
+			const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+			const { success } = await env.SHARE_LIMITER.limit({ key: ip });
+			if (!success)
+				return new Response(JSON.stringify({ error: 'slow-down' }), {
+					status: 429,
+					headers: { 'content-type': 'application/json', 'retry-after': '60' }
+				});
+		}
+		const store = kvStore(env.SHARES);
+		// Covers are named by their content, so the edge may keep them for good. Pages
+		// change when the owner updates them, so they are not kept here.
+		const res = /^\/s\/[A-Za-z0-9]+\/c\//.test(path)
+			? await cached(req, ctx, () => handleShareRequest(req, store))
+			: await handleShareRequest(req, store);
+		return res ?? new Response('Not found', { status: 404 });
+	}
+
+	if (path === '/manifest.webmanifest') {
+		// This phone's chosen icon, if any (cookie set by the app).
+		const hash = iconFromCookie(req.headers.get('cookie'));
+		const res = await env.ASSETS.fetch(req);
+		if (!hash || !res.ok) return res;
+		const manifest = (await res.json()) as Record<string, unknown>;
+		return new Response(JSON.stringify(manifestWithIcon(manifest, hash)), {
+			headers: {
+				'content-type': 'application/manifest+json',
+				'cache-control': 'no-cache',
+				vary: 'Cookie'
+			}
+		});
+	}
+
+	if (path === '/api/icon' || path.startsWith('/api/icon/')) {
+		if (!env.SHARES) return notSetUp();
+		if (req.method === 'POST' && env.SHARE_LIMITER) {
+			const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+			const { success } = await env.SHARE_LIMITER.limit({ key: `icon:${ip}` });
+			if (!success)
+				return new Response(JSON.stringify({ error: 'slow-down' }), {
+					status: 429,
+					headers: { 'content-type': 'application/json', 'retry-after': '60' }
+				});
+		}
+		const kv = env.SHARES;
+		const res = await handleIconRequest(req, {
+			getBytes: (k) => kv.get(k, 'arrayBuffer'),
+			put: (k, v) => kv.put(k, v)
+		});
+		return res ?? new Response('Not found', { status: 404 });
+	}
+
+	if (path === '/api/family' || path.startsWith('/api/family/')) {
+		if (!env.FAMILY_DB || !env.SHARES) return notSetUp();
+		if (req.method !== 'GET' && req.method !== 'HEAD' && env.SHARE_LIMITER) {
+			const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+			const { success } = await env.SHARE_LIMITER.limit({ key: `family:${ip}` });
+			if (!success)
+				return new Response(JSON.stringify({ error: 'slow-down' }), {
+					status: 429,
+					headers: { 'content-type': 'application/json', 'retry-after': '60' }
+				});
+		}
+		const kv = env.SHARES;
+		const res = await handleFamilyRequest(req, d1FamilyStore(env.FAMILY_DB), {
+			getBytes: (k) => kv.get(k, 'arrayBuffer'),
+			put: (k, v) => kv.put(k, v)
+		});
+		return res ?? new Response('Not found', { status: 404 });
+	}
+
+	return path.startsWith('/api/')
+		? new Response('Not found', { status: 404 })
+		: env.ASSETS.fetch(req);
+}

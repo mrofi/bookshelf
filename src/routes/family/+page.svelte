@@ -15,6 +15,7 @@
 		family,
 		FamilyFailed,
 		inviteFromHash,
+		serverFromHash,
 		inviteLink,
 		joinFamily,
 		leaveFamily,
@@ -81,6 +82,8 @@
 
 	/** An invite opened on this phone: `/family#join=<token>`. */
 	let invite = $state<string | null>(null);
+	/** The server the invite link names ('' for the app's own). */
+	let inviteServer = $state('');
 	let link = $state('');
 	let busy = $state<'create' | 'join' | 'rotate' | 'leave' | null>(null);
 	let confirm = $state<'rotate' | 'leave' | { remove: string; name: string } | null>(null);
@@ -91,26 +94,33 @@
 	 * opening (a new version), and the secret is taken out of the address once read.
 	 */
 	const INVITE_KEY = 'bookshelf:pendingInvite';
-	function setInvite(v: string | null) {
+	function setInvite(v: string | null, server = '') {
 		invite = v;
+		inviteServer = v ? server : '';
 		try {
 			if (v) sessionStorage.setItem(INVITE_KEY, v);
 			else sessionStorage.removeItem(INVITE_KEY);
+			if (v && server) sessionStorage.setItem(`${INVITE_KEY}:server`, server);
+			else sessionStorage.removeItem(`${INVITE_KEY}:server`);
 		} catch {
 			// private mode: this page only
 		}
 	}
 	function readInvite() {
 		const fromLink = inviteFromHash(location.hash);
+		const linkServer = serverFromHash(location.hash);
 		// The secret stays out of history once read.
 		if (location.hash) history.replaceState(history.state, '', location.pathname);
 		let kept: string | null = null;
+		let keptServer = '';
 		try {
 			kept = sessionStorage.getItem(INVITE_KEY);
+			keptServer = sessionStorage.getItem(`${INVITE_KEY}:server`) ?? '';
 		} catch {
 			// ignore
 		}
-		if (fromLink || kept) setInvite(fromLink ?? kept);
+		if (fromLink) setInvite(fromLink, linkServer);
+		else if (kept) setInvite(kept, keptServer);
 	}
 
 	onMount(() => {
@@ -151,9 +161,10 @@
 	let invited = $state<{ name: string; records: number } | null>(null);
 	$effect(() => {
 		const i = invite;
+		const server = inviteServer;
 		invited = null;
 		if (i)
-			inviteInfo(i)
+			inviteInfo(i, server)
 				.then((r) => (invite === i ? (invited = r) : null))
 				.catch(() => {});
 	});
@@ -181,7 +192,7 @@
 		if (!invite) return;
 		busy = 'join';
 		try {
-			await joinFamily(invite);
+			await joinFamily(invite, inviteServer);
 			setInvite(null);
 			toast.success(t('family.joined'));
 		} catch (e) {
@@ -283,6 +294,11 @@
 					? t('family.joinBodyOne')
 					: t('family.joinBody', { count: books.value.length })}
 			</p>
+			{#if inviteServer}
+				<p class="text-sm break-all text-muted-foreground">
+					{t('family.joinServer', { server: inviteServer.replace(/^https?:\/\//, '') })}
+				</p>
+			{/if}
 			<div class="flex flex-wrap gap-2">
 				<Button onclick={join} disabled={!!busy}>
 					{busy === 'join' ? t('family.joining') : t('family.join')}

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>API Reference - Bookshelf Server API</title>
+		<meta name="description" content="The API a Bookshelf server implements: reviews, shared collections and family libraries." />
+		<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+		<style>
+			body {
+				margin: 0;
+			}
+			.light-mode {
+				--scalar-color-accent: #8a5a2b;
+			}
+			.dark-mode {
+				--scalar-color-accent: #e0a96d;
+			}
+		</style>
+	</head>
+	<body>
+		<!-- The spec is static/openapi.yaml, served at /openapi.yaml. -->
+		<script
+			id="api-reference"
+			data-url="/openapi.yaml"
+			data-configuration='{"layout":"modern","hideDownloadButton":false,"defaultHttpClient":{"targetKey":"shell","clientKey":"curl"}}'
+		></script>
+		<script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+	</body>
+</html>

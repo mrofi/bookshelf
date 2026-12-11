@@ -1,0 +1,1505 @@
+openapi: 3.0.3
+info:
+  title: Bookshelf Server API
+  version: 1.0.0
+  description: |
+    The server side of **Bookshelf**, the offline-first book-cataloguing PWA.
+
+    The app keeps the whole library on the phone and works without a server. A server adds
+    four optional things:
+
+    | Part | Endpoints | What it is for |
+    |---|---|---|
+    | **Server info** | `GET /api/server` | Tells the app what this server is and which parts it offers. **Required.** |
+    | **Reviews** | `GET /api/reviews` | Reads review sites the browser may not read (CORS) and returns ratings and short excerpts. |
+    | **Shared collections** | `/api/share/*`, `/s/{id}` | Publishes a read-only web page of a collection. |
+    | **Family library** | `/api/family/*` | Syncs one library between several phones (a change feed, last change wins). |
+
+    The reference server is the Cloudflare Worker in `worker/index.ts` (with the logic in
+    `src/lib/family-sync.ts`, `src/lib/share-page.ts`, `src/lib/review-sources.ts` and
+    `src/lib/api-server.ts`). This document is the contract: any server that answers it can be
+    used by the app.
+
+    ## Bring your own server
+
+    1. Implement `GET /api/server` and any of the other parts. A part you don't offer should
+       answer `503` with `{"error":"not-set-up"}` (or `404`), and be `false` in
+       `features`.
+    2. Serve the API over **HTTPS** (browsers block `http://` from an `https://` page;
+       `http://localhost` is allowed for testing).
+    3. Answer **CORS** for every `/api/*` path, because the app is usually loaded from a
+       different origin than your server:
+
+       ```http
+       Access-Control-Allow-Origin: *
+       Access-Control-Allow-Methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS
+       Access-Control-Allow-Headers: authorization, content-type
+       Access-Control-Expose-Headers: retry-after
+       ```
+
+       and answer `OPTIONS` preflights with `204` and the same headers. Authorization is always
+       a bearer token, never a cookie, so `*` is safe.
+    4. In the app, open **Settings → Server**, enter your server's address (for example
+       `https://books.example.com`; the app adds `/api/...` itself), press **Test**, then
+       **Save**. The address is kept on that device only.
+
+    Family invite links carry the server's address (`/family#join=<invite>&server=<url>`), so
+    phones that join a family use the family's server automatically. Shared collections remember
+    the server that made them: changing the server later doesn't break pages already shared.
+
+    The phone's home-screen icon (`/api/icon`) and `/manifest.webmanifest` always stay on the
+    origin the app was loaded from; they are not part of this contract.
+
+    ## Conventions
+
+    - **JSON** bodies are UTF-8, `Content-Type: application/json`.
+    - **Errors** are JSON: `{"error": "<code>"}` (shared collections add `"detail"`, a readable
+      message). The app reacts to the codes listed with each operation; anything else is
+      shown as a generic failure.
+    - **Times** are milliseconds since the Unix epoch (UTC), as numbers.
+    - **IDs** made by the server use the alphabet
+      `abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789` (no look-alike
+      characters). The app only checks them against the patterns given here.
+    - **Secrets** (share tokens, invite secrets, member keys) must be random (at least 32
+      characters from that alphabet) and stored **hashed** (the reference server keeps the
+      lowercase hex SHA-256). Compare hashes, never the plain secret.
+    - **Rate limits**: answer `429` with `{"error":"slow-down"}` and a `Retry-After` header
+      (seconds) when a client sends too much. `{"error":"daily-limit"}` (`429`) means the
+      server's storage quota for the day is used up; the app tells the user to try tomorrow.
+      `{"error":"busy"}` (`429`) asks for a retry in about a second.
+
+    ## Versioning
+
+    `info.version` is the API version. `GET /api/server` returns it as `apiVersion`; the app
+    accepts any server with the same **major** version. New optional fields and endpoints
+    raise the minor version.
+  contact:
+    name: Bookshelf
+    url: https://github.com/mrofi/bookshelf
+  license:
+    name: Same as the Bookshelf source
+    url: https://github.com/mrofi/bookshelf
+servers:
+  - url: https://{host}
+    description: Your server
+    variables:
+      host:
+        default: books.example.com
+  - url: http://localhost:5173
+    description: The app's dev server (`pnpm dev`; data kept in memory)
+  - url: http://localhost:8787
+    description: The Worker under `wrangler dev`
+tags:
+  - name: Server
+    description: What a server is and offers. Every server implements this.
+  - name: Reviews
+    description: |
+      Ratings and short excerpts from review sites (Goodreads, BookTrust, Common Sense Media),
+      which browsers may not read directly. Answers can be cached for a week.
+  - name: Shared collections
+    description: |
+      A view-only web page of a collection that anyone with the link can open.
+
+      Sharing takes two steps, so no single request does much work and a share cut short can
+      be finished later:
+
+      1. `POST /api/share` (or `PUT /api/share/{id}` to replace it) with the page's text. For
+         each cover the app sends either an `https` address or the `coverHash` of an image it
+         will upload. The answer lists the hashes the server doesn't have yet (`missing`).
+      2. `POST /api/share/{id}/covers` with up to 12 of those images per request.
+
+      The page is served at `/s/{id}`; covers not uploaded yet show a placeholder. Anything but
+      reading needs the share's secret `token` (returned once, by creation) as a bearer token.
+  - name: Family library
+    description: |
+      Several phones keep the same library. Each phone keeps everything offline; when online it
+      **pushes** the records it changed and **pulls** everything changed since it last asked
+      (a change feed ordered by a per-family sequence number).
+
+      **Records** are whole objects (`kind`, `id`, `data` as JSON text, `updatedAt`). The server
+      keeps one record per (`kind`, `id`) and replaces it only with one whose `updatedAt` is
+      **greater** ("last change wins"). Every stored change gets the family's next sequence
+      number (`seq`). Deletions are records too (their `data` has a `deletedAt`). The server
+      treats `data` as opaque JSON, except for `person` records (see `POST /api/family/push`).
+
+      **Photos' images** travel separately (`/api/family/blobs/{photoId}`), once each: a photo id's
+      images never change.
+
+      **Tokens.** A family has an **invite** (`<familyId>.<secret>`, carried by the invite
+      link) and each phone has its own **member token** (`<familyId>.<memberId>~<key>`). Send
+      either as `Authorization: Bearer <token>`. The invite can only look at the family and
+      join it; everything else needs a member token.
+
+      **Roles** (per phone):
+
+      | Role | May |
+      |---|---|
+      | `owner` | everything; can't be demoted or removed by others |
+      | `manager` | everything except changing or removing the owner |
+      | `member` | the library, and only their own person: can't add or remove people, can't see or change the invite, can't manage phones |
+
+      **Sync loop** (what the app does): on start, on returning to the app, a few seconds after an
+      edit and every minute while open: push pending records (up to 200 per request), upload any
+      new photo blobs, then `GET /api/family/changes?since=<last>` until `more` is `false`, and
+      keep `last` for next time.
+security: []
+paths:
+  /api/server:
+    get:
+      tags: [Server]
+      operationId: getServerInfo
+      summary: What this server offers
+      description: |
+        Called by **Settings → Server → Test/Save** before the app starts using an address. The
+        app accepts the server when `apiVersion` has the same major version as its own and
+        `features` is present.
+      responses:
+        '200':
+          description: The server's description.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ServerInfo' }
+              example:
+                name: My books
+                apiVersion: 1.0.0
+                features: { reviews: true, share: true, family: true }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+  /api/reviews:
+    get:
+      tags: [Reviews]
+      operationId: getReviews
+      summary: Reviews of a book from review sites
+      description: |
+        Looks the book up on each review site the server knows and returns what it found. Each
+        value is trimmed to 200 characters. A server that knows no sites may answer
+        `{"reviews": []}`.
+
+        The reference server answers with `Cache-Control: public, max-age=604800` and caches
+        answers at the edge for a week, keyed by the full URL.
+      parameters:
+        - name: title
+          in: query
+          required: true
+          description: The book's title.
+          schema: { type: string, maxLength: 200 }
+          example: The Very Hungry Caterpillar
+        - name: author
+          in: query
+          description: The first author.
+          schema: { type: string, maxLength: 200 }
+          example: Eric Carle
+        - name: isbn
+          in: query
+          description: ISBN-13 (anything but digits and `X` is ignored).
+          schema: { type: string }
+          example: '9780399226908'
+        - name: v
+          in: query
+          description: |
+            Bumped by the app when the answer's shape changes, so cached answers renew. Ignored
+            by the server.
+          schema: { type: string }
+          example: '2'
+      responses:
+        '200':
+          description: The reviews found (possibly none).
+          headers:
+            Cache-Control:
+              schema: { type: string }
+              example: public, max-age=604800
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [reviews]
+                properties:
+                  reviews:
+                    type: array
+                    items: { $ref: '#/components/schemas/SourceReview' }
+              example:
+                reviews:
+                  - source: goodreads
+                    site: Goodreads
+                    url: https://www.goodreads.com/book/show/4948.The_Very_Hungry_Caterpillar
+                    title: The Very Hungry Caterpillar
+                    rating: null
+                    userRating: 4.3
+                    userRatingCount: 512340
+                    age: ''
+                    verdict: ''
+                    excerpt: ''
+                  - source: commonsense
+                    site: Common Sense Media
+                    url: https://www.commonsensemedia.org/book-reviews/the-very-hungry-caterpillar
+                    title: The Very Hungry Caterpillar
+                    rating: 5
+                    userRating: 4.6
+                    userRatingCount: 23
+                    age: '2+'
+                    verdict: Classic picture book about growth and change.
+                    excerpt: Parents need to know that this beloved picture book follows a caterpillar as it eats its way through the week.
+        '400':
+          description: No title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: title is required }
+        '405': { $ref: '#/components/responses/MethodNotAllowed' }
+
+  /api/share:
+    post:
+      tags: [Shared collections]
+      operationId: createShare
+      summary: Publish a collection
+      description: |
+        Stores the page and returns its id, its address and the secret token that allows
+        changing or removing it. The token is shown **only here**: store only its hash.
+
+        `missing` lists the `coverHash` values of the books; upload them with
+        `POST /api/share/{id}/covers`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareInput' }
+            example:
+              name: Kids' bedtime books
+              locale: en
+              books:
+                - title: The Very Hungry Caterpillar
+                  authors: [Eric Carle]
+                  publisher: Philomel
+                  year: '1969'
+                  pages: 26
+                  isbn: '9780399226908'
+                  coverHash: 3f0a9c1d2e4b5a6978b0c1d2e3f4a5b6
+                - title: Where the Wild Things Are
+                  authors: [Maurice Sendak]
+                  coverUrl: https://covers.openlibrary.org/b/isbn/9780060254926-M.jpg
+              totals:
+                - { name: Rating, kind: average, value: 4.5 }
+      responses:
+        '201':
+          description: Published.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ShareSaved'
+                  - type: object
+                    required: [token]
+                    properties:
+                      token:
+                        type: string
+                        description: The secret for changing or removing the page. Returned only once.
+                        example: Qm4pZr8sTn2vWx6yA3bC5dE7fG9hJkLm
+              example:
+                id: k3Rt9sWq2B
+                token: Qm4pZr8sTn2vWx6yA3bC5dE7fG9hJkLm
+                url: https://books.example.com/s/k3Rt9sWq2B
+                updatedAt: 1765440000000
+                missing: [3f0a9c1d2e4b5a6978b0c1d2e3f4a5b6]
+        '400': { $ref: '#/components/responses/ShareInvalid' }
+        '405': { $ref: '#/components/responses/ShareMethodNotAllowed' }
+        '413': { $ref: '#/components/responses/ShareTooLarge' }
+        '429': { $ref: '#/components/responses/ShareLimited' }
+        '503': { $ref: '#/components/responses/NotSetUp' }
+
+  /api/share/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+    put:
+      tags: [Shared collections]
+      operationId: replaceShare
+      summary: Replace a shared page
+      description: |
+        Replaces the page's text (same body as creation) and keeps its id and address.
+        Uploaded covers no longer on the page are deleted; `missing` lists the covers on the
+        page that the server doesn't have.
+      security: [{ shareToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ShareInput' }
+            example:
+              name: Kids' bedtime books
+              locale: id
+              books:
+                - title: The Very Hungry Caterpillar
+                  authors: [Eric Carle]
+                  coverHash: 3f0a9c1d2e4b5a6978b0c1d2e3f4a5b6
+                - title: Goodnight Moon
+                  authors: [Margaret Wise Brown]
+                  coverHash: 9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e
+                  reading: finished
+      responses:
+        '200':
+          description: Replaced.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ShareSaved' }
+              example:
+                id: k3Rt9sWq2B
+                url: https://books.example.com/s/k3Rt9sWq2B
+                updatedAt: 1765526400000
+                missing: [9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e]
+        '400': { $ref: '#/components/responses/ShareInvalid' }
+        '403': { $ref: '#/components/responses/ShareForbidden' }
+        '404': { $ref: '#/components/responses/ShareNotFound' }
+        '413': { $ref: '#/components/responses/ShareTooLarge' }
+        '429': { $ref: '#/components/responses/ShareLimited' }
+    delete:
+      tags: [Shared collections]
+      operationId: deleteShare
+      summary: Stop sharing
+      description: Deletes the page and its covers. The link stops working.
+      security: [{ shareToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/ShareForbidden' }
+        '404':
+          description: |
+            Already gone. The app treats this as success and forgets the share.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: not-found }
+        '429': { $ref: '#/components/responses/ShareLimited' }
+
+  /api/share/{id}/covers:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+    post:
+      tags: [Shared collections]
+      operationId: uploadShareCovers
+      summary: Upload covers
+      description: |
+        Up to **12** covers per request, as base64, each named by its `coverHash`: the first
+        32 lowercase hex characters of the SHA-256 of the image's bytes. The server checks
+        every cover: JPEG, PNG or WebP (by its first bytes), at most 150,000 bytes, its hash
+        matches its name, and the page uses it. Any failure rejects the whole request.
+      security: [{ shareToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [covers]
+              properties:
+                covers:
+                  type: object
+                  description: '`coverHash` → base64 image (a `data:` URL prefix is allowed).'
+                  maxProperties: 12
+                  additionalProperties: { type: string, format: byte }
+            example:
+              covers:
+                3f0a9c1d2e4b5a6978b0c1d2e3f4a5b6: /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgK
+      responses:
+        '200':
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [stored]
+                properties:
+                  stored: { type: integer, description: 'How many covers were stored.' }
+              example: { stored: 1 }
+        '400': { $ref: '#/components/responses/ShareInvalid' }
+        '403': { $ref: '#/components/responses/ShareForbidden' }
+        '404': { $ref: '#/components/responses/ShareNotFound' }
+        '413': { $ref: '#/components/responses/ShareTooLarge' }
+        '429': { $ref: '#/components/responses/ShareLimited' }
+
+  /s/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+    get:
+      tags: [Shared collections]
+      operationId: viewSharePage
+      summary: The shared page (HTML)
+      description: |
+        The view-only page people open from the link. It is not called by the app, so its look
+        is up to the server. The reference server renders it without scripts, in English or
+        Indonesian, in the owner's colours, with a grid and a table view, and sends:
+        `Content-Security-Policy: default-src 'none'; img-src 'self' https:; style-src 'unsafe-inline'`,
+        `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer`, `Cache-Control: public, max-age=60`.
+
+        Not under `/api/`, so no CORS is needed.
+      parameters:
+        - name: view
+          in: query
+          schema: { type: string, enum: [grid, table], default: grid }
+        - name: lang
+          in: query
+          description: Page language; otherwise from `Accept-Language`, then the share's `locale`.
+          schema: { type: string, enum: [en, id] }
+      responses:
+        '200':
+          description: The page.
+          content:
+            text/html:
+              schema: { type: string }
+              example: '<!doctype html><html lang="en"><head><title>Kids'' bedtime books</title>…</head><body><h1>Kids'' bedtime books</h1><p>2 books</p>…</body></html>'
+        '404':
+          description: No such page (an HTML "not found" page).
+          content:
+            text/html:
+              schema: { type: string }
+              example: '<!doctype html><html><head><title>Not found</title>…</head><body><h1>This page isn’t shared (any more)</h1>…</body></html>'
+
+  /s/{id}/c/{hash}:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+      - name: hash
+        in: path
+        required: true
+        description: The cover's `coverHash`.
+        schema: { type: string, pattern: '^[0-9a-f]{32}$' }
+    get:
+      tags: [Shared collections]
+      operationId: getShareCover
+      summary: A shared page's uploaded cover
+      description: |
+        The image bytes, with their type. Named by content, so they can be cached forever
+        (`Cache-Control: public, max-age=31536000, immutable`).
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+              example: (binary JPEG bytes, FF D8 FF …)
+            image/png:
+              schema: { type: string, format: binary }
+              example: (binary PNG bytes, 89 50 4E 47 …)
+            image/webp:
+              schema: { type: string, format: binary }
+              example: (binary WebP bytes, RIFF … WEBP …)
+        '404':
+          description: Not uploaded (yet).
+          content:
+            text/plain:
+              schema: { type: string }
+              example: Not found
+
+  /api/family:
+    post:
+      tags: [Family library]
+      operationId: createFamily
+      summary: Start a family
+      description: |
+        Creates a family, its invite and the caller's phone as its **owner**. No authorization.
+        The name is trimmed, whitespace collapsed, and cut to 60 characters; a missing or
+        unreadable body means no name.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 60, example: The Rahmans' books }
+            example: { name: The Rahmans' books }
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, invite]
+                properties:
+                  token: { $ref: '#/components/schemas/MemberToken' }
+                  invite: { $ref: '#/components/schemas/InviteToken' }
+              example:
+                token: Hb7kPq2mXr4z.Tn3vWx6yA9~Qm4pZr8sTn2vWx6yA3bC5dE7fG9hJkLm
+                invite: Hb7kPq2mXr4z.Zr8sTn2vWx6yA3bC5dE7fG9hJkLmQm4p
+        '429': { $ref: '#/components/responses/FamilyLimited' }
+        '503': { $ref: '#/components/responses/FamilyUnavailable' }
+    get:
+      tags: [Family library]
+      operationId: getFamily
+      summary: The family (invite or member)
+      description: |
+        With the **invite**: the family's name, creation time and how many records it holds,
+        shown before joining (`InviteFamilyInfo`).
+
+        With a **member token**: the family, this phone (`me`), all phones and which people
+        have a PIN (`FamilyInfo`). The app asks this on every sync to learn role changes.
+        Also notes when the phone was last seen (at most one write a day per phone).
+      security: [{ familyToken: [] }]
+      responses:
+        '200':
+          description: The family.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/FamilyInfo'
+                  - $ref: '#/components/schemas/InviteFamilyInfo'
+              examples:
+                member:
+                  summary: With a member token
+                  value:
+                    name: The Rahmans' books
+                    createdAt: 1765353600000
+                    me:
+                      id: Tn3vWx6yA9
+                      role: owner
+                      personId: p_ayah
+                      createdAt: 1765353600000
+                      seenAt: 1765440000000
+                    members:
+                      - id: Tn3vWx6yA9
+                        role: owner
+                        personId: p_ayah
+                        createdAt: 1765353600000
+                        seenAt: 1765440000000
+                      - id: Rk8mPq2sZd
+                        role: member
+                        personId: p_adik
+                        createdAt: 1765360000000
+                        seenAt: 1765430000000
+                    hasOwner: true
+                    pins: [p_ayah]
+                invite:
+                  summary: With the invite
+                  value:
+                    name: The Rahmans' books
+                    createdAt: 1765353600000
+                    records: 412
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '503': { $ref: '#/components/responses/FamilyUnavailable' }
+
+  /api/family/join:
+    post:
+      tags: [Family library]
+      operationId: joinFamily
+      summary: Join with the invite
+      description: |
+        Adds a phone to the family as a **member** and returns its own token. The invite stays
+        valid for more phones until it is changed (`POST /api/family/rotate`).
+
+        The body (optional, up to 1,000 bytes) may name the person who uses this phone; an
+        invalid one is ignored.
+      security: [{ inviteToken: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                personId: { $ref: '#/components/schemas/RecordId' }
+            example: { personId: p_adik }
+      responses:
+        '201':
+          description: Joined.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token]
+                properties:
+                  token: { $ref: '#/components/schemas/MemberToken' }
+              example:
+                token: Hb7kPq2mXr4z.Rk8mPq2sZd~Lm9nBv4cXz7aSd2fGh5jKq8wEr3tYu6i
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '503': { $ref: '#/components/responses/FamilyUnavailable' }
+
+  /api/family/changes:
+    get:
+      tags: [Family library]
+      operationId: getFamilyChanges
+      summary: Records changed since a point (pull)
+      description: |
+        The records whose `seq` is greater than `since`, in `seq` order, at most **300** per
+        page. Keep calling with `since=last` while `more` is `true`. When nothing changed,
+        `records` is empty and `last` equals `since`.
+      security: [{ memberToken: [] }]
+      parameters:
+        - name: since
+          in: query
+          description: The `last` of the previous page; 0 (or missing) for everything.
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        '200':
+          description: One page of changes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [records, last, more]
+                properties:
+                  records:
+                    type: array
+                    maxItems: 300
+                    items: { $ref: '#/components/schemas/StoredRecord' }
+                  last:
+                    type: integer
+                    description: The `seq` of the last record, or `since` if none.
+                  more:
+                    type: boolean
+                    description: More changes are waiting; ask again with `since=last`.
+              example:
+                records:
+                  - kind: book
+                    id: b_8f2kq
+                    data: '{"id":"b_8f2kq","title":"Laskar Pelangi","authors":["Andrea Hirata"],"updatedAt":1765440000000}'
+                    updatedAt: 1765440000000
+                    seq: 1042
+                last: 1042
+                more: false
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '503': { $ref: '#/components/responses/FamilyUnavailable' }
+
+  /api/family/push:
+    post:
+      tags: [Family library]
+      operationId: pushFamilyRecords
+      summary: Send changed records (push)
+      description: |
+        Stores each record unless the stored one has the same or a later `updatedAt`. Each
+        stored record gets the family's next `seq`. `applied` counts the records stored.
+
+        **Members' limits.** For a phone with the `member` role, a `person` record is refused
+        unless it is the phone's own person (`id` equals the phone's `personId`) and its data has
+        no `deletedAt` (or `deletedAt: null`). Refused records are listed in `rejected`, and
+        `restore` carries the family's stored version of those people so the phone can put
+        them back. Owners and managers may send everything.
+
+        Checks (any failure rejects the whole request with `400`):
+
+        - at most **200** records and **1,500,000** bytes per request;
+        - `kind` is one of the record kinds; `id` matches `^[A-Za-z0-9_-]{1,100}$`;
+        - `data` is a string of valid JSON, at most **200,000** characters;
+        - `updatedAt` is a finite number ≥ 0.
+      security: [{ memberToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [records]
+              properties:
+                records:
+                  type: array
+                  maxItems: 200
+                  items: { $ref: '#/components/schemas/SyncRecord' }
+            example:
+              records:
+                - kind: book
+                  id: b_8f2kq
+                  data: '{"id":"b_8f2kq","title":"Laskar Pelangi","authors":["Andrea Hirata"],"updatedAt":1765440000000}'
+                  updatedAt: 1765440000000
+                - kind: labelValue
+                  id: lv_3k9
+                  data: '{"id":"lv_3k9","bookId":"b_8f2kq","labelId":"l_shelf","value":"Living room","deletedAt":1765440100000,"updatedAt":1765440100000}'
+                  updatedAt: 1765440100000
+      responses:
+        '200':
+          description: Stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [applied, rejected, restore]
+                properties:
+                  applied:
+                    { type: integer, description: 'Records stored (newer than what was kept).' }
+                  rejected:
+                    type: array
+                    description: Records this phone may not send (members only).
+                    items:
+                      type: object
+                      required: [kind, id]
+                      properties:
+                        kind: { $ref: '#/components/schemas/RecordKind' }
+                        id: { $ref: '#/components/schemas/RecordId' }
+                  restore:
+                    type: array
+                    description: The family's stored version of the rejected people.
+                    items: { $ref: '#/components/schemas/StoredRecord' }
+              example: { applied: 2, rejected: [], restore: [] }
+        '400':
+          description: |
+            A record can't be used: `records must be a list`, `too many records`, `bad kind`,
+            `bad id`, `bad data`, `bad updatedAt`, or `not JSON`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad kind }
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '413': { $ref: '#/components/responses/FamilyTooLarge' }
+        '429': { $ref: '#/components/responses/FamilyLimited' }
+        '503': { $ref: '#/components/responses/FamilyUnavailable' }
+
+  /api/family/blobs/{photoId}:
+    parameters:
+      - name: photoId
+        in: path
+        required: true
+        description: The `photo` record's id.
+        schema: { $ref: '#/components/schemas/RecordId' }
+    put:
+      tags: [Family library]
+      operationId: putFamilyBlob
+      summary: Upload a photo's images
+      description: |
+        Both sizes of one photo in one body (one write per photo), packed as:
+
+        ```
+        [4 bytes: header length N, big-endian uint32]
+        [N bytes: header, UTF-8 JSON {"t": thumbType, "f": fullType, "n": thumbBytes}]
+        [n bytes: the thumbnail]
+        [the rest: the full image]
+        ```
+
+        `t` and `f` are image MIME types (`image/jpeg` if missing). The server checks that the
+        body unpacks (N ≤ 1000, the header is JSON, `n` fits) and is at most **4,000,000**
+        bytes, then stores it as is. Uploading the same photo again replaces it.
+      security: [{ memberToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+            example: '(binary) 00 00 00 2C {"t":"image/jpeg","f":"image/jpeg","n":18234} FF D8 FF E0 … FF D8 FF E0 …'
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400':
+          description: Not a packed photo.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad photo }
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '413': { $ref: '#/components/responses/FamilyTooLarge' }
+        '429': { $ref: '#/components/responses/FamilyLimited' }
+    get:
+      tags: [Family library]
+      operationId: getFamilyBlob
+      summary: Download a photo's images
+      description: |
+        The packed images exactly as uploaded. A photo id's images never change:
+        `Cache-Control: private, max-age=31536000, immutable`.
+      security: [{ memberToken: [] }]
+      responses:
+        '200':
+          description: The packed images.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+              example: '(binary) 00 00 00 2C {"t":"image/jpeg","f":"image/jpeg","n":18234} FF D8 FF E0 … FF D8 FF E0 …'
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '404': { $ref: '#/components/responses/FamilyNotFound' }
+
+  /api/family/name:
+    put:
+      tags: [Family library]
+      operationId: renameFamily
+      summary: Rename the family
+      description: Owner or manager. Cleaned like on creation; returns the name kept.
+      security: [{ memberToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 60 }
+            example: { name: Rumah Baca Rahman }
+      responses:
+        '200':
+          description: Renamed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [name]
+                properties:
+                  name: { type: string }
+              example: { name: Rumah Baca Rahman }
+        '403': { $ref: '#/components/responses/FamilyNotAllowed' }
+
+  /api/family/me:
+    put:
+      tags: [Family library]
+      operationId: setFamilyMe
+      summary: Say who uses this phone
+      description: |
+        Sets the person (`person` record id) who uses this phone.
+
+        - **With `pin`** (and a person other than the phone's current one): this phone becomes
+          that person, if the PIN is right, and takes the **highest role** among that person's
+          other phones (so an owner's second phone is an owner too). Wrong PINs count; after
+          **5** wrong tries the PIN is locked for **15 minutes**.
+        - **Without `pin`**: owners and managers may choose anyone. A member chooses once: they
+          may change only if their current person was deleted, and may not choose a person
+          another phone is using.
+      security: [{ memberToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [personId]
+              properties:
+                personId: { $ref: '#/components/schemas/RecordId' }
+                pin: { $ref: '#/components/schemas/Pin' }
+            examples:
+              choose:
+                summary: Choose who uses this phone
+                value: { personId: p_adik }
+              withPin:
+                summary: Become a person with their PIN
+                value: { personId: p_ayah, pin: '2468' }
+      responses:
+        '200':
+          description: Done. `role` is returned when a PIN was used.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok]
+                properties:
+                  ok: { type: boolean, enum: [true] }
+                  role: { $ref: '#/components/schemas/Role' }
+              examples:
+                chosen:
+                  summary: Without a PIN
+                  value: { ok: true }
+                withPin:
+                  summary: With a PIN (the role taken over)
+                  value: { ok: true, role: owner }
+        '400':
+          description: '`bad person` or `not JSON`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad person }
+        '403':
+          description: '`wrong-pin`, `pin-locked` (the 5th wrong try), `not-allowed`, or `forbidden`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: wrong-pin }
+        '404':
+          description: '`no-pin`: the person has no PIN, or was deleted.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: no-pin }
+        '409':
+          description: '`taken`: another phone is that person.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: taken }
+        '429':
+          description: '`pin-locked`: too many wrong tries; wait 15 minutes.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: pin-locked }
+
+  /api/family/pin:
+    put:
+      tags: [Family library]
+      operationId: setFamilyPin
+      summary: Set or remove a person's PIN
+      description: |
+        The person's own phones, or an owner or manager. `pin: null` removes it. Store only a
+        slow, salted hash (the reference server uses PBKDF2-SHA-256, 100,000 iterations, a
+        random 16-character salt).
+      security: [{ memberToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [personId, pin]
+              properties:
+                personId: { $ref: '#/components/schemas/RecordId' }
+                pin:
+                  type: string
+                  pattern: '^\d{4,8}$'
+                  nullable: true
+                  description: The new PIN (4 to 8 digits), or null to remove it.
+            examples:
+              set:
+                summary: Set a PIN
+                value: { personId: p_ayah, pin: '2468' }
+              remove:
+                summary: Remove it
+                value: { personId: p_ayah, pin: null }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400':
+          description: '`bad person` or `bad pin`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad pin }
+        '403': { $ref: '#/components/responses/FamilyNotAllowed' }
+
+  /api/family/claim:
+    post:
+      tags: [Family library]
+      operationId: claimFamily
+      summary: Become the owner of a family that has none
+      description: 'For families made before roles existed (`hasOwner: false`).'
+      security: [{ memberToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/FamilyForbidden' }
+        '409':
+          description: '`has-owner`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: has-owner }
+
+  /api/family/invite:
+    get:
+      tags: [Family library]
+      operationId: getFamilyInvite
+      summary: The current invite
+      description: |
+        Owner or manager. The server must therefore keep the invite's secret readable (as well
+        as its hash), so the link can be shown again.
+      security: [{ memberToken: [] }]
+      responses:
+        '200':
+          description: The invite.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invite]
+                properties:
+                  invite: { $ref: '#/components/schemas/InviteToken' }
+              example: { invite: Hb7kPq2mXr4z.Zr8sTn2vWx6yA3bC5dE7fG9hJkLmQm4p }
+        '403': { $ref: '#/components/responses/FamilyNotAllowed' }
+        '404':
+          description: '`no-invite`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: no-invite }
+
+  /api/family/rotate:
+    post:
+      tags: [Family library]
+      operationId: rotateFamilyInvite
+      summary: Change the invite
+      description: Owner or manager. Old invite links stop joining; phones already in keep their tokens.
+      security: [{ memberToken: [] }]
+      responses:
+        '200':
+          description: The new invite.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [invite]
+                properties:
+                  invite: { $ref: '#/components/schemas/InviteToken' }
+              example: { invite: Hb7kPq2mXr4z.Wd5eF7gH9jK2mN4pQ6rS8tU3vX5yZ7aB }
+        '403': { $ref: '#/components/responses/FamilyNotAllowed' }
+
+  /api/family/members/{memberId}:
+    parameters:
+      - name: memberId
+        in: path
+        required: true
+        schema: { type: string, pattern: '^[A-Za-z0-9]{6,20}$' }
+    patch:
+      tags: [Family library]
+      operationId: setFamilyMemberRole
+      summary: Change a phone's role
+      description: Owner or manager; the owner's phones can't be changed.
+      security: [{ memberToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { type: string, enum: [manager, member] }
+            example: { role: manager }
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '400':
+          description: '`bad role`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad role }
+        '403': { $ref: '#/components/responses/FamilyNotAllowed' }
+        '404': { $ref: '#/components/responses/FamilyNotFound' }
+    delete:
+      tags: [Family library]
+      operationId: removeFamilyMember
+      summary: Remove a phone (or leave)
+      description: |
+        An owner or manager may remove any phone but the owner's; any phone may remove itself
+        (leaving). The removed phone's token stops working at once.
+      security: [{ memberToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/FamilyNotAllowed' }
+        '404': { $ref: '#/components/responses/FamilyNotFound' }
+
+components:
+  securitySchemes:
+    shareToken:
+      type: http
+      scheme: bearer
+      description: The `token` returned when the page was created.
+    memberToken:
+      type: http
+      scheme: bearer
+      bearerFormat: '<familyId>.<memberId>~<key>'
+      description: |
+        A phone's own token, from `POST /api/family` or `POST /api/family/join`.
+        `familyId` matches `[A-Za-z0-9]{6,40}`, `memberId` `[A-Za-z0-9]{6,20}`, `key`
+        `[A-Za-z0-9]{16,64}`. Refused (`403 forbidden`) once the phone was removed.
+    inviteToken:
+      type: http
+      scheme: bearer
+      bearerFormat: '<familyId>.<secret>'
+      description: The family's invite, from the invite link.
+    familyToken:
+      type: http
+      scheme: bearer
+      description: Either a member token or the invite.
+
+  parameters:
+    ShareId:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, pattern: '^[A-Za-z0-9]{6,32}$' }
+      example: k3Rt9sWq2B
+
+  responses:
+    Ok:
+      description: Done.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok]
+            properties:
+              ok: { type: boolean, enum: [true] }
+          example: { ok: true }
+    MethodNotAllowed:
+      description: Wrong method.
+      content:
+        text/plain:
+          schema: { type: string }
+          example: Method not allowed
+    ShareMethodNotAllowed:
+      description: Wrong method.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShareError' }
+          example: { error: method }
+    NotSetUp:
+      description: This part of the API isn't offered by this server.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: not-set-up }
+    ShareInvalid:
+      description: |
+        The body can't be used (`error: invalid`; `detail` says why, e.g. "the collection needs
+        a name", "at most 12 covers at a time", "a cover does not match its name").
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShareError' }
+          example: { error: invalid, detail: the collection needs a name }
+    ShareForbidden:
+      description: Missing or wrong token.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShareError' }
+          example: { error: forbidden }
+    ShareNotFound:
+      description: No such page.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShareError' }
+          example: { error: not-found }
+    ShareTooLarge:
+      description: The body is over 12,000,000 bytes.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShareError' }
+          example: { error: invalid, detail: too large }
+    ShareLimited:
+      description: |
+        `slow-down` (too many changes from this address; see `Retry-After`; the app waits
+        20 s and retries up to 4 times), `busy` (retry in about a second), or `daily-limit`
+        (storage quota used up for the day).
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ShareError' }
+          example: { error: slow-down }
+    FamilyForbidden:
+      description: Missing, wrong or removed token, or the invite used where a member token is needed.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: forbidden }
+    FamilyNotAllowed:
+      description: "`not-allowed`: this phone's role may not do this (or `forbidden`, as above)."
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: not-allowed }
+    FamilyNotFound:
+      description: '`not-found`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: not-found }
+    FamilyTooLarge:
+      description: '`too large`.'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: too large }
+    FamilyLimited:
+      description: '`slow-down` (see `Retry-After`) or `daily-limit` (storage quota used up for the day).'
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: daily-limit }
+    FamilyUnavailable:
+      description: '`not-set-up` (no family library on this server) or `storage` (storage failed; retry later).'
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: storage }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: A code the app reacts to (see each operation).
+    ShareError:
+      allOf:
+        - $ref: '#/components/schemas/Error'
+        - type: object
+          properties:
+            detail: { type: string, description: 'A readable explanation.' }
+
+    ServerInfo:
+      type: object
+      required: [apiVersion, features]
+      properties:
+        name:
+          type: string
+          description: Shown in Settings when the server is tested. May be empty.
+        apiVersion:
+          type: string
+          description: The version of this API the server implements (semver).
+          example: 1.0.0
+        features:
+          type: object
+          required: [reviews, share, family]
+          properties:
+            reviews: { type: boolean, description: '`GET /api/reviews` is offered.' }
+            share: { type: boolean, description: 'Shared collections are offered.' }
+            family: { type: boolean, description: 'Family libraries are offered.' }
+
+    SourceReview:
+      type: object
+      required:
+        [source, site, url, title, rating, userRating, userRatingCount, age, verdict, excerpt]
+      properties:
+        source:
+          type: string
+          description: Which site. The app knows these; others are shown by `site`.
+          enum: [goodreads, booktrust, commonsense]
+        site: { type: string, example: Common Sense Media }
+        url: { type: string, format: uri, description: 'The review page.' }
+        title: { type: string, description: "The book's title as the site names it." }
+        rating:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 5
+          description: The site's own rating, out of 5.
+        userRating:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 5
+          description: Readers' (or parents') average, out of 5.
+        userRatingCount: { type: integer, nullable: true }
+        age:
+          {
+            type: string,
+            description: 'Suggested reader age as the site gives it ("3+", "1 to 5"), or empty.'
+          }
+        verdict: { type: string, description: 'A one-line verdict, or empty.' }
+        excerpt:
+          {
+            type: string,
+            maxLength: 420,
+            description: 'The start of the review, cut at a sentence.'
+          }
+      example:
+        source: commonsense
+        site: Common Sense Media
+        url: https://www.commonsensemedia.org/book-reviews/the-very-hungry-caterpillar
+        title: The Very Hungry Caterpillar
+        rating: 5
+        userRating: 4.6
+        userRatingCount: 23
+        age: '2+'
+        verdict: Classic picture book about growth and change.
+        excerpt: Parents need to know that Eric Carle's ...
+
+    ShareInput:
+      type: object
+      description: |
+        The page's text. The server cleans it rather than refusing it: text is trimmed,
+        whitespace collapsed and cut (with "…") to the lengths given; books without a title are
+        dropped; invalid optional values are dropped. Only `name` (non-empty) and `books`
+        (a list, at most 1,000) are required.
+      required: [name, books]
+      properties:
+        name: { type: string, maxLength: 80 }
+        locale:
+          type: string
+          enum: [en, id]
+          default: en
+          description: The language of the page's few words.
+        books:
+          type: array
+          maxItems: 1000
+          items: { $ref: '#/components/schemas/ShareBookInput' }
+        totals:
+          type: array
+          maxItems: 10
+          description: Totals or averages of number labels over the shared books, shown under the name.
+          items:
+            type: object
+            required: [name, kind, value]
+            properties:
+              name: { type: string, maxLength: 60 }
+              kind: { type: string, enum: [sum, average] }
+              value: { type: number }
+        colors:
+          nullable: true
+          description: The page's colours; omitted or null for the defaults.
+          type: object
+          required: [light, dark]
+          properties:
+            light: { $ref: '#/components/schemas/PagePalette' }
+            dark: { $ref: '#/components/schemas/PagePalette' }
+    PagePalette:
+      type: object
+      description: Plain `#rrggbb` colours only (they go into the page's CSS).
+      required: [bg, fg, muted, card, line, accent]
+      properties:
+        bg: { $ref: '#/components/schemas/HexColor' }
+        fg: { $ref: '#/components/schemas/HexColor' }
+        muted: { $ref: '#/components/schemas/HexColor' }
+        card: { $ref: '#/components/schemas/HexColor' }
+        line: { $ref: '#/components/schemas/HexColor' }
+        accent: { $ref: '#/components/schemas/HexColor' }
+    HexColor:
+      type: string
+      pattern: '^#[0-9a-fA-F]{6}$'
+      example: '#1c2132'
+    ShareBookInput:
+      type: object
+      description: |
+        One book. The optional personal fields (`language` to `note`) are sent only when the
+        owner chose to show them.
+      required: [title]
+      properties:
+        title: { type: string, maxLength: 300 }
+        subtitle: { type: string, maxLength: 300 }
+        authors:
+          type: array
+          maxItems: 10
+          items: { type: string, maxLength: 120 }
+        publisher: { type: string, maxLength: 120 }
+        year: { type: string, maxLength: 10 }
+        pages: { type: integer, nullable: true, minimum: 1, maximum: 99999 }
+        isbn:
+          type: string
+          nullable: true
+          pattern: '^\d{9}[\dX]$|^\d{13}$'
+        description:
+          type: string
+          maxLength: 600
+          description: HTML tags are removed.
+        coverHash:
+          type: string
+          nullable: true
+          pattern: '^[0-9a-f]{32}$'
+          description: |
+            An image the app will upload: the first 32 hex characters of the SHA-256 of its
+            bytes. Takes precedence over `coverUrl`.
+        coverUrl:
+          type: string
+          nullable: true
+          format: uri
+          description: An `https` image address (at most 2,000 characters).
+        language: { type: string, maxLength: 40 }
+        tags:
+          type: array
+          maxItems: 30
+          items: { type: string, maxLength: 60 }
+        labels:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [name, values]
+            properties:
+              name: { type: string, maxLength: 60 }
+              values:
+                type: array
+                maxItems: 20
+                items: { type: string, maxLength: 80 }
+        reading: { type: string, enum: [reading, finished, ''] }
+        price: { type: string, maxLength: 40, description: 'Already formatted, e.g. "Rp 120.000".' }
+        purchaseDate: { type: string, maxLength: 20 }
+        note: { type: string, maxLength: 600 }
+    ShareSaved:
+      type: object
+      required: [id, url, updatedAt, missing]
+      properties:
+        id: { type: string, example: k3Rt9sWq2B }
+        url:
+          type: string
+          format: uri
+          description: |
+            The page's address, `<server>/s/<id>`. The app stores it and later sends updates
+            to the server it names.
+          example: https://books.example.com/s/k3Rt9sWq2B
+        updatedAt: { type: integer, format: int64 }
+        missing:
+          type: array
+          description: '`coverHash` values on the page that the server has no image for yet.'
+          items: { type: string, pattern: '^[0-9a-f]{32}$' }
+
+    RecordKind:
+      type: string
+      description: |
+        `book`, `photo` (a photo's details; its images are blobs), `label`, `labelValue`,
+        `setting` (only shared settings, e.g. `defaultCurrency`), `collection`, `person`.
+      enum: [book, photo, label, labelValue, setting, collection, person]
+    RecordId:
+      type: string
+      pattern: '^[A-Za-z0-9_-]{1,100}$'
+    SyncRecord:
+      type: object
+      required: [kind, id, data, updatedAt]
+      properties:
+        kind: { $ref: '#/components/schemas/RecordKind' }
+        id: { $ref: '#/components/schemas/RecordId' }
+        data:
+          type: string
+          maxLength: 200000
+          description: |
+            The record as JSON text, stored and returned unchanged. Deleted records carry a
+            `deletedAt` time.
+        updatedAt:
+          type: number
+          minimum: 0
+          description: When the record last changed on a phone; the newest wins.
+    StoredRecord:
+      allOf:
+        - $ref: '#/components/schemas/SyncRecord'
+        - type: object
+          required: [seq]
+          properties:
+            seq:
+              type: integer
+              description: The family's sequence number for this change (increasing).
+    Role:
+      type: string
+      enum: [owner, manager, member]
+    Pin:
+      type: string
+      pattern: '^\d{4,8}$'
+      example: '2468'
+    MemberToken:
+      type: string
+      description: This phone's token, `<familyId>.<memberId>~<key>`. Shown only once; store only the key's hash.
+      pattern: '^[A-Za-z0-9]{6,40}\.[A-Za-z0-9]{6,20}~[A-Za-z0-9]{16,64}$'
+      example: Hb7kPq2mXr4z.Tn3vWx6yA9~Qm4pZr8sTn2vWx6yA3bC5dE7fG9hJkLm
+    InviteToken:
+      type: string
+      description: The invite, `<familyId>.<secret>`. The link is `<app>/family#join=<invite>`.
+      pattern: '^[A-Za-z0-9]{6,40}\.[A-Za-z0-9]{16,64}$'
+      example: Hb7kPq2mXr4z.Zr8sTn2vWx6yA3bC5dE7fG9hJkLmQm4p
+    MemberInfo:
+      type: object
+      description: A phone in the family (never its key).
+      required: [id, role, personId, createdAt, seenAt]
+      properties:
+        id: { type: string, pattern: '^[A-Za-z0-9]{6,20}$' }
+        role: { $ref: '#/components/schemas/Role' }
+        personId:
+          type: string
+          nullable: true
+          description: The person using this phone; null until chosen.
+        createdAt: { type: integer, format: int64 }
+        seenAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: Last request, to within a day.
+    FamilyInfo:
+      type: object
+      description: What a member sees.
+      required: [name, createdAt, me, members, hasOwner, pins]
+      properties:
+        name: { type: string }
+        createdAt: { type: integer, format: int64 }
+        me: { $ref: '#/components/schemas/MemberInfo' }
+        members:
+          type: array
+          description: Phones not removed, oldest first.
+          items: { $ref: '#/components/schemas/MemberInfo' }
+        hasOwner:
+          type: boolean
+          description: False for families from before roles, until a phone claims ownership.
+        pins:
+          type: array
+          description: The ids of people who have a PIN.
+          items: { type: string }
+    InviteFamilyInfo:
+      type: object
+      description: What the invite shows before joining.
+      required: [name, createdAt, records]
+      properties:
+        name: { type: string }
+        createdAt: { type: integer, format: int64 }
+        records: { type: integer, description: 'How many records the family holds.' }

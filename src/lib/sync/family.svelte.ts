@@ -13,6 +13,7 @@ import { appCopies, openTransactions } from '#lib/db/tx-watch.js';
 import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
 import { touchMe } from '#lib/people.js';
+import { apiUrl, getServer, normalizeServer, setServer } from '#lib/api-base.js';
 import {
 	FAMILY_LIMITS,
 	packPhoto,
@@ -203,10 +204,15 @@ export class FamilyFailed extends Error {
 
 let token = '';
 
-async function api(path: string, init: RequestInit = {}, auth = token): Promise<Response> {
+async function api(
+	path: string,
+	init: RequestInit = {},
+	auth = token,
+	server = getServer()
+): Promise<Response> {
 	let res: Response;
 	try {
-		res = await fetch(path, {
+		res = await fetch(apiUrl(path, server), {
 			...init,
 			headers: { ...(init.headers ?? {}), ...(auth ? { authorization: `Bearer ${auth}` } : {}) },
 			signal: AbortSignal.timeout(60_000)
@@ -221,8 +227,8 @@ async function api(path: string, init: RequestInit = {}, auth = token): Promise<
 	return res;
 }
 
-const apiJson = async <T>(path: string, init?: RequestInit, auth?: string) =>
-	(await (await api(path, init, auth)).json()) as T;
+const apiJson = async <T>(path: string, init?: RequestInit, auth?: string, server?: string) =>
+	(await (await api(path, init, auth, server)).json()) as T;
 
 async function load(kind: RecordKind, id: string): Promise<{ updatedAt?: number } | undefined> {
 	switch (kind) {
@@ -699,9 +705,15 @@ export async function createFamily(name = ''): Promise<void> {
 	family.name = name;
 }
 
-/** What an invite leads to, before joining: the family's name and size. */
-export async function inviteInfo(invite: string): Promise<{ name: string; records: number }> {
-	return apiJson<{ name: string; records: number }>('/api/family', {}, invite);
+/**
+ * What an invite leads to, before joining: the family's name and size. `server` is the one
+ * the invite link names ('' for the app's own; see serverFromHash).
+ */
+export async function inviteInfo(
+	invite: string,
+	server?: string
+): Promise<{ name: string; records: number }> {
+	return apiJson<{ name: string; records: number }>('/api/family', {}, invite, server);
 }
 
 /** Owners and managers: renames the family. */
@@ -877,13 +889,15 @@ async function dropUnusedLabels() {
 }
 
 /** Joins with an invite's token; this phone's books are added to the family library. */
-export async function joinFamily(invite: string): Promise<void> {
+export async function joinFamily(invite: string, server?: string): Promise<void> {
 	const started = performance.now();
 	const step = (what: string) =>
 		diag(`join: ${what} at ${Math.round(performance.now() - started)} ms`);
 	// Checks the invite before anything changes here.
-	await apiJson('/api/family', {}, invite);
+	await apiJson('/api/family', {}, invite, server);
 	step('invite checked');
+	// The family lives on the invite's server: this phone uses it from now on.
+	if (server !== undefined) setServer(server);
 	// A join cut short (app closed, phone stuck) left a key: use it, not another phone entry.
 	const familyId = invite.split('.')[0]!;
 	const kept = readJson<string>(LS_JOINING, '');
@@ -943,7 +957,7 @@ export async function leaveFamily(): Promise<void> {
 /** A new invite: old invite links stop working (phones already in keep their own keys). */
 export async function changeInvite(): Promise<string> {
 	const { invite } = await apiJson<{ invite: string }>('/api/family/rotate', { method: 'POST' });
-	return `${location.origin}/family#join=${invite}`;
+	return linkFor(invite);
 }
 
 /** The invite link, for owners and managers ('' for members or when it can't be read). */
@@ -952,7 +966,24 @@ export async function inviteLink(): Promise<string> {
 	try {
 		await ensureMemberToken();
 		const { invite } = await apiJson<{ invite: string }>('/api/family/invite');
-		return `${location.origin}/family#join=${invite}`;
+		return linkFor(invite);
+	} catch {
+		return '';
+	}
+}
+
+/** The invite link: names this phone's server when it is not the app's own. */
+function linkFor(invite: string): string {
+	const server = getServer();
+	return `${location.origin}/family#join=${invite}${server ? `&server=${encodeURIComponent(server)}` : ''}`;
+}
+
+/** The server an invite link names (`&server=<url>`), or '' for the app's own. */
+export function serverFromHash(hash: string): string {
+	const m = /(?:^#|&)server=([^&]+)/.exec(hash);
+	if (!m) return '';
+	try {
+		return normalizeServer(decodeURIComponent(m[1]!)) ?? '';
 	} catch {
 		return '';
 	}

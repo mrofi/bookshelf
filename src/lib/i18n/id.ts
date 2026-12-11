@@ -186,6 +186,8 @@ export const id: Dictionary = {
 	family: {
 		personGone: 'Orang yang sudah dihapus dari Orang',
 		defaultName: 'Keluarga {name}',
+		joinServer:
+			'Keluarga ini disimpan di {server}. Dengan bergabung, ponsel ini akan memakai server tersebut.',
 		joinNamed: 'Gabung ke “{name}”?',
 		nameLabel: 'Nama keluarga',
 		namePlaceholder: 'Misalnya Keluarga Rofi',
@@ -972,6 +974,32 @@ export const id: Dictionary = {
 		googleKeyTesting: 'Menguji…',
 		googleKeyWorks: 'Key berfungsi. Google Books menjawab.',
 		googleKeyFailed: 'Google menolak permintaan: {message}',
+		server: 'Server',
+		serverLabel: 'Alamat server',
+		serverHint:
+			'Ulasan, koleksi yang dibagikan, dan perpustakaan keluarga lewat sebuah server. Kosongkan untuk memakai server aplikasi ini, atau isi alamat server milik Anda sendiri. Hanya disimpan di perangkat ini.',
+		serverPlaceholder: 'https://books.example.com',
+		serverDocs: 'API untuk server Anda sendiri',
+		serverSave: 'Simpan',
+		serverTest: 'Uji',
+		serverTesting: 'Menguji…',
+		serverReset: 'Pakai server aplikasi ini',
+		serverSaved: 'Server disimpan.',
+		serverResetDone: 'Memakai server aplikasi ini.',
+		serverWorks: 'Berhasil: {name}, API {version}. Menyediakan: {features}.',
+		serverFeatureReviews: 'ulasan',
+		serverFeatureShare: 'koleksi yang dibagikan',
+		serverFeatureFamily: 'perpustakaan keluarga',
+		serverNone: 'tidak ada',
+		serverInvalid:
+			'Alamat itu tidak bisa dipakai. Gunakan https:// (http:// hanya untuk localhost).',
+		serverUnreachable:
+			'Tidak bisa menghubungi server itu (offline, alamat salah, atau server tidak mengizinkan permintaan dari aplikasi ini).',
+		serverNotBookshelf: 'Server itu tidak menjawab API Bookshelf.',
+		serverVersion: 'Server itu memakai versi API Bookshelf yang berbeda.',
+		serverInFamily:
+			'Ponsel ini ada di perpustakaan keluarga, yang tersimpan di servernya. Keluar dari keluarga untuk mengganti server.',
+		serverSharedNote: 'Koleksi yang sudah dibagikan tetap di server yang membuatnya.',
 		about: 'Tentang',
 		version: 'Versi {version}',
 		build: 'dibuat {build}',

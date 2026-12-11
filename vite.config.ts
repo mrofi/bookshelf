@@ -10,6 +10,15 @@ export default defineConfig({
 			// In development, answer /api/reviews the way the Worker does (worker/index.ts).
 			name: 'bookshelf-api',
 			configureServer(server) {
+				server.middlewares.use('/api/server', async (req, res) => {
+					const { serverInfo } = (await server.ssrLoadModule(
+						'/src/lib/api-server.ts'
+					)) as typeof import('./src/lib/api-server.js');
+					const r = serverInfo({ reviews: true, share: true, family: true }, 'Dev server');
+					res.statusCode = r.status;
+					res.setHeader('content-type', 'application/json');
+					res.end(await r.text());
+				});
 				server.middlewares.use('/api/reviews', async (req, res) => {
 					const { handleReviewsRequest, FETCH_HEADERS } = (await server.ssrLoadModule(
 						'/src/lib/review-sources.ts'
@@ -182,7 +191,10 @@ export default defineConfig({
 						/^\/_app\//,
 						/^\/workbox-/,
 						/^\/api\//,
-						/^\/s\//
+						/^\/s\//,
+						// The API docs: plain pages, not the app.
+						/^\/docs\//,
+						/^\/openapi\.yaml$/
 					],
 					runtimeCaching: [
 						{

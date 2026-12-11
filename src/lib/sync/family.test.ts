@@ -11,12 +11,14 @@ import {
 import { NO_FILTERS } from '#lib/library.js';
 import { addPerson, peopleAndMe, randomAvatar, updatePerson } from '#lib/people.js';
 import { handleFamilyRequest, memoryFamilyStore, type BlobStore } from '#lib/family-sync.js';
+import { getServer, setServer } from '#lib/api-base.js';
 import {
 	applyRecords,
 	createFamily,
 	family,
 	initFamilySync,
 	inviteFromHash,
+	serverFromHash,
 	inviteLink,
 	joinFamily,
 	leaveFamily,
@@ -24,6 +26,8 @@ import {
 } from './family.svelte';
 
 const server = memoryFamilyStore();
+/** The server each request went to ('' for the app's own). */
+const hosts: string[] = [];
 const kv = new Map<string, ArrayBuffer>();
 const blobs: BlobStore = {
 	getBytes: async (k) => kv.get(k) ?? null,
@@ -33,8 +37,9 @@ const blobs: BlobStore = {
 beforeAll(async () => {
 	vi.stubGlobal('fetch', async (path: string, init: RequestInit = {}) => {
 		const { signal: _s, ...rest } = init;
+		hosts.push(path.startsWith('http') ? new URL(path).origin : '');
 		const res = await handleFamilyRequest(
-			new Request(`https://x.test${path}`, rest),
+			new Request(path.startsWith('http') ? path : `https://x.test${path}`, rest),
 			server,
 			blobs
 		);
@@ -225,5 +230,36 @@ describe('family library', () => {
 			'abcdefABCDEF.abcdefghijkmnopqrstuvwxyz2345678'
 		);
 		expect(inviteFromHash('#join=../x')).toBeNull();
+	});
+
+	it('reads the server an invite link names', () => {
+		expect(serverFromHash('#join=abc.def&server=https%3A%2F%2Fbooks.example.com')).toBe(
+			'https://books.example.com'
+		);
+		expect(serverFromHash('#join=abc.def')).toBe('');
+		expect(serverFromHash('#join=abc.def&server=http%3A%2F%2Fevil.example')).toBe('');
+	});
+
+	it('keeps a family on its own server, named in its invite link', async () => {
+		await wipe();
+		setServer('https://fam.example');
+		hosts.length = 0;
+		await createFamily();
+		const link = await inviteLink();
+		expect(hosts.length).toBeGreaterThan(0);
+		expect(hosts.every((h) => h === 'https://fam.example')).toBe(true);
+		const hash = new URL(link).hash;
+		expect(serverFromHash(hash)).toBe('https://fam.example');
+		const invite = inviteFromHash(hash)!;
+		await leaveFamily();
+
+		// Another phone, on the app's own server, opens the link and joins.
+		setServer(null);
+		hosts.length = 0;
+		await joinFamily(invite, serverFromHash(hash));
+		expect(getServer()).toBe('https://fam.example');
+		expect(hosts.every((h) => h === 'https://fam.example')).toBe(true);
+		await leaveFamily();
+		setServer(null);
 	});
 });

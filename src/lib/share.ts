@@ -1,4 +1,5 @@
 import { pageColors } from '#lib/theme.js';
+import { apiUrl } from '#lib/api-base.js';
 import type { Book } from '#lib/db/schema.js';
 import { db } from '#lib/db/schema.js';
 import { filterBooks, numberTotals, sortBooks } from '#lib/library.js';
@@ -190,6 +191,16 @@ export class ShareFailed extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * Where a shared page's API lives: the server that made it (its page is `<server>/s/<id>`),
+ * even if this phone has chosen another server since.
+ */
+export function shareApi(share: Pick<CollectionShare, 'id' | 'url'>, rest = ''): string {
+	const m = /^(https?:\/\/.+)\/s\/[A-Za-z0-9]+\/?$/.exec(share.url);
+	const path = `/api/share/${share.id}${rest}`;
+	return m ? m[1]! + path : apiUrl(path);
+}
+
 async function call(url: string, init: RequestInit): Promise<Record<string, unknown>> {
 	// "Too many at once" answers are waited out a few times; anything else is final.
 	for (let attempt = 0; ; attempt++) {
@@ -223,7 +234,7 @@ async function uploadCovers(
 		const batch = Object.fromEntries(
 			todo.slice(i, i + SHARE_LIMITS.batch).map((h) => [h, covers.get(h)!])
 		);
-		await call(`/api/share/${share.id}/covers`, {
+		await call(shareApi(share, '/covers'), {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', authorization: `Bearer ${share.token}` },
 			body: JSON.stringify({ covers: batch })
@@ -249,7 +260,7 @@ export async function publishCollection(
 	let share: CollectionShare;
 	let missing: string[];
 	if (c.share) {
-		const r = await call(`/api/share/${c.share.id}`, {
+		const r = await call(shareApi(c.share), {
 			method: 'PUT',
 			headers: { 'content-type': 'application/json', authorization: `Bearer ${c.share.token}` },
 			body
@@ -257,7 +268,7 @@ export async function publishCollection(
 		share = { ...c.share, updatedAt: Number(r.updatedAt), count: input.books.length };
 		missing = (r.missing as string[]) ?? [];
 	} else {
-		const r = await call('/api/share', {
+		const r = await call(apiUrl('/api/share'), {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
 			body
@@ -287,7 +298,7 @@ export async function publishCollection(
 export async function unpublishCollection(c: Collection): Promise<void> {
 	if (!c.share) return;
 	try {
-		await call(`/api/share/${c.share.id}`, {
+		await call(shareApi(c.share), {
 			method: 'DELETE',
 			headers: { authorization: `Bearer ${c.share.token}` }
 		});

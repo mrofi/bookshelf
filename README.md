@@ -90,6 +90,21 @@ owner (`ownerId`), set to the phone's person when the book is added, changed on 
 page or for many books at once, and usable as a library filter (so also in collections). People
 without a phone, such as young children, are added under Settings → Profile and people.
 
+### Bring your own server
+
+Everything under `/api/*` is a documented contract: **`static/openapi.yaml`** (OpenAPI 3.0),
+browsable at **`/docs/api/`** on any deployment. Anyone can implement it on their own stack
+and point the app at it in **Settings → Server** (kept on that device only; **Test** calls
+`GET /api/server` to check it). The server must answer CORS for `/api/*`, since the app is then
+loaded from a different origin. Family invite links carry the family's server
+(`#join=…&server=…`), and shared collections keep talking to the server that made them. The
+phone's home-screen icon (`/api/icon`) always stays on the app's own origin.
+
+The reference implementation is `worker/index.ts`; `src/lib/api-server.test.ts` fails if an
+endpoint or a limit drifts from the spec. Lint the spec with
+`npx @redocly/cli lint static/openapi.yaml`. Set `SERVER_NAME` in `vars` to name your server in
+the `GET /api/server` answer.
+
 ### Hosting
 
 Serve `build/` from any static host (Netlify, Cloudflare Pages, GitHub Pages, S3 + CDN, nginx...)

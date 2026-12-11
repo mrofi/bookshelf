@@ -1,5 +1,6 @@
 import { bareTitle, type SourceReview } from '#lib/review-sources.js';
 import type { Book } from '#lib/db/schema.js';
+import { apiUrl } from '#lib/api-base.js';
 import { AiError, ask, PROVIDER_LABELS, type ProviderId } from '#lib/ai/providers.js';
 import { getAiConfig, NoAiProviderError, readyProviders, type AiConfig } from '#lib/ai/analyze.js';
 import { FETCH_TIMEOUT_MS } from '#lib/lookup/providers.js';
@@ -278,7 +279,7 @@ export async function fetchSiteReviews(
 		author: b.authors[0] ?? '',
 		isbn: b.isbn13 ?? ''
 	});
-	const res = await fetchFn(`/api/reviews?${params}`, {
+	const res = await fetchFn(apiUrl(`/api/reviews?${params}`), {
 		signal: AbortSignal.timeout(FETCH_TIMEOUT_MS * 2)
 	});
 	if (!res.ok) throw new Error(`HTTP ${res.status}`);
