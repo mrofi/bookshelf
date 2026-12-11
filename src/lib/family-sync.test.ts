@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	deleteFamily,
 	handleFamilyRequest,
+	sweepIdleFamilies,
 	memoryFamilyStore,
 	packPhoto,
 	unpackPhoto,
@@ -318,5 +320,70 @@ describe('family roles', () => {
 		expect((await f.call('/api/family/claim', { method: 'POST', token: b })).status).toBe(409);
 		expect((await f.info(b)).hasOwner).toBe(true);
 		expect((await f.info(a)).me.role).toBe('owner');
+	});
+});
+
+describe('family cleanup', () => {
+	const DAY = 86_400_000;
+	async function familyAt(
+		store: ReturnType<typeof memoryFamilyStore>,
+		kv: Map<string, ArrayBuffer>,
+		now: number
+	) {
+		const blobs: BlobStore = {
+			getBytes: async (k) => kv.get(k) ?? null,
+			put: async (k, v) => void kv.set(k, v)
+		};
+		const res = await handleFamilyRequest(
+			new Request(`${ORIGIN}/api/family`, { method: 'POST', body: '{}' }),
+			store,
+			blobs,
+			now
+		);
+		const { token } = (await res!.json()) as { token: string };
+		const id = token.split('.')[0]!;
+		kv.set(`fam:${id}:b:p1`, new ArrayBuffer(1));
+		return { id, token, blobs };
+	}
+	const cleaner = (kv: Map<string, ArrayBuffer>) => ({
+		list: async (prefix: string) => [...kv.keys()].filter((k) => k.startsWith(prefix)),
+		delete: async (k: string) => void kv.delete(k)
+	});
+
+	it('removes families nobody has used for a long time, with their photos', async () => {
+		const store = memoryFamilyStore();
+		const kv = new Map<string, ArrayBuffer>();
+		const old = await familyAt(store, kv, 0);
+		const used = await familyAt(store, kv, 0);
+		// One phone of `used` comes back after 300 days.
+		await handleFamilyRequest(
+			new Request(`${ORIGIN}/api/family`, { headers: { authorization: `Bearer ${used.token}` } }),
+			store,
+			used.blobs,
+			300 * DAY
+		);
+		const removed = await sweepIdleFamilies(store, cleaner(kv), 400 * DAY, 365);
+		expect(removed).toEqual([old.id]);
+		expect(await store.getFamily(old.id)).toBeNull();
+		expect(await store.getMember(old.id, old.token.split('.')[1]!.split('~')[0]!)).toBeNull();
+		expect([...kv.keys()]).toEqual([`fam:${used.id}:b:p1`]);
+		expect(await store.getFamily(used.id)).not.toBeNull();
+		// 0 days: never.
+		expect(await sweepIdleFamilies(store, cleaner(kv), 10_000 * DAY, 0)).toEqual([]);
+	});
+
+	it('takes a family down', async () => {
+		const store = memoryFamilyStore();
+		const kv = new Map<string, ArrayBuffer>();
+		const f = await familyAt(store, kv, 0);
+		expect(await deleteFamily(store, cleaner(kv), f.id)).toBe(true);
+		expect(kv.size).toBe(0);
+		expect(await deleteFamily(store, cleaner(kv), f.id)).toBe(false);
+		const res = await handleFamilyRequest(
+			new Request(`${ORIGIN}/api/family`, { headers: { authorization: `Bearer ${f.token}` } }),
+			store,
+			f.blobs
+		);
+		expect(res!.status).toBe(403);
 	});
 });

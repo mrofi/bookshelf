@@ -125,6 +125,7 @@
 				})
 			});
 		if (code === 'slow-down' || code === 'busy') return t('share.slowDown');
+		if (code === 'challenge-failed' || code === 'challenge-required') return t('share.challenge');
 		return t('share.failed');
 	}
 

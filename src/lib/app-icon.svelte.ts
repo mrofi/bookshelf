@@ -8,6 +8,7 @@
  * before the app starts.
  */
 import { ICON_COOKIE, ICON_SIZE } from '#lib/app-icon-server.js';
+import { challengeHeaders } from '#lib/challenge.js';
 
 export type AppIconChoice =
 	{ kind: 'default' } | { kind: 'icon'; icon: string; color: string } | { kind: 'image' };
@@ -148,9 +149,10 @@ export async function setAppIcon(png: Blob, choice: Exclude<AppIconChoice, { kin
 	const small = await smallOf(png);
 	let hash: string | null = null;
 	try {
+		// The icon always goes to the app's own server (its manifest lists it).
 		const res = await fetch('/api/icon', {
 			method: 'POST',
-			headers: { 'content-type': 'image/png' },
+			headers: { 'content-type': 'image/png', ...(await challengeHeaders('')) },
 			body: png
 		});
 		if (res.ok) hash = ((await res.json()) as { hash: string }).hash;

@@ -181,6 +181,7 @@ export const en = {
 		cardBody: 'Your name and picture, and the people books belong to.'
 	},
 	family: {
+		challenge: 'Couldn’t confirm this is a person, not a bot. Try again.',
 		personGone: 'Someone removed from People',
 		defaultName: '{name}’s family',
 		joinServer: 'This family is kept on {server}. Joining makes this phone use that server.',
@@ -280,6 +281,7 @@ export const en = {
 		settingsManage: 'Manage'
 	},
 	share: {
+		challenge: 'Couldn’t confirm this is a person, not a bot. Try again.',
 		pageColors: 'Page colours',
 		pageColorsHint: 'The page uses {name} colours, light or dark to suit the reader’s screen.',
 		agree: 'By creating a link you agree to the',

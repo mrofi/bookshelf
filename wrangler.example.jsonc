@@ -35,5 +35,17 @@
 			"database_id": "<your D1 database id: wrangler d1 create bookshelf-family>",
 			"migrations_dir": "migrations"
 		}
-	]
+	],
+	// Abuse protection (see worker/index.ts). The bot check needs both the site key here and
+	// its secret: wrangler secret put TURNSTILE_SECRET. SERVER_KEY (also a secret) skips the
+	// check for your own scripts and opens /api/admin/*.
+	"vars": {
+		"TURNSTILE_SITE_KEY": "<your Turnstile site key, or remove to skip the bot check>",
+		// Days a shared page lives after its last change, and days before an unused family is
+		// removed (0 = never).
+		"SHARE_TTL_DAYS": "365",
+		"FAMILY_IDLE_DAYS": "365"
+	},
+	// Daily cleanup of families nobody has used for FAMILY_IDLE_DAYS.
+	"triggers": { "crons": ["17 3 * * *"] }
 }

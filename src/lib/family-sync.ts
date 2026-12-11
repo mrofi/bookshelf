@@ -122,6 +122,10 @@ export interface FamilyStore {
 	setPin(familyId: string, personId: string, pin: PinRow | null): Promise<void>;
 	/** The people with a PIN. */
 	listPins(familyId: string): Promise<string[]>;
+	/** Families no phone has used since `before` (by `seenAt`, else creation), oldest first. */
+	idleFamilies(before: number, limit: number): Promise<string[]>;
+	/** Removes a family and everything in it (records, phones, PINs). */
+	deleteFamily(id: string): Promise<void>;
 }
 
 /** A person's PIN, as a slow hash, with its wrong tries. */
@@ -154,6 +158,52 @@ async function pinHash(pin: string, salt: string): Promise<string> {
 export interface BlobStore {
 	getBytes(key: string): Promise<ArrayBuffer | null>;
 	put(key: string, value: ArrayBuffer): Promise<void>;
+}
+
+/** A family no phone has used for this long is removed (see sweepIdleFamilies). */
+export const FAMILY_IDLE_DAYS = 365;
+
+/** Photos' images to remove with a family: Workers KV in production. */
+export interface BlobCleaner {
+	/** Keys starting with `prefix` (up to 1000). */
+	list(prefix: string): Promise<string[]>;
+	delete(key: string): Promise<void>;
+}
+
+/** Removes a family, its records and its photos' images. False if there was none. */
+export async function deleteFamily(
+	store: FamilyStore,
+	blobs: BlobCleaner,
+	id: string
+): Promise<boolean> {
+	if (!(await store.getFamily(id))) return false;
+	await store.deleteFamily(id);
+	// Images after the rows: a family half-removed still can't be opened.
+	for (;;) {
+		const keys = await blobs.list(`fam:${id}:b:`);
+		if (!keys.length) break;
+		for (let i = 0; i < keys.length; i += 25)
+			await Promise.all(keys.slice(i, i + 25).map((k) => blobs.delete(k)));
+		if (keys.length < 1000) break;
+	}
+	return true;
+}
+
+/**
+ * Removes families no phone has used for `idleDays` (a daily scheduled run). At most `limit`
+ * per run, so storage's daily allowance of deletes isn't used up. Returns the ids removed.
+ */
+export async function sweepIdleFamilies(
+	store: FamilyStore,
+	blobs: BlobCleaner,
+	now = Date.now(),
+	idleDays = FAMILY_IDLE_DAYS,
+	limit = 10
+): Promise<string[]> {
+	if (!(idleDays > 0)) return [];
+	const ids = await store.idleFamilies(now - idleDays * 86_400_000, limit);
+	for (const id of ids) await deleteFamily(store, blobs, id);
+	return ids;
 }
 
 export const FAMILY_LIMITS = {
@@ -710,6 +760,24 @@ export function memoryFamilyStore(): FamilyStore {
 		},
 		async count(familyId) {
 			return [...records.values()].filter((r) => r.familyId === familyId).length;
+		},
+		async idleFamilies(before, limit) {
+			const lastUse = (f: Family) =>
+				Math.max(
+					f.createdAt,
+					...[...members.values()].filter((m) => m.familyId === f.id).map((m) => m.seenAt ?? 0)
+				);
+			return [...families.values()]
+				.map((f) => ({ id: f.id, at: lastUse(f) }))
+				.filter((f) => f.at < before)
+				.sort((a, b) => a.at - b.at)
+				.slice(0, limit)
+				.map((f) => f.id);
+		},
+		async deleteFamily(id) {
+			families.delete(id);
+			for (const map of [records, members, pins] as Map<string, unknown>[])
+				for (const k of [...map.keys()]) if (k.startsWith(`${id}|`)) map.delete(k);
 		}
 	};
 }
@@ -914,6 +982,24 @@ export function d1FamilyStore(db: D1Like): FamilyStore {
 				.bind(familyId)
 				.first<{ n: number }>();
 			return r?.n ?? 0;
+		},
+		async idleFamilies(before, limit) {
+			const { results } = await db
+				.prepare(
+					`SELECT f.id AS id, MAX(f.created_at, COALESCE(MAX(m.seen_at), 0)) AS at
+					 FROM families f LEFT JOIN members m ON m.family_id = f.id
+					 GROUP BY f.id HAVING at < ?1 ORDER BY at LIMIT ?2`
+				)
+				.bind(before, limit)
+				.all<{ id: string }>();
+			return results.map((r) => r.id);
+		},
+		async deleteFamily(id) {
+			await db.batch(
+				['records', 'members', 'pins']
+					.map((t) => db.prepare(`DELETE FROM ${t} WHERE family_id = ?1`).bind(id))
+					.concat(db.prepare('DELETE FROM families WHERE id = ?1').bind(id))
+			);
 		}
 	};
 }

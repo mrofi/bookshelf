@@ -184,6 +184,7 @@ export const id: Dictionary = {
 		cardBody: 'Nama dan gambarmu, serta orang-orang pemilik buku.'
 	},
 	family: {
+		challenge: 'Tidak bisa memastikan ini orang, bukan bot. Coba lagi.',
 		personGone: 'Orang yang sudah dihapus dari Orang',
 		defaultName: 'Keluarga {name}',
 		joinServer:
@@ -285,6 +286,7 @@ export const id: Dictionary = {
 		settingsManage: 'Kelola'
 	},
 	share: {
+		challenge: 'Tidak bisa memastikan ini orang, bukan bot. Coba lagi.',
 		pageColors: 'Warna halaman',
 		pageColorsHint:
 			'Halaman yang dibagikan memakai warna {name}, terang atau gelap sesuai layar pembaca.',

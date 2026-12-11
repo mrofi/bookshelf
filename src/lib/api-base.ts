@@ -13,7 +13,7 @@
 export const SERVER_KEY = 'bookshelf:server';
 
 /** The API version this app speaks; a server's /api/server answer must have the same major. */
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 /**
  * A server address as typed ("books.example.com", "https://x.dev/", "http://localhost:8787")

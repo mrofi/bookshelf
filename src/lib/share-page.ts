@@ -19,7 +19,8 @@
 export interface ShareStore {
 	getText(key: string): Promise<string | null>;
 	getBytes(key: string): Promise<ArrayBuffer | null>;
-	put(key: string, value: string | ArrayBuffer): Promise<void>;
+	/** `ttl`: seconds until the key is removed by itself (none: kept until deleted). */
+	put(key: string, value: string | ArrayBuffer, ttl?: number): Promise<void>;
 	delete(key: string): Promise<void>;
 	/** Keys starting with `prefix` (up to 1000: one list operation). */
 	list(prefix: string): Promise<string[]>;
@@ -134,6 +135,18 @@ export interface StoredShare {
 	createdAt: number;
 	updatedAt: number;
 	tokenHash: string;
+}
+
+/**
+ * How long a page lives after its last change, unless the server says otherwise; 0 keeps pages
+ * forever. Updating a page starts the time again. Covers live twice as long (a page updated
+ * often re-uploads covers that expired: they come back as `missing`).
+ */
+export const SHARE_TTL_DAYS = 365;
+
+export interface ShareOptions {
+	/** Days a page lives after its last change; 0 = forever. */
+	ttlDays?: number;
 }
 
 export const SHARE_LIMITS = {
@@ -417,19 +430,29 @@ function storageError(e: unknown): ShareError {
 	return new ShareError(msg, 503, 'storage');
 }
 
+/** Removes a page and its covers (stopping a share, or a takedown). False if there was none. */
+export async function deleteShare(store: ShareStore, id: string): Promise<boolean> {
+	if (!(await loadShare(store, id))) return false;
+	const have = await storedCovers(store, id);
+	await store.delete(metaKey(id));
+	await inChunks([...have], 25, (h) => store.delete(coverKey(id, h)));
+	return true;
+}
+
 /**
  * Answers /api/share and /s/<id> requests; null for any other path.
  */
 export async function handleShareRequest(
 	req: Request,
 	store: ShareStore,
-	now = Date.now()
+	now = Date.now(),
+	opts: ShareOptions = {}
 ): Promise<Response | null> {
 	const url = new URL(req.url);
 	const path = url.pathname;
 	try {
 		try {
-			return await route(req, url, path, store, now);
+			return await route(req, url, path, store, now, opts.ttlDays ?? SHARE_TTL_DAYS);
 		} catch (e) {
 			throw e instanceof ShareError ? e : storageError(e);
 		}
@@ -444,8 +467,11 @@ async function route(
 	url: URL,
 	path: string,
 	store: ShareStore,
-	now: number
+	now: number,
+	ttlDays: number
 ): Promise<Response | null> {
+	const ttl = ttlDays > 0 ? Math.round(ttlDays * 86_400) : undefined;
+	const expiresAt = ttl ? now + ttl * 1000 : null;
 	if (path === '/api/share') {
 		if (req.method !== 'POST') return json({ error: 'method' }, 405);
 		const p = parseShareInput(await readBody(req));
@@ -458,13 +484,14 @@ async function route(
 			updatedAt: now,
 			tokenHash: await sha256Hex(token)
 		};
-		await store.put(metaKey(id), JSON.stringify(s));
+		await store.put(metaKey(id), JSON.stringify(s), ttl);
 		return json(
 			{
 				id,
 				token,
 				url: `${url.origin}/s/${id}`,
 				updatedAt: now,
+				expiresAt,
 				missing: [...coverHashes(p.books)]
 			},
 			201
@@ -483,7 +510,7 @@ async function route(
 			for (const hash of covers.keys())
 				if (!wanted.has(hash)) throw new ShareError('a cover is not on the page');
 			await inChunks([...covers], 20, ([hash, bytes]) =>
-				store.put(coverKey(id, hash), bytes.slice().buffer)
+				store.put(coverKey(id, hash), bytes.slice().buffer, ttl && ttl * 2)
 			);
 			return json({ stored: covers.size });
 		}
@@ -492,7 +519,7 @@ async function route(
 			const have = await storedCovers(store, id);
 			const wanted = coverHashes(p.books);
 			const s: StoredShare = { ...prev, ...p, updatedAt: now };
-			await store.put(metaKey(id), JSON.stringify(s));
+			await store.put(metaKey(id), JSON.stringify(s), ttl);
 			await inChunks(
 				[...have].filter((h) => !wanted.has(h)),
 				25,
@@ -502,13 +529,12 @@ async function route(
 				id,
 				url: `${url.origin}/s/${id}`,
 				updatedAt: now,
+				expiresAt,
 				missing: [...wanted].filter((h) => !have.has(h))
 			});
 		}
 		if (req.method === 'DELETE') {
-			const have = await storedCovers(store, id);
-			await store.delete(metaKey(id));
-			await inChunks([...have], 25, (h) => store.delete(coverKey(id, h)));
+			await deleteShare(store, id);
 			return json({ ok: true });
 		}
 		return json({ error: 'method' }, 405);
@@ -517,7 +543,10 @@ async function route(
 	if (cover) {
 		if (req.method !== 'GET' && req.method !== 'HEAD')
 			return new Response('Method not allowed', { status: 405 });
-		const bytes = await store.getBytes(coverKey(cover[1]!, cover[2]!));
+		// Only while its page exists: an expired or taken-down page's covers are gone too.
+		const bytes = (await loadShare(store, cover[1]!))
+			? await store.getBytes(coverKey(cover[1]!, cover[2]!))
+			: null;
 		if (!bytes) return new Response('Not found', { status: 404 });
 		return new Response(bytes, {
 			headers: {

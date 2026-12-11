@@ -1,5 +1,6 @@
 import { pageColors } from '#lib/theme.js';
-import { apiUrl } from '#lib/api-base.js';
+import { apiUrl, getServer } from '#lib/api-base.js';
+import { ChallengeFailed, challengeHeaders } from '#lib/challenge.js';
 import type { Book } from '#lib/db/schema.js';
 import { db } from '#lib/db/schema.js';
 import { filterBooks, numberTotals, sortBooks } from '#lib/library.js';
@@ -191,6 +192,15 @@ export class ShareFailed extends Error {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The bot check for a new page, if the server asks for one. */
+async function shareChallenge(): Promise<Record<string, string>> {
+	try {
+		return await challengeHeaders(getServer());
+	} catch (e) {
+		throw new ShareFailed(e instanceof ChallengeFailed ? e.code : 'challenge-failed');
+	}
+}
+
 /**
  * Where a shared page's API lives: the server that made it (its page is `<server>/s/<id>`),
  * even if this phone has chosen another server since.
@@ -257,20 +267,26 @@ export async function publishCollection(
 ): Promise<CollectionShare> {
 	const { input, covers } = await prepareShare(c, books, locale);
 	const body = JSON.stringify(input);
-	let share: CollectionShare;
-	let missing: string[];
+	let share: CollectionShare | null = null;
+	let missing: string[] = [];
 	if (c.share) {
-		const r = await call(shareApi(c.share), {
-			method: 'PUT',
-			headers: { 'content-type': 'application/json', authorization: `Bearer ${c.share.token}` },
-			body
-		});
-		share = { ...c.share, updatedAt: Number(r.updatedAt), count: input.books.length };
-		missing = (r.missing as string[]) ?? [];
-	} else {
+		try {
+			const r = await call(shareApi(c.share), {
+				method: 'PUT',
+				headers: { 'content-type': 'application/json', authorization: `Bearer ${c.share.token}` },
+				body
+			});
+			share = { ...c.share, updatedAt: Number(r.updatedAt), count: input.books.length };
+			missing = (r.missing as string[]) ?? [];
+		} catch (e) {
+			// The page expired or was taken down: publish it again, at a new address.
+			if (!(e instanceof ShareFailed && e.code === 'not-found')) throw e;
+		}
+	}
+	if (!share) {
 		const r = await call(apiUrl('/api/share'), {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', ...(await shareChallenge()) },
 			body
 		});
 		share = {

@@ -105,6 +105,25 @@ endpoint or a limit drifts from the spec. Lint the spec with
 `npx @redocly/cli lint static/openapi.yaml`. Set `SERVER_NAME` in `vars` to name your server in
 the `GET /api/server` answer.
 
+### Abuse protection
+
+Creating a share page, a family or an app icon needs no account, so the server protects them:
+
+- **Bot check (Cloudflare Turnstile).** Set `vars.TURNSTILE_SITE_KEY` in `wrangler.jsonc` and
+  the widget's secret with `pnpm exec wrangler secret put TURNSTILE_SECRET`. `/api/server` then
+  names the check, and the app runs it (usually invisibly) before those requests. Leave either
+  out to turn the check off. Create the widget in the dashboard (Turnstile → Add widget) or with
+  `cf turnstile widgets create --widget-mode managed --domains <your hostnames>`.
+- **Server key.** `pnpm exec wrangler secret put SERVER_KEY` (any long random string). Send it as
+  `X-Server-Key` to skip the bot check from your own scripts, and to use the takedown endpoints:
+  `curl -X DELETE -H "X-Server-Key: $KEY" https://<host>/api/admin/shares/<id>` (or
+  `/api/admin/families/<familyId>`).
+- **Expiry.** Shared pages are removed `SHARE_TTL_DAYS` (default 365) after their last change;
+  the app republishes an expired page at a new address the next time you share it. A daily run
+  (`triggers.crons`) removes families nobody has used for `FAMILY_IDLE_DAYS` (default 365).
+  Set either to `0` to keep everything.
+- **Rate limits.** At most 60 changes a minute from one address (`SHARE_LIMITER`).
+
 ### Hosting
 
 Serve `build/` from any static host (Netlify, Cloudflare Pages, GitHub Pages, S3 + CDN, nginx...)

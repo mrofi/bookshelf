@@ -147,6 +147,7 @@
 		if (code === 'not-allowed') return t('family.notAllowed');
 		if (code === 'has-owner') return t('family.hasOwner');
 		if (code === 'daily-limit') return t('family.limit');
+		if (code === 'challenge-failed' || code === 'challenge-required') return t('family.challenge');
 		return t('family.failed');
 	}
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	deleteShare,
 	escapeHtml,
 	handleShareRequest,
 	pageLanguage,
@@ -297,4 +298,75 @@ it('has a table view with a column for each shared field and label that has a va
 	expect(html).toContain('<a href="?lang=en">Grid</a>');
 	// The grid stays the default.
 	expect(renderSharePage(s, 'abc', 'https://x.test', 'en')).toContain('<ul>');
+});
+
+describe('share expiry and takedown', () => {
+	it('keeps pages for a while after their last change, covers twice as long', async () => {
+		const { m, store } = memoryStore();
+		const ttls = new Map<string, number | undefined>();
+		const put = store.put;
+		store.put = async (k, v, ttl) => {
+			ttls.set(k, ttl);
+			return put(k, v);
+		};
+		const cover = jpegBytes(7);
+		const hash = await hashOf(cover);
+		const now = 1_000_000;
+		const created = await handleShareRequest(
+			req('/api/share', {
+				method: 'POST',
+				json: { name: 'K', books: [{ title: 'A', coverHash: hash }] }
+			}),
+			store,
+			now,
+			{ ttlDays: 30 }
+		);
+		const { id, token, expiresAt } = (await created!.json()) as {
+			id: string;
+			token: string;
+			expiresAt: number;
+		};
+		expect(expiresAt).toBe(now + 30 * 86_400_000);
+		expect(ttls.get(`share:${id}`)).toBe(30 * 86_400);
+		await handleShareRequest(
+			req(`/api/share/${id}/covers`, {
+				method: 'POST',
+				headers: { authorization: `Bearer ${token}` },
+				json: { covers: { [hash]: b64(cover) } }
+			}),
+			store,
+			now,
+			{ ttlDays: 30 }
+		);
+		expect(ttls.get(`share:${id}:c:${hash}`)).toBe(60 * 86_400);
+
+		// A page that expired takes its covers with it.
+		expect((await handleShareRequest(req(`/s/${id}/c/${hash}`), store))!.status).toBe(200);
+		m.delete(`share:${id}`);
+		expect((await handleShareRequest(req(`/s/${id}/c/${hash}`), store))!.status).toBe(404);
+	});
+
+	it('keeps pages forever with no expiry', async () => {
+		const { store } = memoryStore();
+		const created = await handleShareRequest(
+			req('/api/share', { method: 'POST', json: { name: 'K', books: [{ title: 'A' }] } }),
+			store,
+			1,
+			{ ttlDays: 0 }
+		);
+		expect(((await created!.json()) as { expiresAt: unknown }).expiresAt).toBeNull();
+	});
+
+	it('takes a page down with its covers', async () => {
+		const { m, store } = memoryStore();
+		const created = await handleShareRequest(
+			req('/api/share', { method: 'POST', json: { name: 'K', books: [{ title: 'A' }] } }),
+			store
+		);
+		const { id } = (await created!.json()) as { id: string };
+		m.set(`share:${id}:c:${'a'.repeat(32)}`, new ArrayBuffer(1));
+		expect(await deleteShare(store, id)).toBe(true);
+		expect([...m.keys()]).toEqual([]);
+		expect(await deleteShare(store, id)).toBe(false);
+	});
 });

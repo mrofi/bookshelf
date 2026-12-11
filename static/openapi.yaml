@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Bookshelf Server API
-  version: 1.0.0
+  version: 1.1.0
   description: |
     The server side of **Bookshelf**, the offline-first book-cataloguing PWA.
 
@@ -33,7 +33,7 @@ info:
        ```http
        Access-Control-Allow-Origin: *
        Access-Control-Allow-Methods: GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS
-       Access-Control-Allow-Headers: authorization, content-type
+       Access-Control-Allow-Headers: authorization, content-type, x-challenge-token, x-server-key
        Access-Control-Expose-Headers: retry-after
        ```
 
@@ -49,6 +49,29 @@ info:
 
     The phone's home-screen icon (`/api/icon`) and `/manifest.webmanifest` always stay on the
     origin the app was loaded from; they are not part of this contract.
+
+    ## Abuse protection
+
+    Three requests create something without any token: a share page (`POST /api/share`), a
+    family (`POST /api/family`) and, on the reference server, a phone's app icon. A public server
+    should protect them. The contract gives servers three tools, all optional:
+
+    - **A bot check.** A server names it in `GET /api/server` as
+      `"challenge": {"provider": "turnstile", "siteKey": "…"}`. The app then runs it before those
+      requests and sends its single-use token in the **`X-Challenge-Token`** header. The server
+      checks the token with the provider ([Turnstile's `siteverify`](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/):
+      one HTTPS call from any backend, no Cloudflare hosting needed) and answers
+      `403 {"error":"challenge-required"}` (no token) or `403 {"error":"challenge-failed"}`. If
+      the provider can't be reached, it answers `503 {"error":"challenge-unavailable"}` (fail
+      closed). A server without `challenge` needs no token. Only `turnstile` is defined so far.
+      The widget runs on the app's domain, so the site key must allow that domain.
+    - **A server key.** The owner's own secret, sent as **`X-Server-Key`**. It skips the bot check
+      (for the owner's scripts) and authorizes the **Admin** endpoints.
+    - **Expiry.** Pages expire some time after their last change (`expiresAt` in the answer; the
+      reference server uses 365 days). Covers go with their page. Families nobody has used for a
+      long time may be removed (the reference server removes them after 365 days without use).
+
+    Rate limits (below) apply as well.
 
     ## Conventions
 
@@ -110,6 +133,10 @@ tags:
 
       The page is served at `/s/{id}`; covers not uploaded yet show a placeholder. Anything but
       reading needs the share's secret `token` (returned once, by creation) as a bearer token.
+  - name: Admin
+    description: |
+      For the server's owner, with the server key. Optional: a server without a server key
+      answers `404` here.
   - name: Family library
     description: |
       Several phones keep the same library. Each phone keeps everything offline; when online it
@@ -161,8 +188,9 @@ paths:
               schema: { $ref: '#/components/schemas/ServerInfo' }
               example:
                 name: My books
-                apiVersion: 1.0.0
+                apiVersion: 1.1.0
                 features: { reviews: true, share: true, family: true }
+                challenge: { provider: turnstile, siteKey: 0x4AAAAAAGqdVOuzik8dCt8X }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
   /api/reviews:
     get:
@@ -257,6 +285,9 @@ paths:
 
         `missing` lists the `coverHash` values of the books; upload them with
         `POST /api/share/{id}/covers`.
+      parameters:
+        - $ref: '#/components/parameters/ChallengeToken'
+        - $ref: '#/components/parameters/ServerKey'
       requestBody:
         required: true
         content:
@@ -298,12 +329,14 @@ paths:
                 token: Qm4pZr8sTn2vWx6yA3bC5dE7fG9hJkLm
                 url: https://books.example.com/s/k3Rt9sWq2B
                 updatedAt: 1765440000000
+                expiresAt: 1796976000000
                 missing: [3f0a9c1d2e4b5a6978b0c1d2e3f4a5b6]
         '400': { $ref: '#/components/responses/ShareInvalid' }
+        '403': { $ref: '#/components/responses/ChallengeRefused' }
         '405': { $ref: '#/components/responses/ShareMethodNotAllowed' }
         '413': { $ref: '#/components/responses/ShareTooLarge' }
         '429': { $ref: '#/components/responses/ShareLimited' }
-        '503': { $ref: '#/components/responses/NotSetUp' }
+        '503': { $ref: '#/components/responses/CreateUnavailable' }
 
   /api/share/{id}:
     parameters:
@@ -343,6 +376,7 @@ paths:
                 id: k3Rt9sWq2B
                 url: https://books.example.com/s/k3Rt9sWq2B
                 updatedAt: 1765526400000
+                expiresAt: 1797062400000
                 missing: [9b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e]
         '400': { $ref: '#/components/responses/ShareInvalid' }
         '403': { $ref: '#/components/responses/ShareForbidden' }
@@ -479,7 +513,7 @@ paths:
               schema: { type: string, format: binary }
               example: (binary WebP bytes, RIFF … WEBP …)
         '404':
-          description: Not uploaded (yet).
+          description: Not uploaded (yet), or its page expired or was taken down.
           content:
             text/plain:
               schema: { type: string }
@@ -494,6 +528,9 @@ paths:
         Creates a family, its invite and the caller's phone as its **owner**. No authorization.
         The name is trimmed, whitespace collapsed, and cut to 60 characters; a missing or
         unreadable body means no name.
+      parameters:
+        - $ref: '#/components/parameters/ChallengeToken'
+        - $ref: '#/components/parameters/ServerKey'
       requestBody:
         content:
           application/json:
@@ -516,8 +553,9 @@ paths:
               example:
                 token: Hb7kPq2mXr4z.Tn3vWx6yA9~Qm4pZr8sTn2vWx6yA3bC5dE7fG9hJkLm
                 invite: Hb7kPq2mXr4z.Zr8sTn2vWx6yA3bC5dE7fG9hJkLmQm4p
+        '403': { $ref: '#/components/responses/ChallengeRefused' }
         '429': { $ref: '#/components/responses/FamilyLimited' }
-        '503': { $ref: '#/components/responses/FamilyUnavailable' }
+        '503': { $ref: '#/components/responses/CreateUnavailable' }
     get:
       tags: [Family library]
       operationId: getFamily
@@ -1058,8 +1096,48 @@ paths:
         '403': { $ref: '#/components/responses/FamilyNotAllowed' }
         '404': { $ref: '#/components/responses/FamilyNotFound' }
 
+  /api/admin/shares/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ShareId'
+    delete:
+      tags: [Admin]
+      operationId: takeDownShare
+      summary: Take a shared page down
+      description: The server owner removes a page and its covers, for example after an abuse report.
+      security: [{ serverKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '404': { $ref: '#/components/responses/AdminNotFound' }
+
+  /api/admin/families/{familyId}:
+    parameters:
+      - name: familyId
+        in: path
+        required: true
+        description: The part of an invite or member token before the first dot.
+        schema: { type: string, pattern: '^[A-Za-z0-9]{6,40}$' }
+        example: Hb7kPq2mXr4z
+    delete:
+      tags: [Admin]
+      operationId: takeDownFamily
+      summary: Remove a family
+      description: |
+        The server owner removes a family with all its records, phones, PINs and photos. Its
+        phones' tokens stop working at once.
+      security: [{ serverKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/Ok' }
+        '403': { $ref: '#/components/responses/AdminForbidden' }
+        '404': { $ref: '#/components/responses/AdminNotFound' }
+
 components:
   securitySchemes:
+    serverKey:
+      type: apiKey
+      in: header
+      name: X-Server-Key
+      description: The server owner's secret key. Never put it in the app.
     shareToken:
       type: http
       scheme: bearer
@@ -1083,6 +1161,20 @@ components:
       description: Either a member token or the invite.
 
   parameters:
+    ChallengeToken:
+      name: X-Challenge-Token
+      in: header
+      description: |
+        The bot check's token (single use, valid a few minutes), when `GET /api/server` names a
+        `challenge`.
+      schema: { type: string, maxLength: 2048 }
+      example: 0.zrSnRHO7h0HwSjSCU8oyzbjEtD8p.d62306d4ee00c77dda697f959ebbd7bd97
+    ServerKey:
+      name: X-Server-Key
+      in: header
+      description: The server owner's key; skips the bot check.
+      schema: { type: string }
+      example: k3y-0f-th3-s3rv3r-0wn3r
     ShareId:
       name: id
       in: path
@@ -1091,6 +1183,34 @@ components:
       example: k3Rt9sWq2B
 
   responses:
+    ChallengeRefused:
+      description: |
+        The bot check wasn't passed: `challenge-required` (no `X-Challenge-Token`) or
+        `challenge-failed` (the provider refused the token; get a new one and try again).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: challenge-failed }
+    CreateUnavailable:
+      description: |
+        `not-set-up` (this part isn't offered), `challenge-unavailable` (the bot check's
+        provider couldn't be reached), or `storage`.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: challenge-unavailable }
+    AdminForbidden:
+      description: Missing or wrong server key.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: forbidden }
+    AdminNotFound:
+      description: No such page or family (or this server has no admin endpoints).
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: not-found }
     Ok:
       description: Done.
       content:
@@ -1113,12 +1233,6 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ShareError' }
           example: { error: method }
-    NotSetUp:
-      description: This part of the API isn't offered by this server.
-      content:
-        application/json:
-          schema: { $ref: '#/components/schemas/Error' }
-          example: { error: not-set-up }
     ShareInvalid:
       description: |
         The body can't be used (`error: invalid`; `detail` says why, e.g. "the collection needs
@@ -1222,7 +1336,22 @@ components:
         apiVersion:
           type: string
           description: The version of this API the server implements (semver).
-          example: 1.0.0
+          example: 1.1.0
+        challenge:
+          type: object
+          description: |
+            A bot check the app must pass before creating a share page or a family; it sends the
+            token in `X-Challenge-Token`. Missing: no check.
+          required: [provider, siteKey]
+          properties:
+            provider:
+              type: string
+              enum: [turnstile]
+              description: Which check. Unknown providers are skipped by the app.
+            siteKey:
+              type: string
+              description: The public key the widget runs with.
+              example: 0x4AAAAAAGqdVOuzik8dCt8X
         features:
           type: object
           required: [reviews, share, family]
@@ -1403,6 +1532,15 @@ components:
             to the server it names.
           example: https://books.example.com/s/k3Rt9sWq2B
         updatedAt: { type: integer, format: int64 }
+        expiresAt:
+          type: integer
+          format: int64
+          nullable: true
+          description: |
+            When the page will be removed unless it is updated before (each update moves it on);
+            null if it is kept until stopped. After that, updating it answers `404 not-found` and
+            the app publishes the collection again, at a new address.
+          example: 1797062400000
         missing:
           type: array
           description: '`coverHash` values on the page that the server has no image for yet.'

@@ -14,6 +14,7 @@ import { getSetting, PROFILE_SETTING, setSetting } from '#lib/db/settings.js';
 import { isBlank } from '#lib/db/books.js';
 import { touchMe } from '#lib/people.js';
 import { apiUrl, getServer, normalizeServer, setServer } from '#lib/api-base.js';
+import { ChallengeFailed, challengeHeaders } from '#lib/challenge.js';
 import {
 	FAMILY_LIMITS,
 	packPhoto,
@@ -690,13 +691,22 @@ async function begin(newToken: string, step: (what: string) => void = () => {}) 
 	start();
 }
 
+/** The bot check for creating a family, if the server asks for one. */
+async function familyChallenge(): Promise<Record<string, string>> {
+	try {
+		return await challengeHeaders(getServer());
+	} catch (e) {
+		throw new FamilyFailed(e instanceof ChallengeFailed ? e.code : 'challenge-failed');
+	}
+}
+
 /** Starts a family library with this phone's library in it; this phone owns it. */
 export async function createFamily(name = ''): Promise<void> {
 	const { token: t } = await apiJson<{ token: string }>(
 		'/api/family',
 		{
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', ...(await familyChallenge()) },
 			body: JSON.stringify({ name })
 		},
 		''
