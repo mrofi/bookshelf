@@ -60,6 +60,11 @@ export interface AskOptions {
 	search: boolean;
 	/** Pictures sent along with the prompt (base64 without the data: prefix). */
 	images?: AskImage[];
+	/**
+	 * The longest reply wanted. Only OpenRouter uses it: it holds this many tokens against the
+	 * credit before the model runs, so a short request (the key test) asks for little.
+	 */
+	maxTokens?: number;
 	fetchFn?: FetchFn;
 }
 
@@ -165,6 +170,11 @@ async function askOpenAI(key: string, model: string, prompt: string, o: AskOptio
 }
 
 export const OPENROUTER_MAX_TOKENS = 8000;
+/**
+ * Enough for "OK", also from a model that reasons first, and small enough that a nearly
+ * empty balance still passes the test.
+ */
+export const TEST_MAX_TOKENS = 256;
 
 async function askOpenRouter(key: string, model: string, prompt: string, o: AskOptions) {
 	const json = await postJson(
@@ -185,7 +195,7 @@ async function askOpenRouter(key: string, model: string, prompt: string, o: AskO
 			],
 			// Without a cap OpenRouter reserves the model's whole output limit (100k+ tokens) against
 			// the credit, and refuses a small balance. Replies here need a few thousand at most.
-			max_tokens: OPENROUTER_MAX_TOKENS,
+			max_tokens: o.maxTokens ?? OPENROUTER_MAX_TOKENS,
 			...(o.search ? { plugins: [{ id: 'web' }] } : {})
 		},
 		o.fetchFn ?? fetch
@@ -364,7 +374,11 @@ export async function testAiKey(
 	fetchFn?: FetchFn
 ): Promise<{ ok: true } | { ok: false; message: string }> {
 	try {
-		await ask(provider, key, model, 'Reply with the single word OK.', { search: false, fetchFn });
+		await ask(provider, key, model, 'Reply with the single word OK.', {
+			search: false,
+			maxTokens: TEST_MAX_TOKENS,
+			fetchFn
+		});
 		return { ok: true };
 	} catch (e) {
 		return { ok: false, message: e instanceof Error ? e.message : String(e) };

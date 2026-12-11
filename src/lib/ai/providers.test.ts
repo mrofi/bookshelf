@@ -44,6 +44,18 @@ describe('ask', () => {
 		expect(body.max_tokens).toBe(8000);
 	});
 
+	it('OpenRouter: the key test asks for little, so a small balance still passes', async () => {
+		const fetchFn = vi.fn(async () => ok({ choices: [{ message: { content: 'OK' } }] }));
+		expect(await testAiKey('openrouter', 'K', 'google/gemma-3-12b-it', fetchFn)).toEqual({
+			ok: true
+		});
+		const body = JSON.parse(
+			(fetchFn.mock.calls[0] as unknown as [string, RequestInit])[1].body as string
+		);
+		expect(body.max_tokens).toBe(256);
+		expect(body.plugins).toBeUndefined();
+	});
+
 	it('sends a picture in each provider format', async () => {
 		const images = [
 			{ mime: 'image/jpeg', data: 'QUJD' },
