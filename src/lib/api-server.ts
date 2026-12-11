@@ -15,12 +15,14 @@
  */
 
 /** The version of the API described in static/openapi.yaml (info.version). */
-export const SERVER_API_VERSION = '1.1.0';
+export const SERVER_API_VERSION = '1.2.0';
 
 export interface ServerFeatures {
 	reviews: boolean;
 	share: boolean;
 	family: boolean;
+	/** GET /api/cover: reads covers the app can't read itself (added in 1.2). */
+	cover?: boolean;
 }
 
 /** A bot check the app must pass before creating things. Only Turnstile for now. */

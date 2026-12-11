@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { apiUrl, checkServer, getServer, normalizeServer, setServer, SERVER_KEY } from './api-base';
+import { shareApi } from './share';
 
 afterEach(() => localStorage.removeItem(SERVER_KEY));
 
@@ -100,8 +101,7 @@ describe('checkServer', () => {
 });
 
 describe('shared pages’ server', () => {
-	it('sends a page’s changes to the server that made it', async () => {
-		const { shareApi } = await import('./share');
+	it('sends a page’s changes to the server that made it', () => {
 		setServer('other.example');
 		expect(shareApi({ id: 'abc123', url: 'https://books.example.com/s/abc123' }, '/covers')).toBe(
 			'https://books.example.com/api/share/abc123/covers'

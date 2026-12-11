@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Bookshelf Server API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     The server side of **Bookshelf**, the offline-first book-cataloguing PWA.
 
@@ -12,6 +12,7 @@ info:
     |---|---|---|
     | **Server info** | `GET /api/server` | Tells the app what this server is and which parts it offers. **Required.** |
     | **Reviews** | `GET /api/reviews` | Reads review sites the browser may not read (CORS) and returns ratings and short excerpts. |
+    | **Covers** | `GET /api/cover` | Reads a cover image the browser may not read (CORS), so the app can keep it for offline use. |
     | **Shared collections** | `/api/share/*`, `/s/{id}` | Publishes a read-only web page of a collection. |
     | **Family library** | `/api/family/*` | Syncs one library between several phones (a change feed, last change wins). |
 
@@ -119,6 +120,11 @@ tags:
     description: |
       Ratings and short excerpts from review sites (Goodreads, BookTrust, Common Sense Media),
       which browsers may not read directly. Answers can be cached for a week.
+  - name: Covers
+    description: |
+      The app keeps every book's cover on the phone, so the library shows offline. It can only
+      keep an image whose site lets other sites read it (CORS); Google Books' covers, for one,
+      don't. For those it asks the server to read the image.
   - name: Shared collections
     description: |
       A view-only web page of a collection that anyone with the link can open.
@@ -188,8 +194,8 @@ paths:
               schema: { $ref: '#/components/schemas/ServerInfo' }
               example:
                 name: My books
-                apiVersion: 1.1.0
-                features: { reviews: true, share: true, family: true }
+                apiVersion: 1.2.0
+                features: { reviews: true, share: true, family: true, cover: true }
                 challenge: { provider: turnstile, siteKey: 0x4AAAAAAGqdVOuzik8dCt8X }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
   /api/reviews:
@@ -273,6 +279,89 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: title is required }
         '405': { $ref: '#/components/responses/MethodNotAllowed' }
+
+  /api/cover:
+    get:
+      tags: [Covers]
+      operationId: getCover
+      summary: Read a cover image for the app
+      description: |
+        Fetches the image at `url` and returns it with CORS, so the app can store it. The app
+        asks here only when reading the image directly failed.
+
+        Only `https` addresses on the open web (no IP addresses, `localhost` or the server
+        itself), only images (JPEG, PNG, WebP or GIF, recognised by their first bytes), at most
+        **3,000,000** bytes. The answer may be cached (`Cache-Control: public, max-age=2592000`).
+        Google's "image not available" picture is an image too; the app recognises it and keeps
+        no cover.
+      parameters:
+        - name: url
+          in: query
+          required: true
+          description: The cover's address.
+          schema: { type: string, format: uri, maxLength: 2000 }
+          example: https://books.google.com/books/content?id=zyTCAlFPjgYC&printsec=frontcover&img=1&zoom=1&source=gbs_api
+      responses:
+        '200':
+          description: The image.
+          content:
+            image/jpeg:
+              schema: { type: string, format: binary }
+              example: (binary JPEG bytes, FF D8 FF …)
+            image/png:
+              schema: { type: string, format: binary }
+              example: (binary PNG bytes, 89 50 4E 47 …)
+            image/webp:
+              schema: { type: string, format: binary }
+              example: (binary WebP bytes, RIFF … WEBP …)
+            image/gif:
+              schema: { type: string, format: binary }
+              example: (binary GIF bytes, 47 49 46 …)
+        '400':
+          description: '`bad-url`: not an https address on the open web.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: bad-url }
+        '404':
+          description: '`not-found`: the site has nothing at that address.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: not-found }
+        '405':
+          description: Wrong method.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: method }
+        '413':
+          description: '`too large`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: too large }
+        '415':
+          description: '`not-an-image`.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: not-an-image }
+        '429':
+          description: '`slow-down`: too many covers from this address; see `Retry-After`.'
+          headers:
+            Retry-After:
+              schema: { type: integer }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: slow-down }
+        '502':
+          description: '`unreachable` or `not-found`: the site could not be read.'
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              example: { error: unreachable }
 
   /api/share:
     post:
@@ -1336,7 +1425,7 @@ components:
         apiVersion:
           type: string
           description: The version of this API the server implements (semver).
-          example: 1.1.0
+          example: 1.2.0
         challenge:
           type: object
           description: |
@@ -1359,6 +1448,9 @@ components:
             reviews: { type: boolean, description: '`GET /api/reviews` is offered.' }
             share: { type: boolean, description: 'Shared collections are offered.' }
             family: { type: boolean, description: 'Family libraries are offered.' }
+            cover:
+              type: boolean
+              description: '`GET /api/cover` is offered (since 1.2; missing means no).'
 
     SourceReview:
       type: object

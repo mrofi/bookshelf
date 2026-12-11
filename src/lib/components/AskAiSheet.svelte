@@ -144,9 +144,12 @@
 </script>
 
 <Sheet.Root bind:open>
+	<!-- The base sheet's data-[side=bottom]:h-auto outranks a plain height (attribute selector):
+	     set it with the same variant, or the sheet grows with the chat and its header and close
+	     button go off the top of the screen. -->
 	<Sheet.Content
 		side="bottom"
-		class="mx-auto flex h-[90dvh] max-w-3xl flex-col gap-0 rounded-t-2xl p-0"
+		class="mx-auto flex h-[90dvh] max-h-[90dvh] max-w-3xl flex-col gap-0 rounded-t-2xl p-0 data-[side=bottom]:h-[90dvh]"
 	>
 		<Sheet.Header class="border-b border-border">
 			<Sheet.Title class="flex items-center gap-2">

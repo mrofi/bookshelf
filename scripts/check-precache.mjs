@@ -3,6 +3,11 @@
 // server (default: `pnpm preview` on http://localhost:4173). One failing precache request
 // aborts the service worker install, so this must pass before shipping.
 //
+// It also fails an entry that isn't the app shell but comes back as HTML: a host with an SPA
+// fallback answers a wrong URL with index.html and a 200, so the service worker installs fine
+// while caching the page under every script's name (this is how `client/_app/...` URLs went
+// unnoticed and broke offline use). And it fails when the `/` shell or the routes are missing.
+//
 // Usage: node scripts/check-precache.mjs [baseUrl] [path/to/sw.js]
 import { readFile } from 'node:fs/promises';
 
@@ -18,19 +23,39 @@ if (urls.length === 0) {
 }
 
 let failed = 0;
+for (const [what, ok] of [
+	['the app shell `/`', urls.includes('/')],
+	[
+		'the route chunks (_app/immutable/nodes/)',
+		urls.some((u) => u.includes('_app/immutable/nodes/'))
+	],
+	['no `client/` prefix', !urls.some((u) => u.startsWith('client/'))]
+]) {
+	if (!ok) failed++;
+	console.log(`${ok ? 'ok  ' : 'FAIL'} precache list has ${what}`);
+}
 for (const u of urls) {
 	const target = new URL(u, base);
 	let status;
+	let type = '';
 	try {
 		const res = await fetch(target, { redirect: 'manual' });
 		status = res.status;
+		type = res.headers.get('content-type') ?? '';
 		await res.arrayBuffer();
 	} catch (e) {
 		status = `ERR ${e instanceof Error ? e.message : e}`;
 	}
-	const ok = typeof status === 'number' && status >= 200 && status < 300;
+	const shell = u === '/' || u.endsWith('.html');
+	const ok =
+		typeof status === 'number' &&
+		status >= 200 &&
+		status < 300 &&
+		(shell || !type.includes('text/html'));
 	if (!ok) failed++;
-	console.log(`${ok ? 'ok  ' : 'FAIL'} ${status} ${target.pathname}`);
+	console.log(`${ok ? 'ok  ' : 'FAIL'} ${status} ${type.split(';')[0]} ${target.pathname}`);
 }
-console.log(`\n${urls.length - failed}/${urls.length} precache URLs returned 2xx`);
+console.log(
+	failed ? `\n${failed} problem(s)` : `\nAll ${urls.length} precache URLs are served as themselves`
+);
 process.exit(failed ? 1 : 0);

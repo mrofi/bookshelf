@@ -23,6 +23,7 @@
  */
 import { handleIconRequest, iconFromCookie, manifestWithIcon } from '../src/lib/app-icon-server.js';
 import { FETCH_HEADERS, handleReviewsRequest } from '../src/lib/review-sources.js';
+import { handleCoverRequest } from '../src/lib/cover-proxy.js';
 import { deleteShare, handleShareRequest, type ShareStore } from '../src/lib/share-page.js';
 import {
 	d1FamilyStore,
@@ -168,7 +169,12 @@ async function route(req: Request, env: Env, ctx: Ctx): Promise<Response> {
 		if (req.method !== 'GET' && req.method !== 'HEAD')
 			return new Response('Method not allowed', { status: 405 });
 		return serverInfo(
-			{ reviews: true, share: !!env.SHARES, family: !!(env.FAMILY_DB && env.SHARES) },
+			{
+				reviews: true,
+				share: !!env.SHARES,
+				family: !!(env.FAMILY_DB && env.SHARES),
+				cover: true
+			},
 			env.SERVER_NAME ?? '',
 			challengeOn(env) ? { provider: 'turnstile', siteKey: env.TURNSTILE_SITE_KEY! } : null
 		);
@@ -188,6 +194,23 @@ async function route(req: Request, env: Env, ctx: Ctx): Promise<Response> {
 					? await deleteFamily(d1FamilyStore(env.FAMILY_DB), blobCleaner(env.SHARES), admin[2]!)
 					: false;
 		return found ? json({ ok: true }) : json({ error: 'not-found' }, 404);
+	}
+
+	if (path === '/api/cover') {
+		// Answers are kept at the edge; only reading a new cover counts against the limit.
+		const res = await cached(req, ctx, async () => {
+			if (env.SHARE_LIMITER) {
+				const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+				const { success } = await env.SHARE_LIMITER.limit({ key: `cover:${ip}` });
+				if (!success)
+					return new Response(JSON.stringify({ error: 'slow-down' }), {
+						status: 429,
+						headers: { 'content-type': 'application/json', 'retry-after': '60' }
+					});
+			}
+			return handleCoverRequest(req);
+		});
+		return res!;
 	}
 
 	if (path === '/api/reviews') {

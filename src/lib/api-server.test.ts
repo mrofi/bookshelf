@@ -52,6 +52,7 @@ describe('static/openapi.yaml', () => {
 			[
 				'/api/server',
 				'/api/reviews',
+				'/api/cover',
 				'/api/share',
 				'/api/share/{id}',
 				'/api/share/{id}/covers',

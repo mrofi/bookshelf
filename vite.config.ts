@@ -14,10 +14,24 @@ export default defineConfig({
 					const { serverInfo } = (await server.ssrLoadModule(
 						'/src/lib/api-server.ts'
 					)) as typeof import('./src/lib/api-server.js');
-					const r = serverInfo({ reviews: true, share: true, family: true }, 'Dev server');
+					const r = serverInfo(
+						{ reviews: true, share: true, family: true, cover: true },
+						'Dev server'
+					);
 					res.statusCode = r.status;
 					res.setHeader('content-type', 'application/json');
 					res.end(await r.text());
+				});
+				server.middlewares.use('/api/cover', async (req, res) => {
+					const { handleCoverRequest } = (await server.ssrLoadModule(
+						'/src/lib/cover-proxy.ts'
+					)) as typeof import('./src/lib/cover-proxy.js');
+					const r = await handleCoverRequest(
+						new Request(new URL(req.originalUrl ?? '/', `http://${req.headers.host}`))
+					);
+					res.statusCode = r.status;
+					r.headers.forEach((v, k) => res.setHeader(k, v));
+					res.end(Buffer.from(await r.arrayBuffer()));
 				});
 				server.middlewares.use('/api/reviews', async (req, res) => {
 					const { handleReviewsRequest, FETCH_HEADERS } = (await server.ssrLoadModule(
@@ -178,12 +192,11 @@ export default defineConfig({
 					globStrict: false,
 					globPatterns: ['client/**/*.{js,css,ico,png,svg,webp,woff,woff2,wasm}'],
 					// The manifest comes from the server each time: it lists the phone's chosen icon.
-					manifestTransforms: [
-						async (entries) => ({
-							manifest: entries.filter((e) => !e.url.endsWith('.webmanifest')),
-							warnings: []
-						})
-					],
+					// Left out with an ignore, not a manifestTransforms: setting manifestTransforms
+					// replaces the plugin's own, which turns `client/_app/...` into `/_app/...` and
+					// adds the `/` shell. Without it the service worker precached wrong URLs (the
+					// host answered them with index.html) and nothing worked offline.
+					globIgnores: ['**/node_modules/**/*', 'server/**', 'client/*.webmanifest'],
 					navigateFallback: '/',
 					navigateFallbackDenylist: [
 						/^\/sw\.js$/,

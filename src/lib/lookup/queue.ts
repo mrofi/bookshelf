@@ -53,8 +53,10 @@ export function createLookupQueue(overrides: Partial<QueueDeps> = {}) {
 	}
 
 	function needsCover(b: Book | undefined): b is Book & { coverUrl: string } {
+		// Any book with a cover address but no saved image, also one whose cover was chosen by
+		// hand (not found in a catalogue). Pending books get theirs from the lookup.
 		return (
-			!!b && b.deletedAt === null && b.lookupStatus === 'found' && !!b.coverUrl && !b.coverBlobId
+			!!b && b.deletedAt === null && b.lookupStatus !== 'pending' && !!b.coverUrl && !b.coverBlobId
 		);
 	}
 

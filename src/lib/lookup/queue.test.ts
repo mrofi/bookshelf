@@ -256,7 +256,7 @@ describe('retryPending', () => {
 		expect((await db.books.get(b.id))?.lookupStatus).toBe('found');
 	});
 
-	it('retries cover caching for found books with a coverUrl but no cached cover', async () => {
+	it('retries cover caching for books with a coverUrl but no cached cover', async () => {
 		const need = await createBook({
 			isbn13: '9781111111111',
 			lookupStatus: 'found',
@@ -268,7 +268,8 @@ describe('retryPending', () => {
 			coverUrl: 'https://x/b.jpg',
 			coverBlobId: 'p'
 		});
-		await createBook({
+		// A cover chosen by hand for a book no catalogue knows: kept for offline use too.
+		const manual = await createBook({
 			isbn13: '9783333333333',
 			lookupStatus: 'manual',
 			coverUrl: 'https://x/c.jpg'
@@ -286,7 +287,13 @@ describe('retryPending', () => {
 		await q.retryPending();
 		await q.idle();
 		expect(lookup).not.toHaveBeenCalled();
-		expect(cc.mock.calls).toEqual([[need.id, 'https://x/a.jpg']]);
+		expect(cc.mock.calls).toEqual(
+			expect.arrayContaining([
+				[need.id, 'https://x/a.jpg'],
+				[manual.id, 'https://x/c.jpg']
+			])
+		);
+		expect(cc.mock.calls).toHaveLength(2);
 	});
 
 	it('caches at most 20 covers per run, preferring the least-tried', async () => {
@@ -487,5 +494,44 @@ describe('work details', () => {
 			subjects: [],
 			workCheckedAt: null
 		});
+	});
+});
+
+describe('fetchCoverImage', () => {
+	it('reads a cover through the server when its site blocks other sites', async () => {
+		const { fetchCoverImage } = await import('./cover.js');
+		const calls: string[] = [];
+		const f = vi.fn(async (input: RequestInfo | URL) => {
+			const u = String(input);
+			calls.push(u);
+			if (u.startsWith('https://books.google.com')) throw new TypeError('Failed to fetch');
+			return new Response(new Uint8Array([0xff, 0xd8, 0xff]));
+		});
+		const res = await fetchCoverImage('https://books.google.com/books/content?id=a&img=1', f);
+		expect(res?.ok).toBe(true);
+		expect(calls[1]).toBe(
+			`/api/cover?url=${encodeURIComponent('https://books.google.com/books/content?id=a&img=1')}`
+		);
+	});
+
+	it('doesn’t ask the server when the site says there is no image', async () => {
+		const { fetchCoverImage } = await import('./cover.js');
+		const f = vi.fn(async () => new Response('', { status: 404 }));
+		expect(await fetchCoverImage('https://x.example/a.jpg', f)).toBeNull();
+		expect(f).toHaveBeenCalledTimes(1);
+	});
+
+	it('knows Google’s “image not available”', async () => {
+		const { isGooglePlaceholder } = await import('./cover.js');
+		// PNG signature, IHDR for 128×170, colour type 0 (grayscale).
+		const head = [
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0,
+			128, 0, 0, 0, 170, 8
+		];
+		const gray = new Blob([new Uint8Array([...head, 0, 0, 0, 0])], { type: 'image/png' });
+		const colour = new Blob([new Uint8Array([...head, 2, 0, 0, 0])], { type: 'image/png' });
+		expect(await isGooglePlaceholder(gray)).toBe(true);
+		expect(await isGooglePlaceholder(colour)).toBe(false);
+		expect(await isGooglePlaceholder(new Blob([new Uint8Array(5000)]))).toBe(false);
 	});
 });
